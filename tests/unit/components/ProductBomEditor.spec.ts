@@ -130,15 +130,20 @@ describe('ProductBomEditor cost breakdown', () => {
     expect(sumByCategory(lines, 'Logistics')).toBe(0)
   })
 
-  describe('completeness warning gating', () => {
-    const shouldShowWarning = (isComplete: boolean): boolean => !isComplete
+  describe('cost completeness signal', () => {
+    const badgeLabel = (isComplete: boolean): string => (isComplete ? 'Заполнена' : 'Не заполнена')
+    const participationHint = (isComplete: boolean): string => (isComplete
+      ? 'Товар участвует в маржинальной прибыли и ROI'
+      : 'Пока расчёт неполный, товар не участвует в маржинальной прибыли и ROI')
 
-    it('shows the warning block when the cost is incomplete', () => {
-      expect(shouldShowWarning(false)).toBe(true)
+    it('marks a complete cost as filled in and says the product counts', () => {
+      expect(badgeLabel(true)).toBe('Заполнена')
+      expect(participationHint(true)).toBe('Товар участвует в маржинальной прибыли и ROI')
     })
 
-    it('hides the warning block when the cost is complete', () => {
-      expect(shouldShowWarning(true)).toBe(false)
+    it('marks an incomplete cost as not filled in and says the product does not count', () => {
+      expect(badgeLabel(false)).toBe('Не заполнена')
+      expect(participationHint(false)).toBe('Пока расчёт неполный, товар не участвует в маржинальной прибыли и ROI')
     })
   })
 })

@@ -12,6 +12,8 @@ import {
   Minus,
   TrendingDown,
   TrendingUp,
+  Check,
+  X,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -19,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Table,
   TableBody,
@@ -34,6 +37,7 @@ import type {
   BomLineItem,
   ProductCostResponse,
   ComponentCategory,
+  CostWarningType,
   PreviewProductBomCostDelta,
   PreviewProductBomCostLine,
 } from '@/types/bom'
@@ -338,6 +342,71 @@ const savedCost: ComputedRef<CostTotals | null> = computed<CostTotals | null>(
   () => (hasUnsavedChanges.value && previewBaseline.value ? previewBaseline.value : cost.value),
 )
 
+interface CostReadinessRow {
+  key: string
+  label: string
+  detail: string
+  ok: boolean
+}
+
+/**
+ * Полнота берётся из черновика, если он активен: пользователь должен видеть, что получится
+ * после сохранения, а не состояние сохранённого состава.
+ */
+const costState: ComputedRef<ProductCostResponse | null> = computed<ProductCostResponse | null>(
+  () => (isDraftPreviewActive.value && draftCost.value ? draftCost.value : cost.value),
+)
+
+const isCostComplete: ComputedRef<boolean> = computed<boolean>(
+  () => costState.value?.isComplete === true,
+)
+
+const warningCount = (type: CostWarningType): number =>
+  costState.value?.warnings.filter(warning => warning.type === type).length ?? 0
+
+/**
+ * Условия полного расчёта по одной строке на каждое. Предупреждения бэкенда — единственный
+ * источник: отдельного запроса на готовность нет, а типы предупреждений складываются один к одному.
+ */
+const costReadiness: ComputedRef<CostReadinessRow[]> = computed<CostReadinessRow[]>(() => {
+  const lineCount: number = costState.value?.lines.length ?? 0
+  const missingPrices: number = warningCount('MissingComponentPrice') + warningCount('InvalidComponentPriceQuantity')
+  const hasBom: boolean = warningCount('MissingBom') === 0
+  const hasWorkRate: boolean = warningCount('MissingWorkRate') === 0
+  const quantitiesValid: boolean = warningCount('InvalidQuantity') === 0
+
+  return [
+    {
+      key: 'bom',
+      label: 'Состав товара',
+      detail: hasBom ? `строк: ${lineCount}` : 'не задан',
+      ok: hasBom,
+    },
+    {
+      key: 'prices',
+      label: 'Цены компонентов на дату',
+      detail: lineCount === 0
+        ? '—'
+        : missingPrices === 0
+          ? 'заданы для всех'
+          : `заданы для ${lineCount - missingPrices} из ${lineCount}`,
+      ok: lineCount > 0 && missingPrices === 0,
+    },
+    {
+      key: 'workRate',
+      label: 'Норма выработки и ставка',
+      detail: hasWorkRate ? 'заданы' : 'не заданы',
+      ok: hasWorkRate,
+    },
+    {
+      key: 'quantities',
+      label: 'Количества в составе и ценах',
+      detail: quantitiesValid ? 'корректны' : 'некорректны',
+      ok: quantitiesValid,
+    },
+  ]
+})
+
 /** Округление до копеек: без него погрешность float даст «+0,00 ₽» с жёлтым бейджем. */
 const roundMoney = (value: number): number => Math.round(value * 100) / 100
 
@@ -582,6 +651,23 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
         <h3 class="text-base font-semibold flex items-center gap-2">
           <Calculator class="size-4 text-primary" />
           Себестоимость на дату
+          <TooltipProvider v-if="cost">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Badge
+                  :variant="isCostComplete ? 'success' : 'warning'"
+                  class="cursor-help"
+                >
+                  {{ isCostComplete ? 'Заполнена' : 'Не заполнена' }}
+                </Badge>
+              </TooltipTrigger>
+              <TooltipContent>
+                {{ isCostComplete
+                  ? 'Товар участвует в маржинальной прибыли и ROI'
+                  : 'Пока расчёт неполный, товар не участвует в маржинальной прибыли и ROI' }}
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </h3>
         <div class="flex items-center gap-2">
           <Label
@@ -622,6 +708,40 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       </div>
 
       <template v-else-if="cost">
+        <!-- Чек-лист условий расчёта: бейдж выше показывает состояние, здесь — что именно закрыть -->
+        <div
+          :class="[
+            'flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm',
+            isCostComplete ? 'border-border bg-background' : 'border-warning/30 bg-warning/5',
+          ]"
+        >
+          <div
+            v-if="isCostComplete"
+            class="flex items-center gap-2"
+          >
+            <Check class="size-4 shrink-0 text-success" />
+            <span class="text-foreground">Все данные для расчёта есть</span>
+          </div>
+          <template v-else>
+            <div
+              v-for="row in costReadiness"
+              :key="row.key"
+              class="flex items-center gap-2"
+            >
+              <Check
+                v-if="row.ok"
+                class="size-4 shrink-0 text-success"
+              />
+              <X
+                v-else
+                class="size-4 shrink-0 text-warning"
+              />
+              <span class="text-foreground">{{ row.label }}</span>
+              <span class="ml-auto text-xs text-muted-foreground">{{ row.detail }}</span>
+            </div>
+          </template>
+        </div>
+
         <!-- Карточки по статьям затрат: «было» видно всегда, «стало» — только при несохранённом черновике -->
         <div
           v-if="savedCost"
