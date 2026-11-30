@@ -163,7 +163,7 @@ const form = ref({
   unit: Unit.Piece,
   quantity: 1,
   category: 'Material' as ComponentCategory,
-  pricePerUnit: 0,
+  pricePerUnit: '' as number | string,
   supplierId: '' as string,
   validFrom: today(),
 })
@@ -182,7 +182,7 @@ const editForm = ref({
 const isUnitLocked = computed<boolean>(() => editTarget.value?.activePrice != null)
 
 const priceForm = ref({
-  pricePerUnit: 0,
+  pricePerUnit: '' as number | string,
   quantity: 1,
   supplierId: '' as string,
   validFrom: today(),
@@ -562,7 +562,7 @@ const resetForm = (): void => {
     unit: Unit.Piece,
     quantity: 1,
     category: 'Material',
-    pricePerUnit: 0,
+    pricePerUnit: '',
     supplierId: '',
     validFrom: today(),
   }
@@ -587,7 +587,7 @@ const openEdit = (item: ComponentItem): void => {
 const openNewPrice = (item: ComponentItem): void => {
   priceTarget.value = item
   priceForm.value = {
-    pricePerUnit: item.activePrice?.pricePerUnit ?? 0,
+    pricePerUnit: item.activePrice?.pricePerUnit ?? '',
     quantity: item.activePrice?.quantity ?? 1,
     supplierId: item.activePrice?.supplierId ?? '',
     validFrom: today(),
@@ -607,7 +607,8 @@ const openRestore = (item: ComponentItem): void => {
 
 const handleCreate = async (): Promise<void> => {
   if (!form.value.name.trim()) { toast.error('Введите название'); return }
-  if (Number(form.value.pricePerUnit) <= 0) { toast.error('Укажите цену больше нуля'); return }
+  if (form.value.pricePerUnit === '') { toast.error('Укажите цену'); return }
+  if (Number(form.value.pricePerUnit) < 0) { toast.error('Цена не может быть отрицательной'); return }
   if (!Number(form.value.quantity) || Number(form.value.quantity) <= 0) { toast.error('Укажите количество больше нуля'); return }
   if (!form.value.validFrom) { toast.error('Укажите дату начала действия цены'); return }
   isSaving.value = true
@@ -660,8 +661,12 @@ const handleUpdate = async (): Promise<void> => {
 
 const handleCreatePrice = async (): Promise<void> => {
   if (!priceTarget.value) return
-  if (Number(priceForm.value.pricePerUnit) <= 0) {
-    toast.error('Укажите цену больше нуля')
+  if (priceForm.value.pricePerUnit === '') {
+    toast.error('Укажите цену')
+    return
+  }
+  if (Number(priceForm.value.pricePerUnit) < 0) {
+    toast.error('Цена не может быть отрицательной')
     return
   }
   if (!Number(priceForm.value.quantity) || Number(priceForm.value.quantity) <= 0) {

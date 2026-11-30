@@ -127,15 +127,21 @@ describe('ComponentsView logic', () => {
       expect(isValid).toBe(false)
     })
 
-    it('should validate price greater than zero', () => {
+    it('should accept zero price for a free batch', () => {
       const pricePerUnit = 0
-      const isValid = Number(pricePerUnit) > 0
+      const isValid = Number(pricePerUnit) >= 0
+      expect(isValid).toBe(true)
+    })
+
+    it('should reject negative price', () => {
+      const pricePerUnit = -1
+      const isValid = Number(pricePerUnit) >= 0
       expect(isValid).toBe(false)
     })
 
     it('should accept valid price', () => {
       const pricePerUnit = 100
-      const isValid = Number(pricePerUnit) > 0
+      const isValid = Number(pricePerUnit) >= 0
       expect(isValid).toBe(true)
     })
 
