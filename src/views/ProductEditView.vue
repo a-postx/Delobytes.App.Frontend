@@ -14,7 +14,7 @@ import ProductPageHeader from '@/components/products/ProductPageHeader.vue'
 import ProductOverviewTab from '@/components/products/ProductOverviewTab.vue'
 import ProductChannelsTab from '@/components/products/ProductChannelsTab.vue'
 import ProductCostTab from '@/components/products/ProductCostTab.vue'
-import PageDraftShell from '@/components/draft/PageDraftShell.vue'
+import SaveBar from '@/components/draft/SaveBar.vue'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { toast } from 'vue-sonner'
 import { catalogProductsApi } from '@/services/api'
@@ -276,6 +276,6 @@ onMounted(() => {
       </TabsRoot>
     </div>
 
-    <PageDraftShell v-if="canWrite" />
+    <SaveBar v-if="canWrite" />
   </div>
 </template>

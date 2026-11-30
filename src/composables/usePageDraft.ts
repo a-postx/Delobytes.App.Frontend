@@ -28,10 +28,8 @@ export interface DraftRegistry {
   readonly isDirty: ComputedRef<boolean>
   readonly isBusy: ComputedRef<boolean>
   readonly partialFailure: Readonly<Ref<DraftPartialFailure | null>>
-  readonly leaveOpen: Readonly<Ref<boolean>>
   saveAll: () => Promise<boolean>
   discardAll: () => void
-  resolveLeave: (leave: boolean) => void
 }
 
 interface DraftRegistryControl extends DraftRegistry {
@@ -56,8 +54,6 @@ export function hasActiveDraftRegistry(): boolean {
 export function provideDraftRegistry(): DraftRegistry {
   const entries = shallowRef<DraftSection[]>([])
   const partialFailure = shallowRef<DraftPartialFailure | null>(null)
-  const leaveOpen = shallowRef(false)
-  let leaveResolver: ((leave: boolean) => void) | null = null
 
   const sections = computed<readonly DraftSection[]>(() => entries.value)
   const dirtySections = computed<readonly DraftSection[]>(() =>
@@ -125,22 +121,18 @@ export function provideDraftRegistry(): DraftRegistry {
     partialFailure.value = null
   }
 
-  const resolveLeave = (leave: boolean): void => {
-    leaveOpen.value = false
-    const resolver = leaveResolver
-    leaveResolver = null
-    resolver?.(leave)
-  }
-
-  const confirmLeave = (): Promise<boolean> => {
+  /**
+   * Уход подтверждает сам браузер: стилизовать диалог нельзя, зато его невозможно
+   * случайно обойти и он не требует отдельного состояния. Текст собирается из ярлыков
+   * разделов, чтобы пользователь видел, что именно потеряет.
+   */
+  const confirmLeave = (): boolean => {
     if (!isDirty.value) {
-      return Promise.resolve(true)
+      return true
     }
 
-    leaveOpen.value = true
-    return new Promise<boolean>(resolve => {
-      leaveResolver = resolve
-    })
+    const labels = dirtySections.value.map(section => section.label).join(', ')
+    return window.confirm(`Не сохранено: ${labels}. Уйти без сохранения?`)
   }
 
   const register = (input: DraftSectionInput): void => {
@@ -158,10 +150,8 @@ export function provideDraftRegistry(): DraftRegistry {
     isDirty,
     isBusy,
     partialFailure,
-    leaveOpen,
     saveAll,
     discardAll,
-    resolveLeave,
     register,
     unregister,
   }
@@ -180,13 +170,7 @@ export function provideDraftRegistry(): DraftRegistry {
 
   // Единственный перехватчик навигации: секции не вешают собственные хуки,
   // иначе на один уход приходило бы по вопросу от каждой.
-  onBeforeRouteLeave(() => {
-    if (!isDirty.value) {
-      return true
-    }
-
-    return confirmLeave()
-  })
+  onBeforeRouteLeave(() => confirmLeave())
 
   onMounted(() => {
     window.addEventListener('beforeunload', onBeforeUnload)
@@ -195,7 +179,6 @@ export function provideDraftRegistry(): DraftRegistry {
 
   onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', onBeforeUnload)
-    resolveLeave(false)
     entries.value = []
     if (activeRegistry === registry) {
       activeRegistry = null

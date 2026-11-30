@@ -47,10 +47,12 @@ module.exports = {
     }
     ,
     {
-      // beforeunload регистрируется только реестром черновиков: два обработчика дают два диалога.
+      // Реестр — единственное место, где живут подтверждение ухода и beforeunload:
+      // два обработчика дают два диалога, а confirm вне реестра обходит схему.
       files: ['src/composables/usePageDraft.ts'],
       rules: {
-        'no-restricted-syntax': 'off'
+        'no-restricted-syntax': 'off',
+        'no-restricted-globals': 'off'
       }
     }
   ],

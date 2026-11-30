@@ -148,34 +148,37 @@ describe('usePageDraft: реестр черновиков', () => {
 })
 
 describe('usePageDraft: уход со страницы', () => {
-  it('пропускает уход без правок', async () => {
+  it('пропускает уход без правок без вопроса', () => {
     mountHarness()
+    const confirm = vi.spyOn(window, 'confirm')
 
     expect(hoisted.leave).not.toBeNull()
     expect(hoisted.leave?.()).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+
+    confirm.mockRestore()
   })
 
-  it('спрашивает подтверждение при правках', async () => {
-    const { registry, flags } = mountHarness()
+  it('спрашивает браузерным confirm и не уходит при отказе', () => {
+    const { flags } = mountHarness()
     flags.a.value = true
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
 
-    const decision = hoisted.leave?.() as Promise<boolean>
-    expect(registry.leaveOpen.value).toBe(true)
+    expect(hoisted.leave?.()).toBe(false)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(String(confirm.mock.calls[0][0])).toContain('Раздел А')
 
-    registry.resolveLeave(false)
-
-    await expect(decision).resolves.toBe(false)
-    expect(registry.leaveOpen.value).toBe(false)
+    confirm.mockRestore()
   })
 
-  it('пропускает уход после подтверждения', async () => {
-    const { registry, flags } = mountHarness()
+  it('уходит после подтверждения', () => {
+    const { flags } = mountHarness()
     flags.a.value = true
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
 
-    const decision = hoisted.leave?.() as Promise<boolean>
-    registry.resolveLeave(true)
+    expect(hoisted.leave?.()).toBe(true)
 
-    await expect(decision).resolves.toBe(true)
+    confirm.mockRestore()
   })
 })
 
