@@ -8,6 +8,9 @@ import type {
   CreateBomLineResponse,
   ProductCostResponse,
   GetProductCostHistoryResponse,
+  GetProductDirectCostHistoryResponse,
+  SetProductCostBasisRequest,
+  SetProductCostBasisResponse,
   PreviewProductBomCostRequest,
   PreviewProductBomCostResponse,
 } from '@/types/bom'
@@ -100,5 +103,42 @@ export const productCostApi = {
       { signal },
     )
     return response.data
+  },
+
+  /**
+   * Переключает источник себестоимости одной операцией: состав закрывается датой
+   * переключения, цифра открывается ею же. Двумя запросами между ними осталась бы
+   * дата без себестоимости, а заказы этой даты сохранили бы нулевую стоимость навсегда.
+   */
+  setBasis: async (
+    productId: string,
+    data: SetProductCostBasisRequest,
+  ): Promise<SetProductCostBasisResponse> => {
+    const response = await axiosInstance.put<SetProductCostBasisResponse>(
+      `/api/catalogs/product-costs/${productId}/basis`,
+      data,
+    )
+    return response.data
+  },
+
+  /** Версии единой цифры, новые сверху — из них строится график изменения. */
+  getDirectCostVersions: async (productId: string): Promise<GetProductDirectCostHistoryResponse> => {
+    const response = await axiosInstance.get<GetProductDirectCostHistoryResponse>(
+      `/api/catalogs/product-costs/${productId}/direct-cost/versions`,
+    )
+    return response.data
+  },
+
+  /** Исправляет цифру, действующую сегодня. Подлинное изменение — новый вызов setBasis. */
+  updateDirectCost: async (productId: string, id: string, amountPerUnit: number): Promise<void> => {
+    await axiosInstance.put(
+      `/api/catalogs/product-costs/${productId}/direct-cost/${id}`,
+      { amountPerUnit },
+    )
+  },
+
+  /** Отзывает цифру с сегодняшнего дня; прошлые даты продолжают считаться по ней. */
+  deleteDirectCost: async (productId: string, id: string): Promise<void> => {
+    await axiosInstance.delete(`/api/catalogs/product-costs/${productId}/direct-cost/${id}`)
   },
 }

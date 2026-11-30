@@ -1,6 +1,7 @@
-<script setup lang="ts">
-import { ref, watch } from 'vue'
-import { History, X } from 'lucide-vue-next'
+﻿<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import type { ComputedRef } from 'vue'
+import { History, TrendingUp, X } from 'lucide-vue-next'
 import {
   DialogClose,
   DialogContent,
@@ -23,38 +24,40 @@ import {
 } from '@/components/ui/table'
 import { toast } from 'vue-sonner'
 import { productCostApi } from '@/services/api'
-import type { ProductCostSnapshotDto } from '@/types/bom'
+import type { ProductCostSnapshotDto, ProductDirectCostVersionDto } from '@/types/bom'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { formatDateTime, formatIsoDateOnly } from '@/utils/format'
+import { triggerLabel } from '@/utils/costBasis'
+import ProductCostVersionsChart from './ProductCostVersionsChart.vue'
 
 const props = defineProps<{ productId: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { formatMoney } = useTenantMoney()
-const { timeZone } = useTenantToday()
+const { timeZone, todayIso } = useTenantToday()
 
 const items = ref<ProductCostSnapshotDto[]>([])
 const totalCount = ref<number>(0)
+const versions = ref<ProductDirectCostVersionDto[]>([])
 const isLoading = ref<boolean>(false)
 
-/** Машиночитаемая причина фиксации снимка (TriggerReason) → подпись для пользователя. */
-const triggerLabels: Record<string, string> = {
-  BomChanged: 'Изменился состав',
-  ComponentPriceChanged: 'Изменилась цена компонента',
-  WorkRateChanged: 'Изменилась норма выработки',
-}
-
-const triggerLabel = (reason: string): string => triggerLabels[reason] ?? reason
+const versionsInForce: ComputedRef<ProductDirectCostVersionDto | null> = computed<ProductDirectCostVersionDto | null>(
+  () => versions.value.find(version => version.validTo === null) ?? null,
+)
 
 const formatCalculatedAt = (dateStr: string): string => formatDateTime(dateStr, timeZone.value)
 
 const loadHistory = async (): Promise<void> => {
   isLoading.value = true
   try {
-    const resp = await productCostApi.getHistory(props.productId)
-    items.value = resp.items
-    totalCount.value = resp.totalCount
+    const [snapshots, directCosts] = await Promise.all([
+      productCostApi.getHistory(props.productId),
+      productCostApi.getDirectCostVersions(props.productId),
+    ])
+    items.value = snapshots.items
+    totalCount.value = snapshots.totalCount
+    versions.value = directCosts.items
   } catch {
     toast.error('Не удалось загрузить историю себестоимости')
   } finally {
@@ -107,8 +110,39 @@ watch(open, (isOpen) => {
           />
         </div>
 
+        <!-- Версии единой цифры: ступени по датам начала действия -->
         <div
-          v-else-if="items.length === 0"
+          v-if="!isLoading && versions.length > 0"
+          class="mb-5 flex flex-col gap-2"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="text-sm font-semibold flex items-center gap-2">
+              <TrendingUp class="size-4 text-primary" />
+              Как менялась цифра
+            </h3>
+            <span class="text-xs text-muted-foreground">
+              версий: {{ versions.length }}
+              <template v-if="versionsInForce">
+                · действует {{ formatMoney(versionsInForce.amountPerUnit) }}
+                с {{ formatIsoDateOnly(versionsInForce.validFrom) }}
+              </template>
+            </span>
+          </div>
+          <ProductCostVersionsChart
+            :versions="versions"
+            :today="todayIso()"
+          />
+        </div>
+
+        <h3
+          v-if="!isLoading"
+          class="mb-2 text-sm font-semibold"
+        >
+          Снимки расчёта
+        </h3>
+
+        <div
+          v-if="!isLoading && items.length === 0"
           class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border py-12 text-center"
         >
           <History class="size-8 text-muted-foreground/40" />
@@ -118,7 +152,7 @@ watch(open, (isOpen) => {
         </div>
 
         <div
-          v-else
+          v-if="!isLoading && items.length > 0"
           class="rounded-lg border border-border overflow-hidden"
         >
           <Table>

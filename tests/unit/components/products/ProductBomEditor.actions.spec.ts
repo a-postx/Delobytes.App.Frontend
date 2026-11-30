@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import type { DraftRegistry } from '@/composables/usePageDraft'
@@ -38,7 +38,7 @@ vi.mock('@/services/api', async (importActual) => {
     Unit: actual.Unit,
     bomApi: { getByProduct: vi.fn(), upsert: vi.fn() },
     componentsApi: { getAll: vi.fn() },
-    productCostApi: { getCost: vi.fn(), previewCost: vi.fn(), getHistory: vi.fn() },
+    productCostApi: { getCost: vi.fn(), previewCost: vi.fn(), getHistory: vi.fn(), getDirectCostVersions: vi.fn(), setBasis: vi.fn() },
   }
 })
 
@@ -122,7 +122,8 @@ describe('ProductBomEditor — регистрация в реестре черн
   it('регистрирует секцию и становится изменённым после правки', async () => {
     const { wrapper, draft } = await mountEditor()
 
-    expect(draft.sections.value).toHaveLength(1)
+    // Две точки сохранения: состав и источник себестоимости записываются разными запросами
+    expect(draft.sections.value.map(section => section.id)).toEqual(['product-bom', 'product-cost-basis'])
     expect(draft.isDirty.value).toBe(false)
     // Своей кнопки сохранения у состава нет: точка сохранения одна — панель страницы
     expect(buttonsWithText(wrapper, 'Сохранить состав')).toHaveLength(0)

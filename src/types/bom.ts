@@ -78,7 +78,19 @@ export interface CreateBomLineResponse {
 // ---------- Cost calculation ----------
 
 /** Причина неполноты расчёта себестоимости. Соответствует backend-enum CostWarningType. */
-export type CostWarningType = 'MissingComponentPrice' | 'MissingWorkRate' | 'MissingBom' | 'InvalidQuantity' | 'InvalidComponentPriceQuantity'
+export type CostWarningType = 'MissingComponentPrice' | 'MissingWorkRate' | 'MissingBom' | 'InvalidQuantity' | 'InvalidComponentPriceQuantity' | 'ConflictingCostBasis'
+
+/**
+ * Источник себестоимости. Соответствует backend-enum CostBasis: расчёт по составу
+ * и нормам выработки либо одна сумма за единицу. Оба одновременно — дефект данных.
+ */
+export type CostBasis = 'Components' | 'DirectCost'
+
+/** Подписи базисов для UI. Термин «базис» в интерфейс не выводится. */
+export const COST_BASIS_LABELS: Record<CostBasis, string> = {
+  Components: 'По составу',
+  DirectCost: 'Одной цифрой',
+}
 
 export interface CostLineDto {
   componentId: string
@@ -104,9 +116,52 @@ export interface ProductCostResponse {
   packagingCost: number
   laborCost: number
   totalCost: number
+  /** Чем определена себестоимость на дату расчёта. */
+  basis: CostBasis
+  /**
+   * Введённая цифра при basis = DirectCost, иначе 0. Статьи затрат в этом режиме
+   * остаются нулевыми: цифра не разложена по материалам, логистике и упаковке.
+   */
+  directCost: number
   isComplete: boolean
   lines: CostLineDto[]
   warnings: CostWarningDto[]
+}
+
+/** Версия единой цифры себестоимости (ProductDirectCostVersionDto). */
+export interface ProductDirectCostVersionDto {
+  id: string
+  amountPerUnit: number
+  validFrom: string
+  validTo: string | null
+  createdAt: string
+  updatedAt?: string | null
+}
+
+export interface GetProductDirectCostHistoryResponse {
+  items: ProductDirectCostVersionDto[]
+}
+
+/** Строка состава, передаваемая при возврате к покомпонентному расчёту. */
+export interface SetProductCostBasisItem {
+  componentId: string
+  quantity: number
+}
+
+export interface SetProductCostBasisRequest {
+  basis: CostBasis
+  /** Обязательна для basis = DirectCost: полная себестоимость единицы. */
+  directCostPerUnit?: number
+  /** Нужна при возврате к составу, если действующего состава у товара нет. */
+  lines?: SetProductCostBasisItem[]
+}
+
+export interface SetProductCostBasisResponse {
+  productId: string
+  basis: CostBasis
+  directCostId: string | null
+  /** Дата, с которой действует переключение: всегда сегодняшний день тенанта. */
+  validFrom: string
 }
 
 export interface ProductCostSnapshotDto {

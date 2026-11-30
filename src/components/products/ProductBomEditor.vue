@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import type { Component, ComputedRef } from 'vue'
 import {
@@ -14,6 +14,7 @@ import {
   TrendingUp,
   Check,
   X,
+  AlertTriangle,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -40,6 +41,8 @@ import type {
   CostWarningType,
   PreviewProductBomCostDelta,
   PreviewProductBomCostLine,
+  ProductDirectCostVersionDto,
+  SetProductCostBasisItem,
 } from '@/types/bom'
 import { COMPONENT_CATEGORY_LABELS } from '@/types/bom'
 import { useCurrentUser } from '@/composables/useCurrentUser'
@@ -48,7 +51,12 @@ import { useTenantMoney } from '@/composables/useTenantMoney'
 import { useBomChanges } from '@/composables/useBomChanges'
 import { useDraftSection } from '@/composables/usePageDraft'
 import { useBomCostPreview } from '@/composables/useBomCostPreview'
+import { useProductCostBasis } from '@/composables/useProductCostBasis'
+import { pickLatestCompositionLines } from '@/utils/costBasis'
+import { formatIsoDateOnly } from '@/utils/format'
 import ProductCostHistoryDialog from './ProductCostHistoryDialog.vue'
+import CostBasisSwitch from './CostBasisSwitch.vue'
+import DirectCostSummary from './DirectCostSummary.vue'
 
 const props = defineProps<{ productId: string }>()
 
@@ -296,14 +304,107 @@ watch(asOfDate, () => {
   void loadCost()
 })
 
+// ---------- Источник себестоимости: состав или одна цифра ----------
+
+const versions = ref<ProductDirectCostVersionDto[]>([])
+
+const loadVersions = async (): Promise<void> => {
+  try {
+    versions.value = (await productCostApi.getDirectCostVersions(props.productId)).items
+  } catch {
+    // График и «было до сегодня» — вспомогательные данные: без них секция работает.
+    versions.value = []
+  }
+}
+
+/**
+ * Состав для возврата к покомпонентному расчёту. Открытых строк у товара с цифрой
+ * нет — они закрыты датой переключения, поэтому последняя версия берётся из истории.
+ */
+const loadCompositionForReturn = async (): Promise<SetProductCostBasisItem[]> => {
+  try {
+    const response = await bomApi.getHistory(props.productId)
+    return pickLatestCompositionLines(response.items)
+  } catch {
+    return []
+  }
+}
+
+const reloadCostBasis = async (): Promise<void> => {
+  await Promise.all([loadCost(), loadBom(), loadVersions()])
+}
+
+const {
+  draftBasis,
+  amountText,
+  pendingSwitch,
+  isSaving: isSavingCostBasis,
+  basisInForce,
+  isDirectCostMode,
+  isEditable: isCostBasisEditable,
+  isConflict: hasCostBasisConflict,
+  isDirty: hasCostBasisChanges,
+  amountError: amountErrorMessage,
+  versionInForce,
+  previousVersion,
+  switchConsequence,
+  requestBasis,
+  confirmSwitch,
+  cancelSwitch,
+  resetDraft: resetCostBasis,
+  save: saveCostBasis,
+} = useProductCostBasis({
+  productId: computed<string>(() => props.productId),
+  cost,
+  asOfDate,
+  todayIso,
+  canWrite,
+  versions,
+  reload: reloadCostBasis,
+  loadCompositionForReturn,
+  formatMoney,
+  notify: { success: toast.success, error: toast.error },
+})
+
+useDraftSection({
+  id: 'product-cost-basis',
+  label: 'Источник себестоимости',
+  isDirty: hasCostBasisChanges,
+  save: saveCostBasis,
+  discard: resetCostBasis,
+})
+
+/** Подпись под переключателем: чем именно считается себестоимость в выбранном режиме. */
+const basisHint = computed<string>(() => {
+  if (hasCostBasisConflict.value) {
+    return 'оба источника действуют одновременно'
+  }
+  return draftBasis.value === 'DirectCost'
+    ? 'одна сумма на единицу, разбивки нет'
+    : 'из состава и нормы выработки'
+})
+
+/** «Было» для плитки разницы: сумма прошлой версии либо итог по составу. */
+const previousCostAmount = computed<number | null>(() => {
+  if (previousVersion.value) {
+    return previousVersion.value.amountPerUnit
+  }
+  return cost.value?.totalCost ?? null
+})
+
+const previousCostFrom = computed<string | null>(() => previousVersion.value?.validFrom ?? null)
+
+const currentVersionFrom = computed<string | null>(() => versionInForce.value?.validFrom ?? null)
+
 // ---------- Живой предпросмотр ----------
 
 /**
  * Передаём черновик только при реальных правках: иначе каждая загрузка состава с сервера
- * запускала бы лишний расчёт с тем же составом.
+ * запускала бы лишний расчёт с тем же составом. В режиме одной цифры предпросмотр
+ * невозможен: бэкенд отвечает 409, потому что состав в расчёте не участвует.
  */
 const previewDraftLines = computed<PreviewProductBomCostLine[] | null>(() =>
-  hasUnsavedChanges.value ? draftLines.value : null,
+  !isDirectCostMode.value && hasUnsavedChanges.value ? draftLines.value : null,
 )
 
 const {
@@ -442,6 +543,7 @@ onMounted(async () => {
     isLoadingBom.value = false
   }
   await loadCost()
+  await loadVersions()
 })
 
 const selectClass = 'flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/[var(--focus-ring-alpha)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
@@ -471,10 +573,71 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       </Button>
     </div>
 
+    <!-- Источник себестоимости: переключается там же, где читается -->
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-col gap-0.5">
+        <span class="text-sm font-medium">Себестоимость считается</span>
+        <span class="text-xs text-muted-foreground">{{ basisHint }}</span>
+      </div>
+      <CostBasisSwitch
+        :model-value="draftBasis"
+        :disabled="!canWrite || isSavingCostBasis"
+        @update:model-value="requestBasis"
+      />
+      <Badge
+        v-if="!canWrite"
+        variant="secondary"
+      >
+        Только просмотр
+      </Badge>
+      <span
+        v-else-if="draftBasis !== basisInForce"
+        class="text-xs text-muted-foreground"
+      >изменения ещё не сохранены</span>
+    </div>
+
+    <!-- Подтверждение переключения: пока не подтверждено, расчёт не меняется -->
+    <div
+      v-if="pendingSwitch"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
+      role="status"
+    >
+      <div class="flex flex-col gap-1">
+        <span class="font-medium">{{ switchConsequence.title }}</span>
+        <span class="text-muted-foreground">{{ switchConsequence.text }}</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          @click="cancelSwitch"
+        >
+          Оставить как есть
+        </Button>
+        <Button
+          size="sm"
+          @click="confirmSwitch"
+        >
+          {{ switchConsequence.confirm }}
+        </Button>
+      </div>
+    </div>
+
     <div class="border-t border-border" />
 
-    <!-- Таблица строк BOM -->
-    <div class="flex flex-col gap-4">
+    <!-- Состав задан цифрой: строки состава закрыты и в расчёте не участвуют -->
+    <div
+      v-if="isDirectCostMode"
+      class="flex items-center gap-2 rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground"
+    >
+      <Boxes class="size-4 shrink-0" />
+      Состав товара сохранён, но не участвует в расчёте, пока себестоимость задана одной цифрой.
+    </div>
+
+    <div
+      v-else
+      class="flex flex-col gap-4"
+    >
       <div
         v-if="isLoadingBom"
         class="flex flex-col gap-3"
@@ -499,17 +662,6 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
             Добавьте компоненты, чтобы описать единицу товара
           </p>
         </div>
-        <Button
-          v-if="canWrite"
-          variant="outline"
-          size="sm"
-          class="gap-2 mt-2"
-          :disabled="activeComponents.length === 0"
-          @click="addRow"
-        >
-          <Plus class="size-4" />
-          Добавить первый компонент
-        </Button>
       </div>
 
       <div
@@ -696,6 +848,20 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
         </div>
       </div>
 
+      <!-- Одновременно действующие состав и цифра — дефект данных, а не выбор UI -->
+      <div
+        v-if="hasCostBasisConflict"
+        class="flex items-start gap-2.5 rounded-lg border border-warning/35 bg-warning/5 px-4 py-3 text-sm"
+        role="alert"
+      >
+        <AlertTriangle class="size-4 shrink-0 text-warning mt-0.5" />
+        <span>
+          На дату {{ formatIsoDateOnly(asOfDate) }} у товара одновременно заданы состав и единая себестоимость.
+          Расчёт помечен как неполный: товар не участвует в маржинальной прибыли и ROI.
+          Оставьте один источник — вернитесь к составу или подтвердите цифру.
+        </span>
+      </div>
+
       <div
         v-if="isLoadingCost"
         class="grid grid-cols-2 md:grid-cols-5 gap-3"
@@ -708,8 +874,22 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       </div>
 
       <template v-else-if="cost">
+        <!-- Себестоимость задана цифрой: разбивки по статьям нет, показываем сумму и прошлую версию -->
+        <DirectCostSummary
+          v-if="isDirectCostMode"
+          v-model="amountText"
+          :read-only="!isCostBasisEditable"
+          :invalid="Boolean(amountErrorMessage)"
+          :invalid-message="amountErrorMessage"
+          :version-from="currentVersionFrom"
+          :previous-amount="previousCostAmount"
+          :previous-from="previousCostFrom"
+          :is-draft="hasCostBasisChanges"
+        />
+
         <!-- Чек-лист условий расчёта: бейдж выше показывает состояние, здесь — что именно закрыть -->
         <div
+          v-if="!isDirectCostMode"
           :class="[
             'flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm',
             isCostComplete ? 'border-border bg-background' : 'border-warning/30 bg-warning/5',
@@ -744,7 +924,7 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
 
         <!-- Карточки по статьям затрат: «было» видно всегда, «стало» — только при несохранённом черновике -->
         <div
-          v-if="savedCost"
+          v-if="!isDirectCostMode && savedCost"
           class="grid grid-cols-2 md:grid-cols-5 gap-3"
         >
           <!-- Материалы -->
@@ -924,7 +1104,7 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
 
         <!-- Детализация по строкам состава -->
         <div
-          v-if="cost.lines.length > 0"
+          v-if="!isDirectCostMode && cost.lines.length > 0"
           class="rounded-lg border border-border overflow-hidden"
         >
           <Table>
