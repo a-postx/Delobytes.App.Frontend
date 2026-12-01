@@ -95,10 +95,6 @@ const layout: ComputedRef<VersionChartLayout | null> = computed<VersionChartLayo
         <span>{{ layout.axisEndLabel }}</span>
       </div>
     </div>
-
-    <p class="text-xs text-muted-foreground">
-      Ступень — одна версия цифры. Сумма держится до следующей версии, поэтому график показывает, сколько стоила единица в каждый период.
-    </p>
   </div>
 
   <div

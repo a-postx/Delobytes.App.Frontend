@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+﻿import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 
@@ -108,7 +108,7 @@ describe('ProductCostHistoryDialog', () => {
   it('показывает график версий и действующую цифру', async () => {
     const wrapper = await openDialog()
 
-    expect(wrapper.text()).toContain('Как менялась цифра')
+    expect(wrapper.text()).toContain('Изменения')
     expect(wrapper.text()).toContain('версий: 3')
     expect(wrapper.text()).toContain('действует 232.00 ₽')
     expect(wrapper.find('svg').exists()).toBe(true)
@@ -126,8 +126,8 @@ describe('ProductCostHistoryDialog', () => {
 
     const wrapper = await openDialog()
 
-    expect(wrapper.text()).not.toContain('Как менялась цифра')
-    expect(wrapper.text()).toContain('Снимки расчёта')
+    expect(wrapper.text()).not.toContain('Изменения')
+    expect(wrapper.text()).toContain('Триггер изменения')
   })
 
   it('сообщает об ошибке загрузки истории', async () => {

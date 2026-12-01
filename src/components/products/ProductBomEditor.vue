@@ -15,6 +15,8 @@ import {
   Check,
   X,
   AlertTriangle,
+  AlertCircle,
+  CheckCircle2,
 } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -374,16 +376,6 @@ useDraftSection({
   discard: resetCostBasis,
 })
 
-/** Подпись под переключателем: чем именно считается себестоимость в выбранном режиме. */
-const basisHint = computed<string>(() => {
-  if (hasCostBasisConflict.value) {
-    return 'оба источника действуют одновременно'
-  }
-  return draftBasis.value === 'DirectCost'
-    ? 'одна сумма на единицу, разбивки нет'
-    : 'из состава и нормы выработки'
-})
-
 /** «Было» для плитки разницы: сумма прошлой версии либо итог по составу. */
 const previousCostAmount = computed<number | null>(() => {
   if (previousVersion.value) {
@@ -575,10 +567,7 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
 
     <!-- Источник себестоимости: переключается там же, где читается -->
     <div class="flex flex-wrap items-center gap-3">
-      <div class="flex flex-col gap-0.5">
-        <span class="text-sm font-medium">Себестоимость считается</span>
-        <span class="text-xs text-muted-foreground">{{ basisHint }}</span>
-      </div>
+      <span class="text-sm font-medium">Себестоимость считается</span>
       <CostBasisSwitch
         :model-value="draftBasis"
         :disabled="!canWrite || isSavingCostBasis"
@@ -631,7 +620,7 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       class="flex items-center gap-2 rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground"
     >
       <Boxes class="size-4 shrink-0" />
-      Состав товара сохранён, но не участвует в расчёте, пока себестоимость задана одной цифрой.
+      Состав товара сохранён, но не участвует в расчёте.
     </div>
 
     <div
@@ -806,12 +795,20 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
           <TooltipProvider v-if="cost">
             <Tooltip>
               <TooltipTrigger as-child>
-                <Badge
-                  :variant="isCostComplete ? 'success' : 'warning'"
-                  class="cursor-help"
+                <span
+                  class="inline-flex cursor-help items-center"
+                  role="img"
+                  :aria-label="isCostComplete ? 'Себестоимость заполнена' : 'Себестоимость не заполнена'"
                 >
-                  {{ isCostComplete ? 'Заполнена' : 'Не заполнена' }}
-                </Badge>
+                  <CheckCircle2
+                    v-if="isCostComplete"
+                    class="size-4 text-success"
+                  />
+                  <AlertCircle
+                    v-else
+                    class="size-4 text-warning"
+                  />
+                </span>
               </TooltipTrigger>
               <TooltipContent>
                 {{ isCostComplete
@@ -862,8 +859,20 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
         </span>
       </div>
 
+      <!-- Скелетоны повторяют то, что появится: в режиме цифры плиток по статьям нет -->
       <div
-        v-if="isLoadingCost"
+        v-if="isLoadingCost && isDirectCostMode"
+        class="grid gap-4 md:grid-cols-[minmax(0,1fr)_244px]"
+      >
+        <Skeleton class="h-40 w-full rounded-lg" />
+        <div class="flex flex-col gap-3">
+          <Skeleton class="h-[74px] w-full rounded-lg" />
+          <Skeleton class="h-[74px] w-full rounded-lg" />
+        </div>
+      </div>
+
+      <div
+        v-else-if="isLoadingCost"
         class="grid grid-cols-2 md:grid-cols-5 gap-3"
       >
         <Skeleton

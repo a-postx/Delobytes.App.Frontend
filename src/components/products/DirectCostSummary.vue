@@ -1,7 +1,7 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
-import { Calendar, Check, TrendingDown, TrendingUp } from 'lucide-vue-next'
+import { Calendar, TrendingDown, TrendingUp } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { formatIsoDateOnly } from '@/utils/format'
@@ -115,20 +115,13 @@ const onInput = (event: Event): void => {
       >
         {{ invalidMessage }}
       </p>
-      <p class="text-xs text-muted-foreground">
-        Материалы, логистика, упаковка и работа уже внутри. Норма выработки к цифре не применяется.
-      </p>
 
       <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Badge variant="success">
-          <Check class="size-3" />
-          включает работу
-        </Badge>
         <span
           v-if="versionFrom"
           class="tabular-nums"
-        >действует с {{ formatIsoDateOnly(versionFrom) }}</span>
-        <span v-else>будет действовать с сегодняшнего дня</span>
+        >Действует с {{ formatIsoDateOnly(versionFrom) }}</span>
+        <span v-else>Будет действовать с сегодняшнего дня</span>
       </div>
     </div>
 

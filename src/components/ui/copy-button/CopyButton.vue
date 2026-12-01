@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 /* eslint-disable vue/require-default-prop -- необязательность выражена типом; default изменил бы контракт пропса */
 import { Copy, Check } from 'lucide-vue-next'
 import { ref } from 'vue'
@@ -19,7 +19,7 @@ interface Props {
 const props = withDefaults(defineProps<Props>(), {
   variant: 'ghost',
   size: 'icon-sm',
-  tooltipText: 'Copy to clipboard',
+  tooltipText: 'Копировать в буфер обмена',
   value: ''
 })
 
@@ -57,7 +57,7 @@ const handleCopy = async (): Promise<void> => {
 
     await navigator.clipboard.writeText(text)
     isCopied.value = true
-    success('Copied to clipboard', 2000)
+    success('Скопировано в буфер обмена', 2000)
 
     setTimeout(() => {
       isCopied.value = false
@@ -77,6 +77,7 @@ const handleCopy = async (): Promise<void> => {
           :variant="variant"
           :size="size"
           :class="props.class"
+          :aria-label="tooltipText"
           @click="handleCopy"
         >
           <Copy v-if="!isCopied" />

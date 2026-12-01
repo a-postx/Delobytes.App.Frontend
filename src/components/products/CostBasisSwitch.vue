@@ -1,6 +1,6 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import type { Component } from 'vue'
-import { Hash, Layers } from 'lucide-vue-next'
+import { Hash, ListChecks } from 'lucide-vue-next'
 import { cn } from '@/lib/utils'
 import type { CostBasis } from '@/types/bom'
 import { COST_BASIS_LABELS } from '@/types/bom'
@@ -23,7 +23,7 @@ interface BasisOption {
 }
 
 const options: BasisOption[] = [
-  { value: 'Components', icon: Layers },
+  { value: 'Components', icon: ListChecks },
   { value: 'DirectCost', icon: Hash },
 ]
 

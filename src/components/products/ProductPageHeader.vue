@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed } from 'vue'
 import { Package } from 'lucide-vue-next'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -31,7 +31,7 @@ const channelCount = computed<number>(() => channelLinks.value.length)
           <CopyButton
             v-if="product?.code"
             :value="product.code"
-            size="icon-sm"
+            size="icon-xs"
             tooltip-text="Копировать код"
           />
         </span>

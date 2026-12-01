@@ -148,7 +148,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     if (pendingSwitch.value === 'DirectCost') {
       return {
         title: `Перейти на одну цифру с ${today}?`,
-        text: 'Состав останется у товара, но с этой даты перестанет участвовать в расчёте. Вернуться к составу можно в любой момент — он не удаляется.',
+        text: 'Состав останется у товара, но с этой даты перестанет участвовать в расчёте.',
         confirm: 'Перейти на цифру',
       }
     }
@@ -156,7 +156,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     const currentFigure: string = options.formatMoney(options.cost.value?.directCost ?? 0)
     return {
       title: `Вернуться к составу с ${today}?`,
-      text: `Сейчас действует цифра ${currentFigure}; с этой даты расчёт пойдёт по составу и норме выработки. Прошлые даты останутся на цифре.`,
+      text: `Сейчас действует цифра ${currentFigure}; с этой даты расчёт пойдёт по составу и норме выработки.`,
       confirm: 'Вернуться к составу',
     }
   })

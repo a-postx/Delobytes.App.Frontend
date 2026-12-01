@@ -85,7 +85,7 @@ watch(open, (isOpen) => {
               История себестоимости
             </DialogTitle>
             <DialogDescription class="text-sm text-muted-foreground">
-              Зафиксированные снимки расчёта — каждый сохраняет сумму на момент изменения входных данных
+              Зафиксированные значения суммы в момент изменения данных
             </DialogDescription>
           </div>
           <DialogClose as-child>
@@ -118,7 +118,7 @@ watch(open, (isOpen) => {
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <h3 class="text-sm font-semibold flex items-center gap-2">
               <TrendingUp class="size-4 text-primary" />
-              Как менялась цифра
+              Изменения
             </h3>
             <span class="text-xs text-muted-foreground">
               версий: {{ versions.length }}
@@ -133,13 +133,6 @@ watch(open, (isOpen) => {
             :today="todayIso()"
           />
         </div>
-
-        <h3
-          v-if="!isLoading"
-          class="mb-2 text-sm font-semibold"
-        >
-          Снимки расчёта
-        </h3>
 
         <div
           v-if="!isLoading && items.length === 0"
