@@ -152,8 +152,10 @@ export function pickLatestCompositionLines(lines: readonly BomLineItem[]): SetPr
 /** Причина фиксации снимка в истории себестоимости. */
 const TRIGGER_LABELS: Record<string, string> = {
   BomChanged: 'Изменился состав',
+  BomLineRemoved: 'Удалили строку состава',
   ComponentPriceChanged: 'Изменилась цена компонента',
   WorkRateChanged: 'Изменилась норма выработки',
+  WorkRateRemoved: 'Удалили норму выработки',
   CostBasisChanged: 'Переключили источник себестоимости',
   DirectCostChanged: 'Изменилась цифра себестоимости',
   DirectCostRemoved: 'Цифра себестоимости отозвана',

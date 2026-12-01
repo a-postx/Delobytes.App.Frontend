@@ -170,6 +170,11 @@ describe('triggerLabel', () => {
     expect(triggerLabel('DirectCostChanged')).toBe('Изменилась цифра себестоимости')
   })
 
+  it('переводит удаление строки состава и нормы выработки', () => {
+    expect(triggerLabel('BomLineRemoved')).toBe('Удалили строку состава')
+    expect(triggerLabel('WorkRateRemoved')).toBe('Удалили норму выработки')
+  })
+
   it('оставляет неизвестную причину как есть', () => {
     expect(triggerLabel('SomethingElse')).toBe('SomethingElse')
   })

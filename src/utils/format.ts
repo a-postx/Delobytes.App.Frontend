@@ -14,10 +14,10 @@ export const formatDate = (date: string | Date, timeZone?: string): string => {
 
 export const formatDateTime = (date: string | Date, timeZone?: string): string => {
   const d = typeof date === 'string' ? new Date(date) : date
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat('ru-RU', {
     year: 'numeric',
-    month: 'short',
-    day: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
     timeZone
