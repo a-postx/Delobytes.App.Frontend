@@ -8,6 +8,7 @@ import type {
   CreateBomLineResponse,
   ProductCostResponse,
   GetProductCostHistoryResponse,
+  GetProductCostPeriodsResponse,
   GetProductDirectCostHistoryResponse,
   SetProductCostBasisRequest,
   SetProductCostBasisResponse,
@@ -125,6 +126,18 @@ export const productCostApi = {
   getDirectCostVersions: async (productId: string): Promise<GetProductDirectCostHistoryResponse> => {
     const response = await axiosInstance.get<GetProductDirectCostHistoryResponse>(
       `/api/catalogs/product-costs/${productId}/direct-cost/versions`,
+    )
+    return response.data
+  },
+
+  /**
+   * История себестоимости периодами: бэкенд пересчитывает стоимость на каждую дату изменения
+   * входных данных, поэтому для каждого периода отдаётся то, сколько единица стоила тогда.
+   * Последний период — действующий.
+   */
+  getCostPeriods: async (productId: string): Promise<GetProductCostPeriodsResponse> => {
+    const response = await axiosInstance.get<GetProductCostPeriodsResponse>(
+      `/api/catalogs/product-costs/${productId}/history`,
     )
     return response.data
   },

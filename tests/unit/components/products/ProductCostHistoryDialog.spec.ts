@@ -4,8 +4,7 @@ import type { VueWrapper } from '@vue/test-utils'
 
 vi.mock('@/services/api', () => ({
   productCostApi: {
-    getHistory: vi.fn(),
-    getDirectCostVersions: vi.fn(),
+    getCostPeriods: vi.fn(),
   },
 }))
 
@@ -14,7 +13,7 @@ vi.mock('@/composables/useTenantMoney', () => ({
 }))
 
 vi.mock('@/composables/useTenantToday', () => ({
-  useTenantToday: () => ({ timeZone: { value: 'UTC' }, todayIso: (): string => '2026-05-14' }),
+  useTenantToday: () => ({ todayIso: (): string => '2026-12-01' }),
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -33,50 +32,35 @@ vi.mock('@/components/ui/dialog', () => ({
 }))
 
 import { productCostApi } from '@/services/api'
+import { toast } from 'vue-sonner'
 import ProductCostHistoryDialog from '@/components/products/ProductCostHistoryDialog.vue'
 
-const getHistory = vi.mocked(productCostApi.getHistory)
-const getDirectCostVersions = vi.mocked(productCostApi.getDirectCostVersions)
+const getCostPeriods = vi.mocked(productCostApi.getCostPeriods)
+const toastFn = vi.mocked(toast)
 
-const SNAPSHOTS = {
-  totalCount: 2,
+const PERIODS = {
   items: [
     {
-      id: 's2',
-      productId: 'p1',
-      asOfDate: '2026-05-14',
-      materialCost: 0,
-      logisticsCost: 0,
-      packagingCost: 0,
-      laborCost: 0,
-      totalCost: 232,
+      validFrom: '2026-05-14',
+      validTo: null,
+      totalCost: 229,
+      basis: 'DirectCost' as const,
       isComplete: true,
-      linesSnapshotJson: '[]',
-      triggerReason: 'CostBasisChanged',
-      calculatedAt: '2026-05-14T09:00:00Z',
     },
     {
-      id: 's1',
-      productId: 'p1',
-      asOfDate: '2026-04-01',
-      materialCost: 120,
-      logisticsCost: 30,
-      packagingCost: 10,
-      laborCost: 400,
-      totalCost: 226,
+      validFrom: '2026-04-01',
+      validTo: '2026-05-14',
+      totalCost: 219,
+      basis: 'DirectCost' as const,
       isComplete: true,
-      linesSnapshotJson: '[]',
-      triggerReason: 'ComponentPriceChanged',
-      calculatedAt: '2026-04-01T09:00:00Z',
     },
-  ],
-}
-
-const VERSIONS = {
-  items: [
-    { id: 'v3', amountPerUnit: 232, validFrom: '2026-05-14', validTo: null, createdAt: '2026-05-14T09:00:00Z' },
-    { id: 'v2', amountPerUnit: 226, validFrom: '2026-04-01', validTo: '2026-05-14', createdAt: '2026-04-01T09:00:00Z' },
-    { id: 'v1', amountPerUnit: 198.4, validFrom: '2026-02-01', validTo: '2026-04-01', createdAt: '2026-02-01T09:00:00Z' },
+    {
+      validFrom: '2026-02-01',
+      validTo: '2026-04-01',
+      totalCost: 198.4,
+      basis: 'Components' as const,
+      isComplete: false,
+    },
   ],
 }
 
@@ -91,51 +75,76 @@ async function openDialog(): Promise<VueWrapper> {
   return wrapper
 }
 
-describe('ProductCostHistoryDialog', () => {
+describe('ProductCostHistoryDialog — история периодами', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getHistory.mockResolvedValue(SNAPSHOTS)
-    getDirectCostVersions.mockResolvedValue(VERSIONS)
+    getCostPeriods.mockResolvedValue(PERIODS)
   })
 
-  it('загружает версии цифры вместе со снимками при открытии', async () => {
-    await openDialog()
+  it('загружает периоды при открытии, а не на монтировании', async () => {
+    const wrapper = mount(ProductCostHistoryDialog, {
+      props: { productId: 'p1', open: false },
+    })
+    await flushPromises()
 
-    expect(getHistory).toHaveBeenCalledWith('p1')
-    expect(getDirectCostVersions).toHaveBeenCalledWith('p1')
+    expect(getCostPeriods).not.toHaveBeenCalled()
+
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect(getCostPeriods).toHaveBeenCalledWith('p1')
   })
 
-  it('показывает график версий и действующую цифру', async () => {
+  it('показывает действующую себестоимость первой карточкой', async () => {
+    const wrapper = await openDialog()
+
+    expect(wrapper.text()).toContain('Сейчас')
+    expect(wrapper.text()).toContain('229.00 ₽')
+    expect(wrapper.text()).toContain('Одной цифрой')
+    expect(wrapper.text()).toContain('Полный расчёт')
+    expect(wrapper.text()).toContain('с 14.05.2026')
+  })
+
+  it('строит график и список прошлых периодов, не повторяя действующий', async () => {
     const wrapper = await openDialog()
 
     expect(wrapper.text()).toContain('Изменения')
-    expect(wrapper.text()).toContain('версий: 3')
-    expect(wrapper.text()).toContain('действует 232.00 ₽')
-    expect(wrapper.find('svg').exists()).toBe(true)
+    expect(wrapper.text()).toContain('периодов: 3')
+    expect(wrapper.find('svg.overflow-visible').exists()).toBe(true)
+
+    expect(wrapper.text()).toContain('Прошлые периоды')
+    expect(wrapper.text()).toContain('с 01.04.2026 по 14.05.2026')
+    expect(wrapper.text()).toContain('219.00 ₽')
+    expect(wrapper.text()).toContain('с 01.02.2026 по 01.04.2026')
+    expect(wrapper.text()).toContain('198.40 ₽')
+    expect(wrapper.text()).toContain('По составу')
   })
 
-  it('переводит причину снимка на человеческий язык', async () => {
-    const wrapper = await openDialog()
-
-    expect(wrapper.text()).toContain('Переключили источник себестоимости')
-    expect(wrapper.text()).toContain('Изменилась цена компонента')
-  })
-
-  it('не показывает график, если версий нет', async () => {
-    getDirectCostVersions.mockResolvedValue({ items: [] })
+  it('не рисует график ради одного периода', async () => {
+    getCostPeriods.mockResolvedValue({ items: [PERIODS.items[0]] })
 
     const wrapper = await openDialog()
 
+    expect(wrapper.text()).toContain('Сейчас')
     expect(wrapper.text()).not.toContain('Изменения')
-    expect(wrapper.text()).toContain('Триггер изменения')
+    expect(wrapper.find('svg.overflow-visible').exists()).toBe(false)
+  })
+
+  it('показывает пустое состояние, когда расчёта ещё не было', async () => {
+    getCostPeriods.mockResolvedValue({ items: [] })
+
+    const wrapper = await openDialog()
+
+    expect(wrapper.text()).toContain('Себестоимость ещё не рассчитана')
+    expect(wrapper.text()).not.toContain('Сейчас')
   })
 
   it('сообщает об ошибке загрузки истории', async () => {
-    getHistory.mockRejectedValue(new Error('500'))
+    getCostPeriods.mockRejectedValue(new Error('500'))
 
     const wrapper = await openDialog()
 
+    expect(toastFn.error).toHaveBeenCalledWith('Не удалось загрузить историю себестоимости')
     expect(wrapper.text()).toContain('История себестоимости')
-    expect(getDirectCostVersions).toHaveBeenCalled()
   })
 })

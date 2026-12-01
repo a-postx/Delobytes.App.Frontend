@@ -14,50 +14,70 @@ import {
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { toast } from 'vue-sonner'
 import { productCostApi } from '@/services/api'
-import type { ProductCostSnapshotDto, ProductDirectCostVersionDto } from '@/types/bom'
+import type { CostBasis, ProductCostPeriodDto, ProductDirectCostVersionDto } from '@/types/bom'
+import { COST_BASIS_LABELS } from '@/types/bom'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { useTenantToday } from '@/composables/useTenantToday'
-import { formatDateTime, formatIsoDateOnly } from '@/utils/format'
-import { triggerLabel } from '@/utils/costBasis'
+import { formatIsoDateOnly } from '@/utils/format'
 import ProductCostVersionsChart from './ProductCostVersionsChart.vue'
 
 const props = defineProps<{ productId: string }>()
 const open = defineModel<boolean>('open', { required: true })
 
 const { formatMoney } = useTenantMoney()
-const { timeZone, todayIso } = useTenantToday()
+const { todayIso } = useTenantToday()
 
-const items = ref<ProductCostSnapshotDto[]>([])
-const totalCount = ref<number>(0)
-const versions = ref<ProductDirectCostVersionDto[]>([])
+/** Закрытый период: дата окончания уже известна, поэтому тип её не допускает null. */
+interface ClosedCostPeriod {
+  validFrom: string
+  validTo: string
+  totalCost: number
+  basis: CostBasis
+  isComplete: boolean
+}
+
+const periods = ref<ProductCostPeriodDto[]>([])
 const isLoading = ref<boolean>(false)
 
-const versionsInForce: ComputedRef<ProductDirectCostVersionDto | null> = computed<ProductDirectCostVersionDto | null>(
-  () => versions.value.find(version => version.validTo === null) ?? null,
+/**
+ * Действующий период идёт первым и отдельной карточкой: пользователь открывает историю, чтобы
+ * сопоставить текущую цифру с тем, как к ней пришли, а не чтобы прочитать самый старый факт.
+ */
+const currentPeriod: ComputedRef<ProductCostPeriodDto | null> = computed<ProductCostPeriodDto | null>(
+  () => periods.value.find(period => period.validTo === null) ?? null,
 )
 
-const formatCalculatedAt = (dateStr: string): string => formatDateTime(dateStr, timeZone.value)
+const previousPeriods: ComputedRef<ClosedCostPeriod[]> = computed<ClosedCostPeriod[]>(() =>
+  periods.value
+    .filter(period => period.validTo !== null)
+    .map(period => ({
+      validFrom: period.validFrom,
+      validTo: period.validTo as string,
+      totalCost: period.totalCost,
+      basis: period.basis,
+      isComplete: period.isComplete,
+    }))
+    .reverse(),
+)
 
-const loadHistory = async (): Promise<void> => {
+/** График работает с версиями, а период — та же версия, только посчитанная по всем входам. */
+const chartVersions: ComputedRef<ProductDirectCostVersionDto[]> = computed<ProductDirectCostVersionDto[]>(() =>
+  periods.value.map(period => ({
+    id: period.validFrom,
+    amountPerUnit: period.totalCost,
+    validFrom: period.validFrom,
+    validTo: period.validTo,
+    createdAt: period.validFrom,
+  })),
+)
+
+const loadPeriods = async (): Promise<void> => {
   isLoading.value = true
   try {
-    const [snapshots, directCosts] = await Promise.all([
-      productCostApi.getHistory(props.productId),
-      productCostApi.getDirectCostVersions(props.productId),
-    ])
-    items.value = snapshots.items
-    totalCount.value = snapshots.totalCount
-    versions.value = directCosts.items
+    const response = await productCostApi.getCostPeriods(props.productId)
+    periods.value = response.items
   } catch {
     toast.error('Не удалось загрузить историю себестоимости')
   } finally {
@@ -68,7 +88,7 @@ const loadHistory = async (): Promise<void> => {
 // Данные загружаются лениво — только при первом открытии диалога, не на монтировании родителя.
 watch(open, (isOpen) => {
   if (isOpen) {
-    void loadHistory()
+    void loadPeriods()
   }
 })
 </script>
@@ -85,7 +105,7 @@ watch(open, (isOpen) => {
               История себестоимости
             </DialogTitle>
             <DialogDescription class="text-sm text-muted-foreground">
-              Зафиксированные значения суммы в момент изменения данных
+              Периоды, в которые действовала такая себестоимость единицы
             </DialogDescription>
           </div>
           <DialogClose as-child>
@@ -104,96 +124,86 @@ watch(open, (isOpen) => {
           class="flex flex-col gap-3"
         >
           <Skeleton
-            v-for="n in 4"
+            v-for="n in 3"
             :key="n"
-            class="h-10 w-full rounded-lg"
+            class="h-16 w-full rounded-lg"
           />
         </div>
 
-        <!-- Версии единой цифры: ступени по датам начала действия -->
-        <div
-          v-if="!isLoading && versions.length > 0"
-          class="mb-5 flex flex-col gap-2"
-        >
-          <div class="flex flex-wrap items-baseline justify-between gap-2">
-            <h3 class="text-sm font-semibold flex items-center gap-2">
-              <TrendingUp class="size-4 text-primary" />
-              Изменения
-            </h3>
-            <span class="text-xs text-muted-foreground">
-              версий: {{ versions.length }}
-              <template v-if="versionsInForce">
-                · действует {{ formatMoney(versionsInForce.amountPerUnit) }}
-                с {{ formatIsoDateOnly(versionsInForce.validFrom) }}
-              </template>
-            </span>
+        <template v-else>
+          <!-- Действующая себестоимость: то, с чем пользователь сверяет историю -->
+          <div
+            v-if="currentPeriod"
+            class="mb-5 flex flex-col gap-2 rounded-lg border border-primary/30 bg-primary/5 p-4"
+          >
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <span class="text-xs font-medium text-muted-foreground">Сейчас</span>
+              <span class="text-xs text-muted-foreground tabular-nums">с {{ formatIsoDateOnly(currentPeriod.validFrom) }}</span>
+            </div>
+            <span class="text-2xl font-bold tabular-nums text-primary">{{ formatMoney(currentPeriod.totalCost) }}</span>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <Badge variant="secondary">
+                {{ COST_BASIS_LABELS[currentPeriod.basis] }}
+              </Badge>
+              <Badge :variant="currentPeriod.isComplete ? 'success' : 'warning'">
+                {{ currentPeriod.isComplete ? 'Полный расчёт' : 'Неполный расчёт' }}
+              </Badge>
+              <span>за единицу товара</span>
+            </div>
           </div>
-          <ProductCostVersionsChart
-            :versions="versions"
-            :today="todayIso()"
-          />
-        </div>
 
-        <div
-          v-if="!isLoading && items.length === 0"
-          class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border py-12 text-center"
-        >
-          <History class="size-8 text-muted-foreground/40" />
-          <p class="text-sm text-muted-foreground">
-            Снимков себестоимости пока нет
-          </p>
-        </div>
+          <div
+            v-if="chartVersions.length > 1"
+            class="mb-5 flex flex-col gap-2"
+          >
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 class="text-sm font-semibold flex items-center gap-2">
+                <TrendingUp class="size-4 text-primary" />
+                Изменения
+              </h3>
+              <span class="text-xs text-muted-foreground">периодов: {{ periods.length }}</span>
+            </div>
+            <ProductCostVersionsChart
+              :versions="chartVersions"
+              :today="todayIso()"
+            />
+          </div>
 
-        <div
-          v-if="!isLoading && items.length > 0"
-          class="rounded-lg border border-border overflow-hidden"
-        >
-          <Table>
-            <TableHeader>
-              <TableRow class="border-b border-border">
-                <TableHead>Дата расчёта</TableHead>
-                <TableHead>Триггер изменения</TableHead>
-                <TableHead class="text-right">
-                  Итого
-                </TableHead>
-                <TableHead>Статус</TableHead>
-                <TableHead>Зафиксировано</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="item in items"
-                :key="item.id"
-                class="hover:bg-muted/40 transition-colors"
+          <div
+            v-if="previousPeriods.length > 0"
+            class="flex flex-col gap-2"
+          >
+            <h3 class="text-sm font-semibold">
+              Прошлые периоды
+            </h3>
+            <div class="version-list">
+              <div
+                v-for="period in previousPeriods"
+                :key="period.validFrom"
+                class="version-row"
               >
-                <TableCell class="tabular-nums">
-                  {{ formatIsoDateOnly(item.asOfDate) }}
-                </TableCell>
-                <TableCell class="text-muted-foreground">
-                  {{ triggerLabel(item.triggerReason) }}
-                </TableCell>
-                <TableCell class="text-right tabular-nums font-medium">
-                  {{ formatMoney(item.totalCost) }}
-                </TableCell>
-                <TableCell>
-                  <Badge :variant="item.isComplete ? 'success' : 'warning'">
-                    {{ item.isComplete ? 'Полный' : 'Неполный' }}
-                  </Badge>
-                </TableCell>
-                <TableCell class="tabular-nums text-muted-foreground text-sm">
-                  {{ formatCalculatedAt(item.calculatedAt) }}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
+                <span class="tabular">
+                  с {{ formatIsoDateOnly(period.validFrom) }} по {{ formatIsoDateOnly(period.validTo) }}
+                </span>
+                <span class="version-row__amount">{{ formatMoney(period.totalCost) }}</span>
+                <Badge variant="secondary">
+                  {{ COST_BASIS_LABELS[period.basis] }}
+                </Badge>
+                <span class="text-xs text-muted-foreground">{{ period.isComplete ? '' : 'неполный' }}</span>
+              </div>
+            </div>
+          </div>
 
-        <p
-          v-if="totalCount > items.length"
-          class="text-xs text-muted-foreground mt-3"
-        >
-          Показаны последние {{ items.length }} из {{ totalCount }} записей
-        </p>
+          <div
+            v-if="periods.length === 0"
+            class="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border py-12 text-center"
+          >
+            <History class="size-8 text-muted-foreground/40" />
+            <p class="text-sm text-muted-foreground">
+              Себестоимость ещё не рассчитана
+            </p>
+          </div>
+        </template>
       </DialogContent>
     </DialogPortal>
   </DialogRoot>
