@@ -161,6 +161,7 @@ describe('ProductWorkRatesView form validation', () => {
       const others = otherVersionsOf(mockItems, 'product-1', 'rate-2')
       expect(others.map(item => item.id)).toEqual(['rate-1'])
     })
+
   })
 })
 
