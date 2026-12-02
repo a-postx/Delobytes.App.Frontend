@@ -38,7 +38,7 @@ vi.mock('@/services/api', async (importActual) => {
     Unit: actual.Unit,
     bomApi: { getByProduct: vi.fn(), upsert: vi.fn() },
     componentsApi: { getAll: vi.fn() },
-    productCostApi: { getCost: vi.fn(), previewCost: vi.fn(), getHistory: vi.fn(), getDirectCostVersions: vi.fn(), setBasis: vi.fn() },
+    productCostApi: { getCost: vi.fn(), previewCost: vi.fn(), getDirectCostVersions: vi.fn(), setBasis: vi.fn() },
   }
 })
 
@@ -98,7 +98,6 @@ async function mountEditor(): Promise<{ wrapper: ReturnType<typeof mount>; draft
     global: {
       stubs: {
         RouterLink: { props: ['to'], template: '<a><slot /></a>' },
-        ProductCostHistoryDialog: { template: '<div />' },
       },
     },
   })

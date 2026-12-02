@@ -149,18 +149,3 @@ export function pickLatestCompositionLines(lines: readonly BomLineItem[]): SetPr
     .map(line => ({ componentId: line.componentId, quantity: line.quantity }))
 }
 
-/** Причина фиксации снимка в истории себестоимости. */
-const TRIGGER_LABELS: Record<string, string> = {
-  BomChanged: 'Изменился состав',
-  BomLineRemoved: 'Удалили строку состава',
-  ComponentPriceChanged: 'Изменилась цена компонента',
-  WorkRateChanged: 'Изменилась норма выработки',
-  WorkRateRemoved: 'Удалили норму выработки',
-  CostBasisChanged: 'Переключили источник себестоимости',
-  DirectCostChanged: 'Изменилась цифра себестоимости',
-  DirectCostRemoved: 'Цифра себестоимости отозвана',
-}
-
-export function triggerLabel(reason: string): string {
-  return TRIGGER_LABELS[reason] ?? reason
-}

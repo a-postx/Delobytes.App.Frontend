@@ -142,24 +142,6 @@ export interface GetProductDirectCostHistoryResponse {
   items: ProductDirectCostVersionDto[]
 }
 
-/**
- * Промежуток времени, в течение которого себестоимость единицы не менялась (ProductCostPeriodDto).
- * Периоды считает бэкенд пересчётом на каждую дату изменения входных данных, поэтому список
- * показывает «сколько стоило тогда», а не «что было сохранено перед правкой».
- */
-export interface ProductCostPeriodDto {
-  validFrom: string
-  /** Первый день, когда эта себестоимость уже не действовала; null — период продолжается. */
-  validTo: string | null
-  totalCost: number
-  basis: CostBasis
-  isComplete: boolean
-}
-
-export interface GetProductCostPeriodsResponse {
-  items: ProductCostPeriodDto[]
-}
-
 /** Строка состава, передаваемая при возврате к покомпонентному расчёту. */
 export interface SetProductCostBasisItem {
   componentId: string
@@ -180,26 +162,6 @@ export interface SetProductCostBasisResponse {
   directCostId: string | null
   /** Дата, с которой действует переключение: всегда сегодняшний день тенанта. */
   validFrom: string
-}
-
-export interface ProductCostSnapshotDto {
-  id: string
-  productId: string
-  asOfDate: string
-  materialCost: number
-  logisticsCost: number
-  packagingCost: number
-  laborCost: number
-  totalCost: number
-  isComplete: boolean
-  linesSnapshotJson: string
-  triggerReason: string
-  calculatedAt: string
-}
-
-export interface GetProductCostHistoryResponse {
-  totalCount: number
-  items: ProductCostSnapshotDto[]
 }
 
 // ---------- Draft cost preview ----------

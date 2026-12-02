@@ -7,8 +7,6 @@ import type {
   CreateBomLineRequest,
   CreateBomLineResponse,
   ProductCostResponse,
-  GetProductCostHistoryResponse,
-  GetProductCostPeriodsResponse,
   GetProductDirectCostHistoryResponse,
   SetProductCostBasisRequest,
   SetProductCostBasisResponse,
@@ -76,14 +74,6 @@ export const productCostApi = {
     return response.data
   },
 
-  getHistory: async (productId: string, skip = 0, take = 50): Promise<GetProductCostHistoryResponse> => {
-    const response = await axiosInstance.get<GetProductCostHistoryResponse>(
-      `/api/catalogs/products/${productId}/cost/history`,
-      { params: { skip, take } },
-    )
-    return response.data
-  },
-
   /**
    * Расчёт себестоимости по несохранённому черновику состава.
    * Бэкенд считает по переданным строкам и ничего не записывает, поэтому
@@ -126,18 +116,6 @@ export const productCostApi = {
   getDirectCostVersions: async (productId: string): Promise<GetProductDirectCostHistoryResponse> => {
     const response = await axiosInstance.get<GetProductDirectCostHistoryResponse>(
       `/api/catalogs/product-costs/${productId}/direct-cost/versions`,
-    )
-    return response.data
-  },
-
-  /**
-   * История себестоимости периодами: бэкенд пересчитывает стоимость на каждую дату изменения
-   * входных данных, поэтому для каждого периода отдаётся то, сколько единица стоила тогда.
-   * Последний период — действующий.
-   */
-  getCostPeriods: async (productId: string): Promise<GetProductCostPeriodsResponse> => {
-    const response = await axiosInstance.get<GetProductCostPeriodsResponse>(
-      `/api/catalogs/product-costs/${productId}/history`,
     )
     return response.data
   },

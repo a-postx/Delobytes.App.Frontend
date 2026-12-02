@@ -6,7 +6,6 @@ import {
   parseAmountInput,
   pickLatestCompositionLines,
   previousVersionBefore,
-  triggerLabel,
   validateDirectCostAmount,
   versionInForceAt,
 } from '@/utils/costBasis'
@@ -160,22 +159,5 @@ describe('pickLatestCompositionLines', () => {
 
   it('возвращает пустой список без истории', () => {
     expect(pickLatestCompositionLines([])).toEqual([])
-  })
-})
-
-describe('triggerLabel', () => {
-  it('переводит причины снимков, включая переключение источника', () => {
-    expect(triggerLabel('BomChanged')).toBe('Изменился состав')
-    expect(triggerLabel('CostBasisChanged')).toBe('Переключили источник себестоимости')
-    expect(triggerLabel('DirectCostChanged')).toBe('Изменилась цифра себестоимости')
-  })
-
-  it('переводит удаление строки состава и нормы выработки', () => {
-    expect(triggerLabel('BomLineRemoved')).toBe('Удалили строку состава')
-    expect(triggerLabel('WorkRateRemoved')).toBe('Удалили норму выработки')
-  })
-
-  it('оставляет неизвестную причину как есть', () => {
-    expect(triggerLabel('SomethingElse')).toBe('SomethingElse')
   })
 })

@@ -1,7 +1,6 @@
 ﻿import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
-import type { ProductDirectCostVersionDto } from '@/types/bom'
 
 vi.mock('@/composables/useTenantMoney', () => ({
   useTenantMoney: () => ({
@@ -11,15 +10,6 @@ vi.mock('@/composables/useTenantMoney', () => ({
 
 import CostBasisSwitch from '@/components/products/CostBasisSwitch.vue'
 import DirectCostSummary from '@/components/products/DirectCostSummary.vue'
-import ProductCostVersionsChart from '@/components/products/ProductCostVersionsChart.vue'
-
-const version = (id: string, amount: number, validFrom: string, validTo: string | null = null): ProductDirectCostVersionDto => ({
-  id,
-  amountPerUnit: amount,
-  validFrom,
-  validTo,
-  createdAt: `${validFrom}T00:00:00Z`,
-})
 
 const basisButtons = (wrapper: VueWrapper) => wrapper.findAll('[role="group"] button')
 
@@ -125,52 +115,5 @@ describe('DirectCostSummary', () => {
     })
 
     expect(wrapper.text()).toContain('прошлой версии нет')
-  })
-})
-
-describe('ProductCostVersionsChart', () => {
-  const today = '2026-05-14'
-
-  it('рисует ступень на каждую версию', () => {
-    const wrapper = mount(ProductCostVersionsChart, {
-      props: {
-        versions: [
-          version('v1', 198.4, '2026-02-01', '2026-04-01'),
-          version('v2', 226, '2026-04-01', today),
-          version('v3', 232, today, null),
-        ],
-        today,
-      },
-    })
-
-    const paths = wrapper.findAll('path')
-    expect(paths.length).toBe(2)
-    expect(paths[1].attributes('d')).toContain('L')
-
-    // По точке на версию, без черновой.
-    expect(wrapper.findAll('.rounded-full.border-2')).toHaveLength(3)
-  })
-
-  it('добавляет пунктирную ступень для несохранённой суммы', () => {
-    const wrapper = mount(ProductCostVersionsChart, {
-      props: {
-        versions: [version('v2', 226, '2026-04-01', today)],
-        today,
-        pendingAmount: 245.5,
-      },
-    })
-
-    const paths = wrapper.findAll('path')
-    expect(paths).toHaveLength(3)
-    const pendingPath = paths[2]
-    expect(pendingPath.attributes('d')).toContain('L')
-    expect(pendingPath.attributes('stroke-dasharray')).toBe('4 4')
-  })
-
-  it('показывает пустое состояние без версий', () => {
-    const wrapper = mount(ProductCostVersionsChart, { props: { versions: [], today } })
-
-    expect(wrapper.text()).toContain('Версий единой цифры пока нет')
-    expect(wrapper.find('svg.overflow-visible').exists()).toBe(false)
   })
 })

@@ -6,7 +6,6 @@ import {
   Plus,
   Trash2,
   Calculator,
-  History,
   RefreshCw,
   ArrowRight,
   Minus,
@@ -56,7 +55,6 @@ import { useBomCostPreview } from '@/composables/useBomCostPreview'
 import { useProductCostBasis } from '@/composables/useProductCostBasis'
 import { pickLatestCompositionLines } from '@/utils/costBasis'
 import { formatIsoDateOnly } from '@/utils/format'
-import ProductCostHistoryDialog from './ProductCostHistoryDialog.vue'
 import CostBasisSwitch from './CostBasisSwitch.vue'
 import DirectCostSummary from './DirectCostSummary.vue'
 
@@ -288,7 +286,6 @@ const today = (): string => todayIso()
 const cost = ref<ProductCostResponse | null>(null)
 const isLoadingCost = ref<boolean>(true)
 const asOfDate = ref<string>(today())
-const historyDialogOpen = ref<boolean>(false)
 
 const loadCost = async (): Promise<void> => {
   isLoadingCost.value = true
@@ -554,15 +551,6 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
           Материалы, логистика и упаковка, из которых складывается единица товара
         </p>
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        class="gap-2"
-        @click="historyDialogOpen = true"
-      >
-        <History class="size-4" />
-        История
-      </Button>
     </div>
 
     <!-- Источник себестоимости: переключается там же, где читается -->
@@ -1161,10 +1149,5 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
         </div>
       </template>
     </div>
-
-    <ProductCostHistoryDialog
-      v-model:open="historyDialogOpen"
-      :product-id="productId"
-    />
   </div>
 </template>
