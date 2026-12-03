@@ -140,7 +140,15 @@ const initialStatusFilter = (): StatusFilterValue => {
 }
 
 const statusFilter = ref<StatusFilterValue>(initialStatusFilter())
-const searchQuery = ref<string>(queryString(route.query.search).slice(0, 200))
+
+/**
+ * Поиск из адреса приходит двумя разными по смыслу значениями. С `productId` это контекст входа
+ * из карточки себестоимости — он живёт отдельным чипом и не занимает поле поиска. Без `productId`
+ * это обычный текстовый запрос, который и должен стоять в поле.
+ */
+const querySearch = queryString(route.query.search).slice(0, 200)
+const skuContext = ref<string>(deepLinkProductId.value !== '' ? querySearch : '')
+const searchQuery = ref<string>(deepLinkProductId.value !== '' ? '' : querySearch)
 
 /**
  * Срез списка считает сервер, поэтому состояние пагинации живёт на странице, а не внутри грида:
@@ -173,7 +181,9 @@ const groups = computed(() => groupWorkRates(items.value))
 
 const filterOptions = computed(() => filterOptionsFromCounts(statusCounts.value))
 
-const isSearchActive = computed<boolean>(() => searchQuery.value.trim().length > 0)
+const isSearchActive = computed<boolean>(
+  () => searchQuery.value.trim().length > 0 || skuContext.value !== '',
+)
 
 const isNewRateDateInPast = computed<boolean>(() => {
   if (!form.value.validFrom) {
@@ -187,7 +197,7 @@ const ratesResource = useAsyncResource<GetProductWorkRatesResponse>({
     const sort = sorting.value[0]
     return productWorkRatesApi.getAll({
       status: statusByFilter[statusFilter.value],
-      search: searchQuery.value.trim() || undefined,
+      search: searchQuery.value.trim() || skuContext.value || undefined,
       page: pagination.value.pageIndex + 1,
       pageSize: pagination.value.pageSize,
       sortBy: toWorkRateSortKey(sort?.id),
@@ -315,12 +325,8 @@ function expandDeepLinkedProduct(): void {
 const isDeepLinkedProduct = (productId: string): boolean =>
   deepLinkProductId.value !== '' && productId === deepLinkProductId.value
 
-/** Сброс контекстного входа: возвращает обычный список и убирает параметры из адреса. */
-const clearDeepLink = (): void => {
-  expanded.value = {}
-  searchQuery.value = ''
-  statusFilter.value = 'active'
-
+/** Убирает из адреса параметры контекстного входа, сохраняя остальные (например, статус). */
+const removeContextParams = (): void => {
   const query: Record<string, string> = {}
   for (const [key, value] of Object.entries(route.query)) {
     if (typeof value === 'string') {
@@ -329,8 +335,22 @@ const clearDeepLink = (): void => {
   }
   delete query.productId
   delete query.search
-  delete query.status
   void router.replace({ query })
+}
+
+/**
+ * Снятие чипа возвращает полный список. Статус не трогаем: он виден в фильтре, и сбрасывать
+ * выбранное пользователем значение молча нельзя.
+ */
+const clearSkuContext = (): void => {
+  if (skuContext.value === '') {
+    return
+  }
+  skuContext.value = ''
+  expanded.value = {}
+  pagination.value = { ...pagination.value, pageIndex: 0 }
+  removeContextParams()
+  void loadRates()
 }
 
 watch(statusFilter, () => {
@@ -366,6 +386,13 @@ watch(sorting, () => {
 })
 
 watch(searchQuery, () => {
+  // Бэкенд принимает единственный `search`: два текстовых фильтра одновременно он выразить не может,
+  // поэтому ввод в поле заменяет контекст входа, а не складывается с ним.
+  if (skuContext.value !== '') {
+    skuContext.value = ''
+    expanded.value = {}
+    removeContextParams()
+  }
   pagination.value = { ...pagination.value, pageIndex: 0 }
   expanded.value = {}
   if (searchDebounceTimer !== null) {
@@ -830,20 +857,26 @@ const emptyText = computed<string>(() => {
       >Обновление…</span>
     </div>
 
-    <!-- Контекстный вход из карточки себестоимости: видно, что список сужен, и как вернуться -->
-    <p
-      v-if="deepLinkProductId"
-      class="-mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+    <!-- Контекстный вход из карточки себестоимости: применённый фильтр виден и снимается одной кнопкой -->
+    <div
+      v-if="skuContext !== ''"
+      class="-mt-3 flex flex-wrap items-center gap-2"
     >
-      Показана норма выработки товара, открытого из карточки себестоимости.
-      <button
-        type="button"
-        class="font-medium text-primary hover:underline"
-        @click="clearDeepLink"
+      <Badge
+        variant="secondary"
+        class="gap-1.5 py-1 pl-2.5 pr-1"
       >
-        Показать все нормы
-      </button>
-    </p>
+        <span class="font-mono text-foreground">{{ skuContext }}</span>
+        <button
+          type="button"
+          class="flex size-4 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/[var(--focus-ring-alpha)]"
+          aria-label="Сбросить контекстный фильтр"
+          @click="clearSkuContext"
+        >
+          <X class="size-3" />
+        </button>
+      </Badge>
+    </div>
 
     <!-- Фильтры считают товары и пересекаются: товар с действующей нормой и историей есть в обоих срезах -->
     <p
@@ -889,7 +922,7 @@ const emptyText = computed<string>(() => {
           Ничего не найдено
         </p>
         <p class="text-sm text-muted-foreground">
-          Измените запрос или очистите поле поиска
+          {{ skuContext !== '' ? 'Измените запрос или снимите фильтр' : 'Измените запрос или очистите поле поиска' }}
         </p>
       </div>
     </div>

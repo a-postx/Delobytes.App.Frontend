@@ -66,10 +66,17 @@ const DataGridStub = defineComponent({
   template: '<div data-test="data-grid"><slot name="empty" /></div>',
 })
 
+const SearchInputStub = defineComponent({
+  name: 'SearchInput',
+  props: { modelValue: { type: String, default: '' } },
+  emits: ['update:modelValue'],
+  template: '<input data-test="search" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)" />',
+})
+
 const stubs = {
   DataGrid: DataGridStub,
   ProductCombobox: defineComponent({ name: 'ProductCombobox', template: '<div />' }),
-  SearchInput: defineComponent({ name: 'SearchInput', template: '<div />' }),
+  SearchInput: SearchInputStub,
   StatusFilter: defineComponent({ name: 'StatusFilter', template: '<div />' }),
   Skeleton: PassthroughStub,
   Button: defineComponent({
@@ -142,7 +149,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
     wrapper.unmount()
   })
 
-  it('раскрывает историю и подсвечивает строку товара из query', async () => {
+  it('раскрывает историю, подсвечивает строку и показывает чип поиска', async () => {
     routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
@@ -150,7 +157,18 @@ describe('ProductWorkRatesView — вход из карточки себесто
 
     const grid = wrapper.findComponent(DataGridStub)
     expect(grid.props('expanded')).toEqual({ 'product-1': true })
-    expect(wrapper.text()).toContain('Показана норма выработки товара')
+    expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('SKU-1')
+    wrapper.unmount()
+  })
+
+  it('не подставляет SKU в поле поиска: поле остаётся свободным', async () => {
+    routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
+
+    const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-test="search"]').element.value).toBe('')
     wrapper.unmount()
   })
 
@@ -161,22 +179,38 @@ describe('ProductWorkRatesView — вход из карточки себесто
     expect(getRates).toHaveBeenCalledWith(expect.objectContaining({ status: 'Active', search: undefined }))
     const grid = wrapper.findComponent(DataGridStub)
     expect(grid.props('expanded')).toEqual({})
-    expect(wrapper.text()).not.toContain('Показана норма выработки товара')
+    expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
     wrapper.unmount()
   })
 
-  it('«Показать все нормы» убирает параметры контекста из адреса', async () => {
+  it('крестик на чипе снимает контекстный фильтр и очищает адрес', async () => {
     routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
 
-    const reset = wrapper.findAll('button').find(button => button.text() === 'Показать все нормы')
-    expect(reset).toBeTruthy()
-    await reset!.trigger('click')
+    const reset = wrapper.find('button[aria-label="Сбросить контекстный фильтр"]')
+    expect(reset.exists()).toBe(true)
+    await reset.trigger('click')
     await flushPromises()
 
-    expect(routerMock.replace).toHaveBeenCalledWith({ query: {} })
+    // Статус, выбранный пользователем в фильтре, остаётся в адресе и в состоянии.
+    expect(routerMock.replace).toHaveBeenCalledWith({ query: { status: 'all' } })
+    expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
+    expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined }))
+    wrapper.unmount()
+  })
+
+  it('ввод в поле поиска заменяет контекстный фильтр', async () => {
+    routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
+
+    const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
+    await flushPromises()
+
+    await wrapper.find('[data-test="search"]').setValue('шкаф')
+    await flushPromises()
+
+    expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })
