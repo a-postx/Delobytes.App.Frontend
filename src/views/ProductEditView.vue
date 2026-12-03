@@ -271,6 +271,7 @@ onMounted(() => {
           <ProductCostTab
             v-if="costTabVisited"
             :product-id="productId"
+            :product-sku="product.sku"
           />
         </TabsContent>
       </TabsRoot>

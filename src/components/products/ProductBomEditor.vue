@@ -58,10 +58,23 @@ import { formatIsoDateOnly } from '@/utils/format'
 import CostBasisSwitch from './CostBasisSwitch.vue'
 import DirectCostSummary from './DirectCostSummary.vue'
 
-const props = defineProps<{ productId: string }>()
+const props = defineProps<{ productId: string; productSku?: string }>()
 
 const { canWrite } = useCurrentUser()
 const { formatMoney } = useTenantMoney()
+
+/**
+ * Ссылка на норму именно этого товара: страница норм фильтрует по SKU и подсвечивает строку
+ * с этим productId. Без контекста пользователь попадал на общий список и искал товар вручную.
+ */
+const workRatesLink = computed<{ name: string; query: Record<string, string> }>(() => {
+  const query: Record<string, string> = { productId: props.productId, status: 'all' }
+  const sku: string = (props.productSku ?? '').trim()
+  if (sku !== '') {
+    query.search = sku
+  }
+  return { name: 'product-work-rates', query }
+})
 
 // ---------- BOM state ----------
 
@@ -1045,7 +1058,7 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
             <div class="mt-1 pt-2 border-t border-border/60 flex flex-row items-center gap-1">
               <span class="text-xs text-muted-foreground">Из</span>
               <router-link
-                to="/catalogs/product-work-rates"
+                :to="workRatesLink"
                 class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
                 нормы выработки

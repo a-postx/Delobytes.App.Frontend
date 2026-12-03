@@ -41,7 +41,7 @@ import {
 import { StatusFilter } from '@/components/ui/status-filter'
 import ProductCombobox from '@/components/products/ProductCombobox.vue'
 import { toast } from 'vue-sonner'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { productWorkRatesApi, catalogProductsApi, workRatesApi } from '@/services/api'
 import type {
   ProductWorkRateItem,
@@ -117,8 +117,30 @@ const isDeleting = ref<boolean>(false)
 const isProductLocked = ref<boolean>(false)
 const lockedProductName = ref<string>('')
 
-const statusFilter = ref<'all' | 'active' | 'inactive'>('active')
-const searchQuery = ref<string>('')
+type StatusFilterValue = 'all' | 'active' | 'inactive'
+
+const STATUS_FILTERS: readonly StatusFilterValue[] = ['all', 'active', 'inactive']
+
+/**
+ * Переход из карточки себестоимости несёт контекст товара: productId для подсветки строки,
+ * search (SKU) для серверного поиска и статус all, чтобы снятая или вытесненная норма тоже нашлась.
+ */
+const route = useRoute()
+const router = useRouter()
+
+const queryString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+
+const deepLinkProductId = computed<string>(() => queryString(route.query.productId))
+
+const initialStatusFilter = (): StatusFilterValue => {
+  const requested: string = queryString(route.query.status)
+  return (STATUS_FILTERS as readonly string[]).includes(requested)
+    ? requested as StatusFilterValue
+    : 'active'
+}
+
+const statusFilter = ref<StatusFilterValue>(initialStatusFilter())
+const searchQuery = ref<string>(queryString(route.query.search).slice(0, 200))
 
 /**
  * Срез списка считает сервер, поэтому состояние пагинации живёт на странице, а не внутри грида:
@@ -275,7 +297,41 @@ const loadRates = async (): Promise<void> => {
 
 onMounted(async () => {
   await Promise.all([loadRates(), workRatesResource.load(), catalogProbeResource.load()])
+  expandDeepLinkedProduct()
 })
+
+/**
+ * Раскрываем историю товара, к которому пришёл пользователь. Только на входе: дальше раскрытие
+ * принадлежит пользователю, и перезагрузка списка не должна возвращать его к исходному состоянию.
+ */
+function expandDeepLinkedProduct(): void {
+  const productId: string = deepLinkProductId.value
+  if (productId === '' || !groups.value.some(group => group.productId === productId)) {
+    return
+  }
+  expanded.value = { [productId]: true }
+}
+
+const isDeepLinkedProduct = (productId: string): boolean =>
+  deepLinkProductId.value !== '' && productId === deepLinkProductId.value
+
+/** Сброс контекстного входа: возвращает обычный список и убирает параметры из адреса. */
+const clearDeepLink = (): void => {
+  expanded.value = {}
+  searchQuery.value = ''
+  statusFilter.value = 'active'
+
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string') {
+      query[key] = value
+    }
+  }
+  delete query.productId
+  delete query.search
+  delete query.status
+  void router.replace({ query })
+}
 
 watch(statusFilter, () => {
   rowSelection.value = {}
@@ -397,13 +453,23 @@ const renderProductName = (row: GridRow): VNode => {
   if (row.isVersionRow) {
     return h('span', { class: 'px-2 text-xs text-muted-foreground/60' }, '↳')
   }
-  return h('div', { class: 'flex flex-col gap-0.5' }, [
+  const content: VNode = h('div', { class: 'flex flex-col gap-0.5' }, [
     h(RouterLink, {
       to: { name: 'product-edit', params: { id: row.productId } },
       class: 'font-medium hover:underline leading-snug',
     }, () => row.productName),
     h('span', { class: 'font-mono text-xs text-muted-foreground' }, row.productSku),
   ])
+  // Товар, из карточки которого пришёл пользователь, выделен: иначе после серверного поиска
+  // и сортировки неочевидно, какая строка соответствует открытой себестоимости.
+  if (!isDeepLinkedProduct(row.productId)) {
+    return content
+  }
+  return h(
+    'div',
+    { class: 'rounded-md bg-primary/5 px-2 py-1 ring-1 ring-primary/20' },
+    [content],
+  )
 }
 
 const rateLabelOf = (row: GridRow): string => (row.workRateId ? workRateLabel(row.workRateId) : '—')
@@ -763,6 +829,21 @@ const emptyText = computed<string>(() => {
         class="text-xs text-muted-foreground"
       >Обновление…</span>
     </div>
+
+    <!-- Контекстный вход из карточки себестоимости: видно, что список сужен, и как вернуться -->
+    <p
+      v-if="deepLinkProductId"
+      class="-mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+    >
+      Показана норма выработки товара, открытого из карточки себестоимости.
+      <button
+        type="button"
+        class="font-medium text-primary hover:underline"
+        @click="clearDeepLink"
+      >
+        Показать все нормы
+      </button>
+    </p>
 
     <!-- Фильтры считают товары и пересекаются: товар с действующей нормой и историей есть в обоих срезах -->
     <p

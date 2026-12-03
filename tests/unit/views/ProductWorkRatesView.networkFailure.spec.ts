@@ -34,6 +34,19 @@ vi.mock('@/composables/useCurrentUser', () => ({
   }),
 }))
 
+/**
+ * Страница читает query, чтобы открыться в контексте товара из карточки себестоимости.
+ * Здесь контекста нет: обычный вход без параметров.
+ */
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  return {
+    ...actual,
+    useRoute: () => ({ query: {} }),
+    useRouter: () => ({ replace: vi.fn() }),
+  }
+})
+
 import { productWorkRatesApi, catalogProductsApi, workRatesApi } from '@/services/api'
 import AppErrorBoundary from '@/components/feedback/AppErrorBoundary.vue'
 import ProductWorkRatesView from '@/views/ProductWorkRatesView.vue'
