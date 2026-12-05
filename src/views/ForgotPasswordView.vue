@@ -51,12 +51,32 @@ const submit = async (): Promise<void> => {
       <Card>
         <CardHeader>
           <CardTitle>Восстановление пароля</CardTitle>
-          <CardDescription>
+          <CardDescription v-if="!submitted">
             Укажите адрес, на который зарегистрирован аккаунт.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form @submit.prevent="submit">
+          <div
+            v-if="submitted"
+            class="flex flex-col gap-4"
+          >
+            <p class="rounded-md bg-muted px-3 py-2 text-center text-sm text-muted-foreground">
+              {{ NEUTRAL_MESSAGE }}
+            </p>
+            <p class="text-center text-sm text-muted-foreground">
+              <router-link
+                to="/login"
+                class="underline underline-offset-4 hover:text-foreground"
+              >
+                Вернуться ко входу
+              </router-link>
+            </p>
+          </div>
+
+          <form
+            v-else
+            @submit.prevent="submit"
+          >
             <FieldGroup>
               <Field>
                 <FieldLabel for="email">
@@ -71,13 +91,6 @@ const submit = async (): Promise<void> => {
                   :disabled="sending"
                 />
               </Field>
-
-              <div
-                v-if="submitted"
-                class="rounded-md bg-muted px-3 py-2 text-center text-xs text-muted-foreground"
-              >
-                {{ NEUTRAL_MESSAGE }}
-              </div>
 
               <Field>
                 <Button

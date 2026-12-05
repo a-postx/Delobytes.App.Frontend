@@ -50,6 +50,9 @@ describe('ForgotPasswordView: нейтральный ответ', () => {
     await submit(wrapper, 'known@example.com')
 
     expect(wrapper.text()).toContain(NEUTRAL_MESSAGE)
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.find('#email').exists()).toBe(false)
+    expect(wrapper.find('a[href="/login"]').text()).toContain('Вернуться ко входу')
   })
 
   it('показывает то же сообщение, когда запрос отклонён', async () => {
