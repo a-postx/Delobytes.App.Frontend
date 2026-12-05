@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { ref } from 'vue'
+import { Button } from '@/components/ui/button'
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import {
+  Field,
+  FieldGroup,
+  FieldLabel,
+} from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { authApi } from '@/services/api'
+
+const email = ref<string>('')
+const sending = ref<boolean>(false)
+const submitted = ref<boolean>(false)
+
+/**
+ * Ответ не ветвится по результату: и для существующего, и для неизвестного адреса
+ * показывается одна и та же фраза, иначе форма превращается в проверку наличия аккаунта.
+ */
+const NEUTRAL_MESSAGE = 'Если аккаунт с таким адресом существует, мы отправили письмо со ссылкой для сброса пароля.'
+
+const submit = async (): Promise<void> => {
+  if (sending.value) {
+    return
+  }
+
+  sending.value = true
+
+  try {
+    await authApi.forgotPassword(email.value.trim())
+  } catch (err: unknown) {
+    // Ошибка сети не меняет сообщение: пользователь всё равно должен проверить почту.
+    console.error('Forgot password request failed:', err)
+  } finally {
+    sending.value = false
+    submitted.value = true
+  }
+}
+</script>
+
+<template>
+  <div class="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
+    <div class="w-full max-w-sm">
+      <Card>
+        <CardHeader>
+          <CardTitle>Восстановление пароля</CardTitle>
+          <CardDescription>
+            Укажите адрес, на который зарегистрирован аккаунт.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form @submit.prevent="submit">
+            <FieldGroup>
+              <Field>
+                <FieldLabel for="email">
+                  Email
+                </FieldLabel>
+                <Input
+                  id="email"
+                  v-model="email"
+                  type="email"
+                  placeholder="your@email.com"
+                  required
+                  :disabled="sending"
+                />
+              </Field>
+
+              <div
+                v-if="submitted"
+                class="rounded-md bg-muted px-3 py-2 text-center text-xs text-muted-foreground"
+              >
+                {{ NEUTRAL_MESSAGE }}
+              </div>
+
+              <Field>
+                <Button
+                  type="submit"
+                  class="w-full"
+                  :disabled="sending || !email.trim()"
+                >
+                  {{ sending ? 'Отправляем...' : 'Отправить ссылку' }}
+                </Button>
+              </Field>
+
+              <p class="text-center text-sm text-muted-foreground">
+                <router-link
+                  to="/login"
+                  class="underline underline-offset-4 hover:text-foreground"
+                >
+                  Вернуться к входу
+                </router-link>
+              </p>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  </div>
+</template>

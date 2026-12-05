@@ -5,6 +5,10 @@ import HomeView from '@/views/HomeView.vue'
 import ApiConnectionTestView from '@/views/ApiConnectionTestView.vue'
 import LoginView from '@/views/LoginView.vue'
 import RegisterView from '@/views/RegisterView.vue'
+import CheckEmailView from '@/views/CheckEmailView.vue'
+import ConfirmEmailView from '@/views/ConfirmEmailView.vue'
+import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
+import ResetPasswordView from '@/views/ResetPasswordView.vue'
 import SetupTenantView from '@/views/SetupTenantView.vue'
 import SettingsView from '@/views/SettingsView.vue'
 import TenantSettingsView from '@/views/TenantSettingsView.vue'
@@ -227,6 +231,40 @@ export const routes: RouteRecordRaw[] = [
     component: SetupTenantView,
     meta: {
       title: 'Создание пространства',
+    },
+  },
+  {
+    path: '/check-email',
+    name: 'check-email',
+    component: CheckEmailView,
+    meta: {
+      title: 'Проверьте почту',
+    },
+  },
+  {
+    // Публичный маршрут: подтвердить адрес должен уметь и вошедший пользователь,
+    // который открыл ссылку из письма в том же браузере.
+    path: '/confirm-email',
+    name: 'confirm-email',
+    component: ConfirmEmailView,
+    meta: {
+      title: 'Подтверждение адреса',
+    },
+  },
+  {
+    path: '/forgot-password',
+    name: 'forgot-password',
+    component: ForgotPasswordView,
+    meta: {
+      title: 'Восстановление пароля',
+    },
+  },
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: ResetPasswordView,
+    meta: {
+      title: 'Новый пароль',
     },
   },
   {

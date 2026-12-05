@@ -78,6 +78,8 @@ export interface CurrentUser {
   identityProvider: string
   /** Можно ли менять пароль: только у локальных аккаунтов с сохранённым хешем. */
   canChangePassword: boolean
+  /** Подтверждён ли адрес электронной почты. По нему показывается баннер подтверждения. */
+  emailConfirmed: boolean
 }
 
 export interface UserTenant {

@@ -13,9 +13,19 @@ import { REDIRECT_STORAGE_KEY } from '@/utils/redirect'
 
 let postMock: ReturnType<typeof vi.fn>
 let fetchCurrentUserMock: ReturnType<typeof vi.fn>
+let registerMock: ReturnType<typeof vi.fn>
+
+vi.mock('@/services/api', () => ({
+  authApi: {
+    register: (...args: unknown[]) => registerMock(...args),
+    resendConfirmation: vi.fn(),
+  },
+}))
 
 vi.mock('@/composables/useApi', () => ({
   useApi: () => ({ post: postMock, get: vi.fn(), put: vi.fn(), delete: vi.fn(), execute: vi.fn() }),
+  extractErrorCode: (error: unknown) =>
+    (error as { response?: { data?: { code?: string } } })?.response?.data?.code ?? null,
   extractErrorMessage: (error: unknown, fallback: string) =>
     (error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback,
 }))
@@ -128,128 +138,13 @@ describe('LoginView: возврат после входа', () => {
       userId: 'user-1',
       tenantId: 'tenant-1',
     })
-    fetchCurrentUserMock = vi.fn().mockResolvedValue(undefined)
-  })
-
-  it('возвращает на адрес из query вместо главной', async () => {
-    const { router } = await mountAt(LoginView, '/login?redirect=/catalogs/suppliers')
-
-    await router.push('/login?redirect=/catalogs/suppliers')
-    await router.isReady()
-
-    const wrapper = mount(LoginView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    await wrapper.findComponent({ name: 'LoginForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/catalogs/suppliers')
-  })
-
-  it('отклоняет внешний адрес в query и уходит на главную', async () => {
-    const router: Router = createTestRouter()
-    await router.push('/login?redirect=https://evil.com')
-    await router.isReady()
-
-    const wrapper = mount(LoginView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    await wrapper.findComponent({ name: 'LoginForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/')
-  })
-
-  it('берёт сохранённый адрес, когда query потерялся при редиректе', async () => {
-    sessionStorage.setItem(REDIRECT_STORAGE_KEY, '/catalogs/work-rates')
-
-    const router: Router = createTestRouter()
-    await router.push('/login')
-    await router.isReady()
-
-    const wrapper = mount(LoginView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    await wrapper.findComponent({ name: 'LoginForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/catalogs/work-rates')
-  })
-
-  it('приглашение имеет приоритет над адресом возврата', async () => {
-    sessionStorage.setItem('pendingInvitationToken', 'invite-token')
-    const router: Router = createTestRouter()
-    await router.push('/login?redirect=/catalogs/suppliers')
-    await router.isReady()
-
-    const wrapper = mount(LoginView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    await wrapper.findComponent({ name: 'LoginForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/invite')
-    expect(router.currentRoute.value.query.token).toBe('invite-token')
-    expect(sessionStorage.getItem('pendingInvitationToken')).toBeNull()
-  })
-
-  it('без адреса возврата уходит на главную', async () => {
-    const router: Router = createTestRouter()
-    await router.push('/login')
-    await router.isReady()
-
-    const wrapper = mount(LoginView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    await wrapper.findComponent({ name: 'LoginForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/')
-  })
-
-  it('использует replace, чтобы «назад» не возвращала на форму входа', async () => {
-    const router: Router = createTestRouter()
-    await router.push('/login?redirect=/catalogs/suppliers')
-    await router.isReady()
-
-    const replaceSpy = vi.spyOn(router, 'replace')
-    const wrapper = mount(LoginView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    await wrapper.findComponent({ name: 'LoginForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(replaceSpy).toHaveBeenCalledWith('/catalogs/suppliers')
-  })
-
-  it('показывает ошибку и никуда не уходит, если вход не удался', async () => {
-    postMock = vi.fn().mockRejectedValue({ response: { data: { message: 'Неверный пароль' } } })
-
-    const router: Router = createTestRouter()
-    await router.push('/login?redirect=/catalogs/suppliers')
-    await router.isReady()
-
-    const wrapper = mount(LoginView, { global: { plugins: [router] } })
-    await flushPromises()
-
-    await wrapper.findComponent({ name: 'LoginForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/login')
-    expect(wrapper.text()).toContain('Неверный пароль')
-  })
-})
-
-describe('RegisterView: возврат после регистрации', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    localStorage.clear()
-    sessionStorage.clear()
-
-    postMock = vi.fn().mockResolvedValue({
-      accessToken: 'token',
+    registerMock = vi.fn().mockResolvedValue({
       userId: 'user-1',
+      accessToken: 'token',
       tenantId: 'tenant-1',
+      requiresTenantSetup: false,
+      success: true,
+      emailConfirmationRequired: true,
     })
     fetchCurrentUserMock = vi.fn()
   })

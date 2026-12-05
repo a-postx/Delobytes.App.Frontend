@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useApi, extractErrorMessage } from '@/composables/useApi'
+import { extractErrorCode, extractErrorMessage } from '@/composables/useApi'
 import { resolveRedirectTarget } from '@/utils/redirect'
+import { authApi } from '@/services/api'
+import { toast } from 'vue-sonner'
 import SignupForm from '@/components/auth/SignupForm.vue'
+
+const EMAIL_CONFLICT_CODE = 'identity.user.email_conflict'
 
 const route = useRoute()
 const router = useRouter()
-const { post } = useApi()
 
 const email = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 const loading = ref(false)
 const error = ref('')
+const emailConflict = ref(false)
 
 const handleRegister = async () => {
   error.value = ''
+  emailConflict.value = false
 
   if (password.value !== confirmPassword.value) {
     error.value = 'Пароли не совпадают'
@@ -26,22 +31,34 @@ const handleRegister = async () => {
   loading.value = true
 
   try {
-    const response = await post('/api/auth/register', {
-      email: email.value,
-      displayName: null,
-      password: password.value
-    })
+    const response = await authApi.register(email.value, password.value)
 
-    localStorage.setItem('userId', response.userId)
+    // Ветка 2: адрес уже принадлежит неподтверждённому аккаунту. Пароль не менялся,
+    // токен не выдавался — только ушло новое письмо.
+    if (!response.accessToken && response.emailConfirmationRequired) {
+      sessionStorage.setItem('pendingConfirmationEmail', email.value)
+      void router.push({ name: 'check-email', query: { email: email.value } })
+      return
+    }
+
+    // Ветка 1: аккаунт создан, сессия выдана.
+    if (response.userId) {
+      localStorage.setItem('userId', response.userId)
+    }
 
     if (response.accessToken) {
       localStorage.setItem('accessToken', response.accessToken)
     }
 
+    sessionStorage.setItem('pendingConfirmationEmail', email.value)
+    toast.success(`Подтвердите адрес — мы отправили письмо на ${email.value}`)
+
     if (response.requiresTenantSetup) {
       void router.push('/setup-tenant')
     } else {
-      localStorage.setItem('tenantId', response.tenantId)
+      if (response.tenantId) {
+        localStorage.setItem('tenantId', response.tenantId)
+      }
 
       const pendingToken: string | null = sessionStorage.getItem('pendingInvitationToken')
       if (pendingToken) {
@@ -54,7 +71,12 @@ const handleRegister = async () => {
       }
     }
   } catch (err: unknown) {
-    error.value = extractErrorMessage(err, 'Ошибка регистрации. Попробуйте ещё раз.')
+    // Ветка 3: подтверждённый аккаунт с таким адресом уже есть.
+    if (extractErrorCode(err) === EMAIL_CONFLICT_CODE) {
+      emailConflict.value = true
+    } else {
+      error.value = extractErrorMessage(err, 'Ошибка регистрации. Попробуйте ещё раз.')
+    }
   } finally {
     loading.value = false
   }
@@ -72,6 +94,29 @@ const handleRegister = async () => {
         :error="error"
         @submit="handleRegister"
       />
+
+      <div
+        v-if="emailConflict"
+        class="mt-4 rounded-md border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+      >
+        <p class="font-medium">
+          Аккаунт с таким адресом уже существует
+        </p>
+        <p class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          <router-link
+            to="/login"
+            class="underline underline-offset-4"
+          >
+            Войти
+          </router-link>
+          <router-link
+            to="/forgot-password"
+            class="underline underline-offset-4"
+          >
+            Забыли пароль?
+          </router-link>
+        </p>
+      </div>
     </div>
   </div>
 </template>

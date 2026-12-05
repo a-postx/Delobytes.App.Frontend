@@ -72,6 +72,17 @@ const emit = defineEmits<{
                 :model-value="password"
                 @update:model-value="emit('update:password', $event as string)"
               />
+              <!--
+                Ссылка, а не кнопка: она не отправляет форму с введённым паролем.
+              -->
+              <div class="text-right">
+                <router-link
+                  to="/forgot-password"
+                  class="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                >
+                  Забыли пароль?
+                </router-link>
+              </div>
             </Field>
             <Field v-if="error">
               <div class="rounded-md bg-destructive/10 px-3 py-2 text-center text-xs text-destructive">
