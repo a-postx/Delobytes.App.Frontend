@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { extractErrorCode, extractErrorMessage } from '@/composables/useApi'
 import { resolveRedirectTarget } from '@/utils/redirect'
 import { authApi } from '@/services/api'
-import { toast } from 'vue-sonner'
 import SignupForm from '@/components/auth/SignupForm.vue'
 
 const EMAIL_CONFLICT_CODE = 'identity.user.email_conflict'
@@ -36,7 +35,6 @@ const handleRegister = async () => {
     // Ветка 2: адрес уже принадлежит неподтверждённому аккаунту. Пароль не менялся,
     // токен не выдавался — только ушло новое письмо.
     if (!response.accessToken && response.emailConfirmationRequired) {
-      sessionStorage.setItem('pendingConfirmationEmail', email.value)
       void router.push({ name: 'check-email', query: { email: email.value } })
       return
     }
@@ -49,9 +47,6 @@ const handleRegister = async () => {
     if (response.accessToken) {
       localStorage.setItem('accessToken', response.accessToken)
     }
-
-    sessionStorage.setItem('pendingConfirmationEmail', email.value)
-    toast.success(`Подтвердите адрес — мы отправили письмо на ${email.value}`)
 
     if (response.requiresTenantSetup) {
       void router.push('/setup-tenant')

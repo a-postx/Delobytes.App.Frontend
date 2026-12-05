@@ -4,18 +4,10 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import RegisterView from '@/views/RegisterView.vue'
 
 const registerMock = vi.fn()
-const toastSuccessMock = vi.fn()
 
 vi.mock('@/services/api', () => ({
   authApi: {
     register: (...args: unknown[]) => registerMock(...args),
-  },
-}))
-
-vi.mock('vue-sonner', () => ({
-  toast: {
-    success: (...args: unknown[]) => toastSuccessMock(...args),
-    error: vi.fn(),
   },
 }))
 
@@ -75,9 +67,7 @@ describe('RegisterView: три исхода регистрации', () => {
 
     expect(localStorage.getItem('accessToken')).toBe('jwt-token')
     expect(localStorage.getItem('userId')).toBe('user-1')
-    expect(sessionStorage.getItem('pendingConfirmationEmail')).toBe('new@example.com')
     expect(router.currentRoute.value.path).toBe('/setup-tenant')
-    expect(toastSuccessMock).toHaveBeenCalledTimes(1)
   })
 
   it('202: не сохраняет токен и уходит на /check-email с адресом', async () => {
