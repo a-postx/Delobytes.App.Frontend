@@ -72,8 +72,8 @@ onBeforeUnmount(stopTimer)
         <CardHeader>
           <CardTitle>Проверьте почту</CardTitle>
           <CardDescription>
-            Если аккаунт с адресом {{ email || 'из вашей регистрации' }} существует
-            и ещё не подтверждён, мы отправили на него письмо со ссылкой.
+            Мы отправили письмо со ссылкой на аккаунт с адресом {{ email || 'из вашей регистрации' }}, если он существует
+            и ещё не подтверждён.
           </CardDescription>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
@@ -110,7 +110,7 @@ onBeforeUnmount(stopTimer)
               to="/login"
               class="underline underline-offset-4 hover:text-foreground"
             >
-              Вернуться к входу
+              Вернуться ко входу
             </router-link>
           </p>
         </CardContent>

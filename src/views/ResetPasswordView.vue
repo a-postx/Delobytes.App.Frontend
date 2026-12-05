@@ -108,7 +108,7 @@ const submit = async (): Promise<void> => {
                 to="/login"
                 class="underline underline-offset-4 hover:text-foreground"
               >
-                Вернуться к входу
+                Вернуться ко входу
               </router-link>
             </p>
           </div>

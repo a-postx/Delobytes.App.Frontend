@@ -24,7 +24,7 @@ const submitted = ref<boolean>(false)
  * Ответ не ветвится по результату: и для существующего, и для неизвестного адреса
  * показывается одна и та же фраза, иначе форма превращается в проверку наличия аккаунта.
  */
-const NEUTRAL_MESSAGE = 'Если аккаунт с таким адресом существует, мы отправили письмо со ссылкой для сброса пароля.'
+const NEUTRAL_MESSAGE = 'Мы отправили письмо со ссылкой для сброса пароля если такой аккаунт существует.'
 
 const submit = async (): Promise<void> => {
   if (sending.value) {
@@ -94,7 +94,7 @@ const submit = async (): Promise<void> => {
                   to="/login"
                   class="underline underline-offset-4 hover:text-foreground"
                 >
-                  Вернуться к входу
+                  Вернуться ко входу
                 </router-link>
               </p>
             </FieldGroup>

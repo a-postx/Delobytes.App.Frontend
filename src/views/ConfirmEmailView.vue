@@ -71,7 +71,7 @@ onMounted(async () => {
           </CardTitle>
           <CardDescription>
             <template v-if="status === 'invalid'">
-              Ссылка недействительна или истекла. Запросите новую — это займёт минуту.
+              Ссылка недействительна или истекла. Запросите новую.
             </template>
             <template v-else-if="status === 'confirmed'">
               Адрес подтверждён. Войдите, чтобы продолжить.
@@ -99,7 +99,7 @@ onMounted(async () => {
                 to="/login"
                 class="underline underline-offset-4 hover:text-foreground"
               >
-                Вернуться к входу
+                Вернуться ко входу
               </router-link>
             </p>
           </template>
