@@ -26,6 +26,7 @@ import FinanceOverviewView from '@/views/finance/FinanceOverviewView.vue'
 import FinanceProductsView from '@/views/finance/FinanceProductsView.vue'
 import FinanceStubView from '@/views/finance/FinanceStubView.vue'
 import ProductImportsView from '@/views/ProductImportsView.vue'
+import OfertaView from '@/views/OfertaView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
 
 /**
@@ -291,6 +292,14 @@ export const routes: RouteRecordRaw[] = [
     component: AcceptInvitationView,
     meta: {
       title: 'Принятие приглашения',
+    },
+  },
+  {
+    path: '/oferta',
+    name: 'oferta',
+    component: OfertaView,
+    meta: {
+      title: 'Пользовательское соглашение',
     },
   },
   {

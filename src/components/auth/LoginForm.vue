@@ -129,8 +129,16 @@ const emit = defineEmits<{
       </CardContent>
     </Card>
     <FieldDescription class="px-6 text-center">
-      Продолжая, вы соглашаетесь с нашими <a href="#">Условиями использования</a>
-      и <a href="#">Политикой конфиденциальности</a>.
+      Продолжая, вы принимаете
+      <RouterLink to="/oferta">
+        Пользовательское соглашение
+      </RouterLink>
+      и подтверждаете, что ознакомились с
+      <a
+        href="https://delobytes.ru/privacy"
+        target="_blank"
+        rel="noopener noreferrer"
+      >политикой конфиденциальности</a>
     </FieldDescription>
   </div>
 </template>
