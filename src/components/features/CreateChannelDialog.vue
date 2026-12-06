@@ -21,6 +21,9 @@ import { toast } from 'vue-sonner'
 const props = defineProps<{
   modelValue: boolean
   templates: AvailableChannel[]
+  // Каталог подключений создаёт только собственные каналы: системные маркетплейсы
+  // подключаются через ConnectChannelDialog и появляются сами.
+  customOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -40,7 +43,9 @@ const selectedTemplate = computed<AvailableChannel | null>(() =>
   props.templates.find(t => t.id === selectedTemplateValue.value) ?? null,
 )
 
-const isCustom = computed<boolean>(() => selectedTemplateValue.value === CUSTOM_VALUE)
+const isCustom = computed<boolean>(
+  () => props.customOnly === true || props.templates.length === 0 || selectedTemplateValue.value === CUSTOM_VALUE,
+)
 
 // При выборе шаблона имя канала по умолчанию — его отображаемое название.
 watch(selectedTemplateValue, (value) => {
@@ -112,7 +117,10 @@ const handleSubmit = async (): Promise<void> => {
 
         <form @submit.prevent="handleSubmit">
           <div class="space-y-4">
-            <div class="space-y-2">
+            <div
+              v-if="props.customOnly !== true && props.templates.length > 0"
+              class="space-y-2"
+            >
               <Label for="channel-template">Тип канала</Label>
               <select
                 id="channel-template"
@@ -128,6 +136,16 @@ const handleSubmit = async (): Promise<void> => {
                   {{ t.displayName }}
                 </option>
               </select>
+            </div>
+
+            <div
+              v-else
+              class="space-y-2"
+            >
+              <Label>Тип канала</Label>
+              <p class="text-sm text-muted-foreground">
+                Собственный канал — ручной учёт без синхронизации с маркетплейсом.
+              </p>
             </div>
 
             <div class="space-y-2">

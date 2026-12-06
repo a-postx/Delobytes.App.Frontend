@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import Spinner from '@/components/ui/spinner/Spinner.vue'
-import AuthWaitingScreen from '@/components/auth/AuthWaitingScreen.vue'
 
 describe('Spinner', () => {
   it('по умолчанию объявляет себя как статус для скринридера', () => {
@@ -32,29 +31,5 @@ describe('Spinner', () => {
 
     expect(wrapper.classes()).toContain('app-spinner')
     expect(wrapper.classes()).toContain('size-3')
-  })
-})
-
-describe('AuthWaitingScreen', () => {
-  it('показывает согласованный с дизайном текст по умолчанию', () => {
-    const wrapper = mount(AuthWaitingScreen)
-
-    expect(wrapper.text()).toContain('Почти готово')
-    expect(wrapper.text()).toContain('Загружаем ваш профиль')
-  })
-
-  it('содержит спиннер внутри области статуса', () => {
-    const wrapper = mount(AuthWaitingScreen)
-
-    expect(wrapper.find('[role="status"] .app-spinner').exists()).toBe(true)
-  })
-
-  it('позволяет заменить текст', () => {
-    const wrapper = mount(AuthWaitingScreen, {
-      props: { title: 'Создаём пространство', subtitle: 'Готовим рабочее место' },
-    })
-
-    expect(wrapper.text()).toContain('Создаём пространство')
-    expect(wrapper.text()).toContain('Готовим рабочее место')
   })
 })

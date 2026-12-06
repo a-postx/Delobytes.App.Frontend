@@ -2,8 +2,9 @@
 import { computed, onMounted, ref } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus } from 'lucide-vue-next'
+import { toast } from 'vue-sonner'
 import { integrationsApi, channelsApi } from '@/services/api'
-import type { AvailableChannel, Connection } from '@/types'
+import type { CatalogCard } from '@/types'
 import type { ChannelItem, GetChannelsResponse } from '@/services/api'
 import { useApiCall } from '@/composables/useApiCall'
 import { describeFailure } from '@/composables/useApiFailureCopy'
@@ -12,118 +13,173 @@ import type { ApiError } from '@/types/errors'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/feedback/ErrorState.vue'
-import ChannelCard, { type ChannelCardModel } from '@/components/features/ChannelCard.vue'
+import ChannelCard from '@/components/features/ChannelCard.vue'
+import type { SalesChannelCardModel } from '@/components/features/ChannelCard.vue'
 import CreateChannelDialog from '@/components/features/CreateChannelDialog.vue'
 import CreateConnectionDialog from '@/components/features/CreateConnectionDialog.vue'
 
-const templates = ref<AvailableChannel[]>([])
-const channels = ref<ChannelItem[]>([])
-const connections = ref<Connection[]>([])
+/** Поллинг после подключения: канал создаётся в Catalog асинхронно, обычно за доли секунды. */
+const PROVISIONING_POLL_INTERVAL_MS = 500
+const PROVISIONING_POLL_TIMEOUT_MS = 10_000
+
+const catalog = ref<CatalogCard[]>([])
+const customChannels = ref<ChannelItem[]>([])
 const isLoading = ref<boolean>(true)
 const loadError = ref<ApiError | null>(null)
 
 const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null>(() =>
-  loadError.value ? describeFailure(loadError.value, 'Не удалось загрузить интеграции') : null,
+  loadError.value ? describeFailure(loadError.value, 'Не удалось загрузить каналы продаж') : null,
 )
 
 const isCreateChannelDialogOpen = ref<boolean>(false)
 const isConnectDialogOpen = ref<boolean>(false)
-const connectTarget = ref<ChannelCardModel | null>(null)
-
-const templateById = computed(() => new Map(templates.value.map(t => [t.id, t])))
-
-// Клиентское соединение Channel (Catalog) + Connection (Integrations) по channelId.
-// Модули остаются несвязанными на бэкенде — join делает фронтенд, это осознанный выбор архитектуры.
-const channelCards = computed<ChannelCardModel[]>(() =>
-  channels.value.map((ch) => {
-    const template = ch.systemChannelTemplateId ? templateById.value.get(ch.systemChannelTemplateId) ?? null : null
-    const activeConnection = connections.value.find(c => c.channelId === ch.id && c.isActive) ?? null
-    const anyConnection = activeConnection
-      ?? connections.value.find(c => c.channelId === ch.id) ?? null
-
-    return {
-      id: ch.id,
-      name: ch.name,
-      templateDisplayName: template?.displayName ?? null,
-      isCustom: ch.isCustom,
-      isActive: ch.isActive,
-      connection: anyConnection,
-    }
-  }),
-)
-
-const templateCodeForChannel = (channelId: string): { code: string; displayName: string } | null => {
-  const channel = channels.value.find(c => c.id === channelId)
-  if (!channel?.systemChannelTemplateId) return null
-  const template = templateById.value.get(channel.systemChannelTemplateId)
-  return template ? { code: template.code, displayName: template.displayName } : null
-}
+const connectTarget = ref<CatalogCard | null>(null)
+const renamingChannelId = ref<string | null>(null)
 
 /**
- * Три независимых запроса: падение одного не должно обнулять остальные.
- *
- * Ошибка показывается одной строкой (первая по порядку), а не тремя тостами: пользователю
- * важен сам факт недоступности раздела. `status` различает сетевой сбой и ответ сервера.
+ * Карточки каталога и собственные каналы показываются вместе, но это разные сущности:
+ * у каталога есть шаблон и подключение, у собственного канала — только имя и ручной учёт.
  */
+const cards = computed<SalesChannelCardModel[]>(() => {
+  const templateCards: SalesChannelCardModel[] = catalog.value.map((item: CatalogCard) => ({
+    key: item.templateCode,
+    kind: 'template',
+    channelId: item.channelId,
+    connectionId: item.connectionId,
+    title: item.displayName,
+    subtitle: item.description ?? 'Интеграция с маркетплейсом',
+    state: item.state,
+    maskedApiKey: item.maskedApiKey,
+    customerName: item.customerName,
+    customerLegalName: item.customerLegalName,
+    customerInn: item.customerInn,
+    lastSyncAt: item.lastSyncAt,
+  }))
+
+  const ownCards: SalesChannelCardModel[] = customChannels.value.map((channel: ChannelItem) => ({
+    key: channel.id,
+    kind: 'custom',
+    channelId: channel.id,
+    connectionId: null,
+    title: channel.name,
+    subtitle: 'Собственный канал',
+    state: 'CustomNoApi',
+    maskedApiKey: null,
+    customerName: null,
+    customerLegalName: null,
+    customerInn: null,
+    lastSyncAt: null,
+  }))
+
+  return [...templateCards, ...ownCards]
+})
+
+const loadCatalog = async (): Promise<CatalogCard[] | null> => {
+  const call = useApiCall<CatalogCard[]>({ fallbackMessage: 'Не удалось загрузить каталог подключений' })
+  const result = await call.executeSafe(() => integrationsApi.getCatalog())
+
+  if (call.error.value) {
+    loadError.value ??= call.error.value
+  }
+
+  return result
+}
+
+const loadCustomChannels = async (): Promise<ChannelItem[]> => {
+  const call = useApiCall<GetChannelsResponse>({ fallbackMessage: 'Не удалось загрузить собственные каналы' })
+  const result = await call.executeSafe(() => channelsApi.getAll())
+
+  if (call.error.value) {
+    loadError.value ??= call.error.value
+  }
+
+  return (result?.items ?? []).filter((channel: ChannelItem) => channel.isCustom)
+}
+
 const loadAll = async (): Promise<void> => {
   isLoading.value = true
   loadError.value = null
 
-  const templatesCall = useApiCall<AvailableChannel[]>({
-    fallbackMessage: 'Не удалось загрузить шаблоны каналов',
-  })
-  const channelsCall = useApiCall<GetChannelsResponse>({
-    fallbackMessage: 'Не удалось загрузить каналы продаж',
-  })
-  const connectionsCall = useApiCall<Connection[]>({
-    fallbackMessage: 'Не удалось загрузить подключения',
-  })
+  const [catalogItems, channels] = await Promise.all([loadCatalog(), loadCustomChannels()])
 
-  const [templatesResp, channelsResp, connectionsResp] = await Promise.all([
-    templatesCall.executeSafe(() => integrationsApi.getAvailableChannels()),
-    channelsCall.executeSafe(() => channelsApi.getAll()),
-    connectionsCall.executeSafe(() => integrationsApi.getConnections()),
-  ])
-
-  templates.value = templatesResp ?? []
-  channels.value = channelsResp?.items ?? []
-  connections.value = connectionsResp ?? []
-
-  for (const call of [templatesCall, channelsCall, connectionsCall]) {
-    loadError.value ??= call.error.value
-  }
-
+  catalog.value = catalogItems ?? []
+  customChannels.value = channels
   isLoading.value = false
 }
 
 onMounted(loadAll)
 
-const openConnectDialog = (channel: ChannelCardModel): void => {
-  connectTarget.value = channel
+/**
+ * Ждёт, пока карточка перестанет быть Provisioning. Таймаут не ошибка: канал продолжает
+ * создаваться на бэкенде, а реконсилер доведёт его до Active или Failed.
+ */
+const waitForProvisioning = async (templateCode: string): Promise<void> => {
+  const deadline = Date.now() + PROVISIONING_POLL_TIMEOUT_MS
+
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, PROVISIONING_POLL_INTERVAL_MS))
+
+    const items = await loadCatalog()
+
+    if (items) {
+      catalog.value = items
+    }
+
+    const card = catalog.value.find((item: CatalogCard) => item.templateCode === templateCode)
+
+    if (card && card.state !== 'Provisioning') {
+      return
+    }
+  }
+
+  toast.warning('Канал создаётся дольше обычного. Состояние обновится само.')
+}
+
+const openConnectDialog = (templateCode: string): void => {
+  connectTarget.value = catalog.value.find((item: CatalogCard) => item.templateCode === templateCode) ?? null
   isConnectDialogOpen.value = true
 }
 
-// После создания канала сразу предлагаем ввести API-ключ, если это не кастомный канал.
-const handleChannelCreated = async (channelId: string, templateCode: string | null): Promise<void> => {
+const handleConnected = async (templateCode: string): Promise<void> => {
   await loadAll()
+  await waitForProvisioning(templateCode)
+}
 
-  if (templateCode) {
-    const created = channelCards.value.find(c => c.id === channelId)
-    if (created) {
-      openConnectDialog(created)
-    }
+const handlePause = async (connectionId: string): Promise<void> => {
+  try {
+    await integrationsApi.pauseConnection(connectionId)
+    toast.success('Подключение приостановлено. Данные и ключ сохранены.')
+    await loadAll()
+  } catch {
+    toast.error('Не удалось приостановить подключение, попробуйте позже')
   }
 }
 
-const handleConnected = async (): Promise<void> => {
-  await loadAll()
+const handleResume = async (connectionId: string): Promise<void> => {
+  try {
+    await integrationsApi.resumeConnection(connectionId)
+    toast.success('Подключение возобновлено')
+    await loadAll()
+  } catch {
+    toast.error('Не удалось возобновить подключение, попробуйте позже')
+  }
 }
 
-const handleDeleted = async (): Promise<void> => {
-  await loadAll()
+const handleRename = async (channelId: string, name: string): Promise<void> => {
+  renamingChannelId.value = channelId
+
+  try {
+    await channelsApi.rename(channelId, name)
+    toast.success('Название канала обновлено')
+    await loadAll()
+  } catch {
+    toast.error('Не удалось переименовать канал, попробуйте позже')
+  } finally {
+    renamingChannelId.value = null
+  }
 }
 
-const handleRenamed = async (): Promise<void> => {
+const handleCustomChannelCreated = async (): Promise<void> => {
   await loadAll()
 }
 </script>
@@ -136,15 +192,17 @@ const handleRenamed = async (): Promise<void> => {
           Каналы продаж
         </h1>
         <p class="text-muted-foreground">
-          Каналы продаж и интеграции с ними.
+          Подключите маркетплейс и введите ключ доступа. Подключение можно приостановить в любой
+          момент — канал, товары и история останутся на месте.
         </p>
       </div>
       <Button
         class="gap-2"
+        variant="outline"
         @click="isCreateChannelDialogOpen = true"
       >
         <Plus class="size-4" />
-        Добавить канал
+        Свой канал
       </Button>
     </div>
 
@@ -154,7 +212,7 @@ const handleRenamed = async (): Promise<void> => {
       class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
     >
       <div
-        v-for="n in 6"
+        v-for="n in 3"
         :key="n"
         class="rounded-lg border bg-card p-6 flex flex-col gap-4"
       >
@@ -169,7 +227,7 @@ const handleRenamed = async (): Promise<void> => {
     </div>
 
     <ErrorState
-      v-else-if="failureCopy && channelCards.length === 0"
+      v-else-if="failureCopy && cards.length === 0"
       variant="embedded"
       :title="failureCopy.title"
       :description="failureCopy.description"
@@ -178,43 +236,43 @@ const handleRenamed = async (): Promise<void> => {
     />
 
     <div
-      v-else-if="channelCards.length === 0"
+      v-else-if="cards.length === 0"
       class="rounded-lg border border-dashed p-10 text-center text-muted-foreground"
     >
-      Каналов продаж пока нет. Нажмите «Добавить», чтобы создать первый.
+      Каталог подключений пуст. Создайте собственный канал, чтобы вести учёт вручную.
     </div>
 
-    <!-- Channel grid -->
     <div
       v-else
       class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
     >
       <ChannelCard
-        v-for="channel in channelCards"
-        :key="channel.id"
-        :channel="channel"
-        @connect="openConnectDialog(channel)"
-        @deleted="handleDeleted"
-        @renamed="handleRenamed"
+        v-for="card in cards"
+        :key="card.key"
+        :card="card"
+        :is-renaming="renamingChannelId === card.channelId"
+        @connect="openConnectDialog"
+        @pause="handlePause"
+        @resume="handleResume"
+        @rename="handleRename"
       />
     </div>
   </div>
 
-  <!-- Диалог создания канала -->
+  <!-- Создание собственного канала: без API, ручной учёт -->
   <CreateChannelDialog
     v-model="isCreateChannelDialogOpen"
-    :templates="templates"
-    @created="handleChannelCreated"
+    :templates="[]"
+    custom-only
+    @created="handleCustomChannelCreated"
   />
 
-  <!-- Диалог привязки подключения к каналу -->
+  <!-- Подключение маркетплейса: один шаг, канал создаётся на бэкенде -->
   <CreateConnectionDialog
-    v-if="connectTarget && templateCodeForChannel(connectTarget.id)"
+    v-if="connectTarget"
     v-model="isConnectDialogOpen"
-    :channel-id="connectTarget.id"
-    :channel-name="connectTarget.name"
-    :template-code="templateCodeForChannel(connectTarget.id)!.code"
-    :template-display-name="templateCodeForChannel(connectTarget.id)!.displayName"
+    :template-code="connectTarget.templateCode"
+    :template-display-name="connectTarget.displayName"
     @connected="handleConnected"
   />
 </template>

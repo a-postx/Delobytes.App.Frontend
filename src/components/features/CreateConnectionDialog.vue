@@ -19,16 +19,15 @@ import { toast } from 'vue-sonner'
 
 const props = defineProps<{
   modelValue: boolean
-  // Канал уже существует (создан заранее в Catalog) — сюда только привязываем подключение.
-  channelId: string
-  channelName: string
+  // Карточка каталога — это маркетплейс: канал создаётся на бэкенде при первом подключении,
+  // поэтому диалог больше не требует заранее созданного channelId.
   templateCode: string
   templateDisplayName: string
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  'connected': []
+  'connected': [templateCode: string]
 }>()
 
 const apiKey = ref<string>('')
@@ -69,9 +68,7 @@ const handleSubmit = async (): Promise<void> => {
   isSubmitting.value = true
 
   try {
-    await integrationsApi.createConnection({
-      channelId: props.channelId,
-      systemChannelTemplateCode: props.templateCode,
+    await integrationsApi.connectChannel(props.templateCode, {
       apiKey: trimmedApiKey,
       ...(props.templateCode === 'ozon' && {
         apiSecret: apiSecret.value.trim() || undefined,
@@ -79,24 +76,21 @@ const handleSubmit = async (): Promise<void> => {
       }),
     })
 
-    toast.success('Подключение создано')
-    emit('connected')
+    // Канал создаётся асинхронно: страница сама дождётся состояния Connected.
+    toast.success('Ключ принят, подключаем канал')
+    emit('connected', props.templateCode)
     handleOpenChange(false)
   } catch (error: unknown) {
     const typedError = error as { message?: string; response?: { status?: number } }
 
-    // 400 / 409 are thrown as { message } objects from the service layer
-    if (typedError.message && !typedError.response) {
+    // The service layer rejects with plain { message } objects; a real Error is a transport failure
+    // and belongs in a toast, not under the field.
+    if (!(error instanceof Error) && typedError.message) {
       apiKeyError.value = typedError.message
       return
     }
 
-    const status = typedError.response?.status
-    if (status === 404) {
-      toast.error(typedError.message ?? 'Канал не найден')
-    } else {
-      toast.error('Сетевая ошибка, попробуйте позже')
-    }
+    toast.error('Сетевая ошибка, попробуйте позже')
   } finally {
     isSubmitting.value = false
   }
@@ -114,10 +108,11 @@ const handleSubmit = async (): Promise<void> => {
         class="data-[state=open]:animate-contentShow bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[500px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]"
       >
         <DialogTitle class="text-foreground m-0 text-lg font-semibold">
-          Подключить «{{ props.channelName }}»
+          Подключить «{{ props.templateDisplayName }}»
         </DialogTitle>
         <DialogDescription class="text-muted-foreground mt-2 mb-4 text-sm leading-normal">
-          Введите данные API {{ props.templateDisplayName }}. Если позже токен устареет, потребуется обновить подключение.
+          Введите данные API {{ props.templateDisplayName }}. Ключ проверяется сразу: если он рабочий,
+          карточка станет «Подключено» и запустится первая синхронизация.
         </DialogDescription>
 
         <form @submit.prevent="handleSubmit">

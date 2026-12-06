@@ -123,6 +123,36 @@ export interface CreateConnectionResult {
   channelId: string
 }
 
+/** Состояние карточки каталога: карточка — это маркетплейс, а не созданный канал. */
+export type CatalogCardState = 'Available' | 'Provisioning' | 'Connected' | 'Inactive' | 'Failed'
+
+export interface CatalogCard {
+  templateCode: string
+  displayName: string
+  description: string | null
+  apiVersion: string | null
+  channelId: string | null
+  connectionId: string | null
+  state: CatalogCardState
+  maskedApiKey: string | null
+  customerName: string | null
+  customerLegalName: string | null
+  customerInn: string | null
+  lastSyncAt: string | null
+}
+
+export interface ConnectChannelPayload {
+  apiKey: string
+  apiSecret?: string
+  settings?: Record<string, string>
+}
+
+export interface ConnectChannelResult {
+  connectionId: string
+  channelId: string
+  state: CatalogCardState
+}
+
 export interface Channel {
   id: string
   name: string

@@ -3,9 +3,10 @@ import { axiosInstance } from '../client'
 import { requireItems } from '../responseShape'
 import type {
   AvailableChannel,
+  CatalogCard,
   Connection,
-  CreateConnectionPayload,
-  CreateConnectionResult,
+  ConnectChannelPayload,
+  ConnectChannelResult,
   ProductImportJob,
   ProductImportCreateResponse,
   GetProductImportsResponse,
@@ -19,6 +20,10 @@ interface ChannelsResponse {
 
 interface ConnectionsResponse {
   items: Connection[]
+}
+
+interface CatalogResponse {
+  items: CatalogCard[]
 }
 
 interface ApiErrorResponse {
@@ -37,27 +42,48 @@ export const integrationsApi = {
     return requireItems<ConnectionsResponse>(response.data, 'подключения интеграций').items
   },
 
-  /** channelId — идентификатор уже существующего Catalog.Channel, созданного заранее через catalogsApi/channelsApi. */
-  createConnection: async (payload: CreateConnectionPayload): Promise<CreateConnectionResult> => {
+  /**
+   * Каталог подключений: все шаблоны плюс состояние подключения тенанта.
+   * Сервер собирает его внутри Integrations, поэтому карточка рисуется даже до появления канала.
+   */
+  getCatalog: async (): Promise<CatalogCard[]> => {
+    const response = await axiosInstance.get<CatalogResponse>('/api/integrations/catalog')
+    return requireItems<CatalogResponse>(response.data, 'каталог подключений').items
+  },
+
+  /**
+   * Подключение маркетплейса по коду шаблона. Канал создаётся на бэкенде асинхронно,
+   * поэтому ответ приходит в состоянии Provisioning, а карточка дозагружается поллингом.
+   */
+  connectChannel: async (
+    templateCode: string,
+    payload: ConnectChannelPayload,
+  ): Promise<ConnectChannelResult> => {
     try {
-      const response = await axiosInstance.post<CreateConnectionResult>(
-        '/api/integrations/connections',
+      const response = await axiosInstance.post<ConnectChannelResult>(
+        `/api/integrations/catalog/${encodeURIComponent(templateCode)}/connect`,
         payload,
       )
       return response.data
     } catch (error: unknown) {
       const axiosError = error as AxiosError<ApiErrorResponse>
       const status = axiosError.response?.status
-      if (status === 400 || status === 409 || status === 422) {
-        const message = axiosError.response?.data?.message ?? 'Ошибка запроса'
+      if (status === 400 || status === 404 || status === 409 || status === 422) {
+        const message = axiosError.response?.data?.message ?? 'Ошибка подключения'
         throw { message }
       }
       throw error
     }
   },
 
-  deleteConnection: async (id: string): Promise<void> => {
-    await axiosInstance.delete(`/api/integrations/connections/${id}`)
+  /** Пауза: синхронизация останавливается, ключ и накопленные данные остаются. */
+  pauseConnection: async (id: string): Promise<void> => {
+    await axiosInstance.post(`/api/integrations/connections/${id}/pause`)
+  },
+
+  /** Возобновление без повторного ввода ключа. */
+  resumeConnection: async (id: string): Promise<void> => {
+    await axiosInstance.post(`/api/integrations/connections/${id}/resume`)
   },
 
   /**

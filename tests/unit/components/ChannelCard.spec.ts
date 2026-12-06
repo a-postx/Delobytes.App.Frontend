@@ -1,196 +1,186 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
-import ChannelCard, { type ChannelCardModel } from '@/components/features/ChannelCard.vue'
-import type { Connection } from '@/types'
-
-vi.mock('@/services/api', () => ({
-  integrationsApi: { deleteConnection: vi.fn() },
-  channelsApi: { rename: vi.fn() },
-}))
-vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
-import { integrationsApi, channelsApi } from '@/services/api'
-import { toast } from 'vue-sonner'
-
-const deleteConnection = integrationsApi.deleteConnection as ReturnType<typeof vi.fn>
-const renameChannel = channelsApi.rename as ReturnType<typeof vi.fn>
-const toastSuccess = toast.success as ReturnType<typeof vi.fn>
-const toastError = toast.error as ReturnType<typeof vi.fn>
-
-const activeConnection: Connection = {
-  id: 'conn-123',
-  channelId: 'channel-1',
-  templateCode: 'wildberries',
-  templateDisplayName: 'Wildberries',
-  isActive: true,
-  lastSyncAt: null,
-  createdAt: '2024-01-01T00:00:00Z',
-  maskedApiKey: '******abcdef',
-  customerName: 'Store',
-  customerLegalName: 'LLC Store',
-  customerInn: '1234567890',
-}
-const base: ChannelCardModel = {
-  id: 'channel-1',
-  name: 'Мой магазин',
-  templateDisplayName: 'Wildberries',
-  isCustom: false,
-  isActive: true,
-  connection: null,
-}
-const connected: ChannelCardModel = { ...base, connection: activeConnection }
+import { describe, it, expect } from 'vitest'
+import { mount } from '@vue/test-utils'
+import ChannelCard from '@/components/features/ChannelCard.vue'
+import type { SalesChannelCardModel } from '@/components/features/ChannelCard.vue'
 
 const stubs = {
+  Card: { template: '<div class="card"><slot /></div>' },
+  CardHeader: { template: '<div class="card-header"><slot /></div>' },
+  CardDescription: { template: '<p class="card-description"><slot /></p>' },
+  CardContent: { template: '<div class="card-content"><slot /></div>' },
+  CardFooter: { template: '<div class="card-footer"><slot /></div>' },
+  Badge: {
+    props: ['variant'],
+    template: '<span class="badge" :data-variant="variant"><slot /></span>',
+  },
   Button: {
-    props: ['disabled', 'variant', 'size'],
+    props: ['disabled', 'variant'],
     emits: ['click'],
     template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>',
   },
   Spinner: { template: '<span class="spinner" />' },
-  AlertDialogRoot: {
-    props: ['open'],
-    emits: ['update:open'],
-    template: '<div data-testid="alert-dialog-root" :data-open="String(open)"><slot /></div>',
-  },
-  AlertDialogPortal: { template: '<div><slot /></div>' },
-  AlertDialogOverlay: { template: '<div />' },
-  AlertDialogContent: { template: '<div><slot /></div>' },
-  AlertDialogTitle: { template: '<h2><slot /></h2>' },
-  AlertDialogDescription: { template: '<p><slot /></p>' },
-  AlertDialogCancel: {
-    props: ['disabled', 'asChild'],
-    template: '<button data-testid="dialog-cancel" :disabled="disabled"><slot /></button>',
-  },
-  DropdownMenu: { template: '<div><slot /></div>' },
-  DropdownMenuTrigger: {
-    props: ['asChild'],
-    template: '<div data-testid="dropdown-trigger"><slot /></div>',
-  },
-  DropdownMenuContent: { template: '<div data-testid="dropdown-content"><slot /></div>' },
-  DropdownMenuItem: {
-    emits: ['click'],
-    template: '<div data-testid="dropdown-item" @click="$emit(\'click\')"><slot /></div>',
+  EditableChannelTitle: {
+    props: ['title', 'disabled'],
+    emits: ['save'],
+    template: '<button class="editable-title" @click="$emit(\'save\', \'Новое имя\')">{{ title }}</button>',
   },
 }
 
-const factory = (channel: ChannelCardModel = base) =>
-  mount(ChannelCard, { props: { channel }, global: { stubs } })
+function mountCard(overrides: Partial<SalesChannelCardModel> = {}) {
+  const card: SalesChannelCardModel = {
+    key: 'wildberries',
+    kind: 'template',
+    channelId: 'channel-1',
+    connectionId: 'conn-1',
+    title: 'Wildberries',
+    subtitle: 'Интеграция с маркетплейсом',
+    state: 'Available',
+    maskedApiKey: null,
+    customerName: null,
+    customerLegalName: null,
+    customerInn: null,
+    lastSyncAt: null,
+    ...overrides,
+  }
 
-describe('ChannelCard — отображение независимого Channel', () => {
-  beforeEach(() => vi.clearAllMocks())
+  return mount(ChannelCard, {
+    props: { card },
+    global: { stubs },
+  })
+}
 
-  it('показывает имя канала и название шаблона', () => {
-    const wrapper = factory()
-    expect(wrapper.text()).toContain('Мой магазин')
-    expect(wrapper.text()).toContain('Wildberries')
-    expect(wrapper.text()).toContain('Не подключено')
+describe('ChannelCard — состояние подключения', () => {
+  it('подключённая карточка показывает бейдж «Подключено» и данные аккаунта', () => {
+    const wrapper = mountCard({
+      state: 'Connected',
+      maskedApiKey: '******4f7a2c',
+      customerName: 'ИП Иванов И. И.',
+      customerInn: '771234567890',
+    })
+
+    const badge = wrapper.find('.badge')
+    expect(badge.text()).toBe('Подключено')
+    expect(badge.attributes('data-variant')).toBe('success')
+    expect(wrapper.text()).toContain('ИП Иванов И. И.')
+    expect(wrapper.text()).toContain('771234567890')
+    expect(wrapper.text()).toContain('******4f7a2c')
   })
 
-  it('показывает собственный канал без шаблона', () => {
-    const wrapper = factory({ ...base, templateDisplayName: null, isCustom: true })
-    expect(wrapper.text()).toContain('Собственный канал')
+  it('неподключённая карточка показывает нейтральный бейдж и кнопку подключения', () => {
+    const wrapper = mountCard()
+
+    const badge = wrapper.find('.badge')
+    expect(badge.text()).toBe('Не подключено')
+    expect(badge.attributes('data-variant')).toBe('secondary')
+    expect(wrapper.text()).toContain('Подключить')
   })
 
-  it('оставляет канал видимым без подключения и предлагает подключить', () => {
-    const wrapper = factory()
-    expect(wrapper.text()).toContain('Мой магазин')
-    expect(wrapper.findAll('button').some(button => button.text().trim() === 'Подключить')).toBe(true)
+  it('«Подключается…» показывается нейтральным цветом, как и «Не подключено»', () => {
+    const wrapper = mountCard({ state: 'Provisioning' })
+
+    const badge = wrapper.find('.badge')
+    expect(badge.text()).toBe('Подключается…')
+    expect(badge.attributes('data-variant')).toBe('secondary')
+    expect(wrapper.text()).toContain('Создаём канал')
+    expect(wrapper.find('.card-footer').exists()).toBe(true)
   })
 
-  it('показывает сохранность старых данных при неактивном Connection', () => {
-    const wrapper = factory({ ...base, connection: { ...activeConnection, isActive: false } })
-    expect(wrapper.text()).toContain('Подключение отключено — старые данные сохранены')
-    expect(wrapper.findAll('button').some(button => button.text().trim() === 'Подключить')).toBe(true)
+  it('во время провижининга карточка не предлагает действий', () => {
+    const wrapper = mountCard({
+      state: 'Provisioning',
+      connectionId: 'conn-1',
+      channelId: 'channel-1',
+    })
+
+    expect(wrapper.findAll('.card-footer button')).toHaveLength(0)
   })
 
-  it('показывает сведения аккаунта и меню активного Connection', () => {
-    const wrapper = factory(connected)
-    expect(wrapper.text()).toContain('Подключено')
-    expect(wrapper.text()).toContain('Store')
-    expect(wrapper.text()).toContain('LLC Store')
-    expect(wrapper.text()).toContain('1234567890')
-    expect(wrapper.find('[data-testid="dropdown-trigger"]').exists()).toBe(true)
-    expect(wrapper.findAll('button').some(button => button.text().trim() === 'Подключить')).toBe(false)
+  it('пауза показывается предупреждением и предлагает включение без ключа', () => {
+    const wrapper = mountCard({
+      state: 'Inactive',
+      maskedApiKey: '******4f7a2c',
+    })
+
+    const badge = wrapper.find('.badge')
+    expect(badge.text()).toBe('Отключено')
+    expect(badge.attributes('data-variant')).toBe('warning')
+    expect(wrapper.text()).toContain('ключ сохранён')
+    expect(wrapper.find('.card-footer').text()).toContain('Включить снова')
   })
 
-  it('показывает архивный статус Channel отдельно от Connection', () => {
-    expect(factory({ ...base, isActive: false }).text()).toContain('Канал архивирован')
+  it('провал провижининга предлагает подключить заново', () => {
+    const wrapper = mountCard({ state: 'Failed', connectionId: null, channelId: null })
+
+    const badge = wrapper.find('.badge')
+    expect(badge.text()).toBe('Не удалось подключить')
+    expect(badge.attributes('data-variant')).toBe('secondary')
+    expect(wrapper.find('.card-footer').text()).toContain('Подключить заново')
+  })
+
+  it('собственный канал помечен «Без API» и не предлагает подключения', () => {
+    const wrapper = mountCard({
+      key: 'channel-custom',
+      kind: 'custom',
+      channelId: 'channel-custom',
+      connectionId: null,
+      title: 'Свой магазин',
+      state: 'CustomNoApi',
+    })
+
+    expect(wrapper.find('.badge').text()).toBe('Без API')
+    expect(wrapper.find('.card-footer button').exists()).toBe(false)
+    expect(wrapper.find('.editable-title').exists()).toBe(true)
   })
 })
 
-describe('ChannelCard — переименование канала', () => {
-  beforeEach(() => vi.clearAllMocks())
+describe('ChannelCard — действия', () => {
+  it('«Подключить» отдаёт код шаблона', async () => {
+    const wrapper = mountCard()
 
-  it('сохраняет новое имя через API и эмитит renamed', async () => {
-    renameChannel.mockResolvedValue(undefined)
-    const wrapper = factory()
+    await wrapper.findAll('.card-footer button')[0].trigger('click')
 
-    const title = wrapper.findComponent({ name: 'EditableChannelTitle' })
-    title.vm.$emit('save', 'Новое имя')
-    await flushPromises()
-
-    expect(renameChannel).toHaveBeenCalledWith('channel-1', 'Новое имя')
-    expect(toastSuccess).toHaveBeenCalledWith('Название канала обновлено')
-    expect(wrapper.emitted('renamed')).toHaveLength(1)
+    expect(wrapper.emitted('connect')).toEqual([['wildberries']])
   })
 
-  it('не эмитит renamed при ошибке переименования', async () => {
-    renameChannel.mockRejectedValue(new Error('Server error'))
-    const wrapper = factory()
+  it('«Приостановить» отдаёт идентификатор подключения', async () => {
+    const wrapper = mountCard({ state: 'Connected' })
 
-    wrapper.findComponent({ name: 'EditableChannelTitle' }).vm.$emit('save', 'Новое имя')
-    await flushPromises()
+    const pauseButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Приостановить')
+    await pauseButton!.trigger('click')
 
-    expect(toastError).toHaveBeenCalledWith('Не удалось переименовать канал, попробуйте позже')
-    expect(wrapper.emitted('renamed')).toBeUndefined()
-  })
-})
-
-describe('ChannelCard — отключение Connection', () => {
-  beforeEach(() => vi.clearAllMocks())
-
-  const openConfirmDialog = async (wrapper: ReturnType<typeof factory>): Promise<void> => {
-    await wrapper.find('[data-testid="dropdown-item"]').trigger('click')
-  }
-
-  const confirmDelete = async (wrapper: ReturnType<typeof factory>): Promise<void> => {
-    const confirmButton = wrapper.findAll('button').find(button => button.text().trim() === 'Да')
-    if (!confirmButton) {
-      throw new Error('Кнопка подтверждения удаления не найдена')
-    }
-    await confirmButton.trigger('click')
-    await flushPromises()
-  }
-
-  it('открывает подтверждение удаления активного подключения', async () => {
-    const wrapper = factory(connected)
-    await openConfirmDialog(wrapper)
-    expect(wrapper.find('[data-testid="alert-dialog-root"]').attributes('data-open')).toBe('true')
-    expect(wrapper.text()).toContain('Канал «Мой магазин»')
+    expect(wrapper.emitted('pause')).toEqual([['conn-1']])
   })
 
-  it('удаляет Connection, оставляя Channel и данные', async () => {
-    deleteConnection.mockResolvedValue(undefined)
-    const wrapper = factory(connected)
-    await openConfirmDialog(wrapper)
-    await confirmDelete(wrapper)
+  it('«Включить снова» отдаёт идентификатор подключения', async () => {
+    const wrapper = mountCard({ state: 'Inactive' })
 
-    expect(deleteConnection).toHaveBeenCalledWith('conn-123')
-    expect(toastSuccess).toHaveBeenCalledWith('Подключение удалено. Канал и накопленные данные остаются доступны.')
-    expect(wrapper.emitted('deleted')).toHaveLength(1)
+    const resumeButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Включить снова')
+    await resumeButton!.trigger('click')
+
+    expect(wrapper.emitted('resume')).toEqual([['conn-1']])
   })
 
-  it('не эмитит deleted при ошибке удаления', async () => {
-    deleteConnection.mockRejectedValue(new Error('Server error'))
-    const wrapper = factory(connected)
-    await openConfirmDialog(wrapper)
-    await confirmDelete(wrapper)
+  it('«Заменить ключ» открывает диалог по коду шаблона', async () => {
+    const wrapper = mountCard({ state: 'Connected' })
 
-    expect(toastError).toHaveBeenCalledWith('Не удалось удалить подключение, попробуйте позже')
-    expect(wrapper.emitted('deleted')).toBeUndefined()
-    expect(wrapper.find('[data-testid="alert-dialog-root"]').attributes('data-open')).toBe('true')
+    const replaceButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Заменить ключ')
+    await replaceButton!.trigger('click')
+
+    expect(wrapper.emitted('connect')).toEqual([['wildberries']])
   })
 
-  it('не показывает меню управления подключением, если Connection отсутствует', () => {
-    expect(factory().find('[data-testid="dropdown-item"]').exists()).toBe(false)
+  it('переименование собственного канала отдаёт идентификатор и имя', async () => {
+    const wrapper = mountCard({
+      key: 'channel-custom',
+      kind: 'custom',
+      channelId: 'channel-custom',
+      connectionId: null,
+      title: 'Свой магазин',
+      state: 'CustomNoApi',
+    })
+
+    await wrapper.find('.editable-title').trigger('click')
+
+    expect(wrapper.emitted('rename')).toEqual([['channel-custom', 'Новое имя']])
   })
 })
