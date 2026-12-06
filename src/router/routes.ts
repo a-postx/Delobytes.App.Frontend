@@ -27,6 +27,7 @@ import FinanceProductsView from '@/views/finance/FinanceProductsView.vue'
 import FinanceStubView from '@/views/finance/FinanceStubView.vue'
 import ProductImportsView from '@/views/ProductImportsView.vue'
 import OfertaView from '@/views/OfertaView.vue'
+import PrivacyPolicyView from '@/views/PrivacyPolicyView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
 
 /**
@@ -300,6 +301,14 @@ export const routes: RouteRecordRaw[] = [
     component: OfertaView,
     meta: {
       title: 'Пользовательское соглашение',
+    },
+  },
+  {
+    path: '/privacy-policy',
+    name: 'privacy-policy',
+    component: PrivacyPolicyView,
+    meta: {
+      title: 'Политика обработки персональных данных',
     },
   },
   {

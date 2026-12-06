@@ -1,0 +1,138 @@
+/* Общий стиль юридических документов (оферта, политика конфиденциальности).
+   Класс .doc навешивается на контейнер с текстом документа. */
+.doc {
+  color: hsl(var(--foreground));
+  font-size: 0.9375rem;
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+
+.doc p,
+.doc ul,
+.doc ol,
+.doc table {
+  margin-top: 0.9rem;
+}
+
+.doc h2 {
+  margin-top: 2.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid hsl(var(--border));
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: hsl(var(--foreground));
+}
+
+.doc h2:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.doc h3 {
+  margin-top: 1.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.doc a {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  word-break: break-word;
+}
+
+.doc a:hover {
+  text-decoration-thickness: 1px;
+}
+
+.doc ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+
+.doc ol {
+  list-style: decimal;
+  padding-left: 1.5rem;
+}
+
+.doc li {
+  margin-top: 0.4rem;
+  padding-left: 0.15rem;
+}
+
+/* Пункты, у которых номер уже стоит в тексте (3.4.1, 4.9.1): второй маркер
+   рядом с номером только мешает читать. */
+.doc ul.doc-plain {
+  list-style: none;
+  padding-left: 0;
+}
+
+.doc ul.doc-plain > li {
+  padding-left: 0;
+}
+
+.doc li::marker {
+  color: hsl(var(--muted-foreground));
+}
+
+.doc table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.doc th,
+.doc td {
+  border: 1px solid hsl(var(--border));
+  padding: 0.6rem 0.75rem;
+  vertical-align: top;
+  text-align: left;
+}
+
+.doc th {
+  width: 30%;
+  background-color: hsl(var(--muted));
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+/* На узком экране две колонки сжимают и термин, и определение до нечитаемой
+   ширины. Каждая пара «термин — определение» становится отдельным блоком. */
+@media (max-width: 640px) {
+  .doc table,
+  .doc tbody,
+  .doc tr,
+  .doc th,
+  .doc td {
+    display: block;
+    width: auto;
+  }
+
+  .doc tr {
+    border: 1px solid hsl(var(--border));
+    margin-top: 0.75rem;
+  }
+
+  .doc tr:first-child {
+    margin-top: 0;
+  }
+
+  .doc th,
+  .doc td {
+    border: 0;
+  }
+
+  .doc th {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid hsl(var(--border));
+  }
+
+  .doc td {
+    padding: 0.65rem 0.75rem 0.85rem;
+  }
+}

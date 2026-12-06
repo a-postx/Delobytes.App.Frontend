@@ -134,11 +134,9 @@ const emit = defineEmits<{
         Пользовательское соглашение
       </RouterLink>
       и подтверждаете, что ознакомились с
-      <a
-        href="https://delobytes.ru/privacy"
-        target="_blank"
-        rel="noopener noreferrer"
-      >политикой конфиденциальности</a>
+      <RouterLink to="/privacy-policy">
+        политикой конфиденциальности
+      </RouterLink>
     </FieldDescription>
   </div>
 </template>
