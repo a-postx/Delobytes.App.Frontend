@@ -155,12 +155,14 @@ describe('OAuthCallbackView', () => {
       sessionStorage.setItem(provider.stateStorageKey, 'valid-state')
       setQueryParams({ code: 'code', state: 'valid-state' })
 
+      const providerLabel: string = provider.id === 'yandex' ? 'Яндекс ID' : provider.displayName
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
 
       expect(wrapper.find('[role="status"]').exists()).toBe(true)
       expect(wrapper.text()).toContain('Почти готово')
-      expect(wrapper.text()).toContain('Загружаем ваш профиль')
+      expect(wrapper.text()).toContain(`Проверяем ответ ${providerLabel} и загружаем профиль.`)
+      expect(wrapper.find('a[href="/login"]').text()).toContain('Вернуться на страницу входа')
     })
 
     it('сохраняет токены и уходит на главную при успешном входе', async () => {

@@ -14,6 +14,7 @@ const { post } = useApi()
 const { fetchCurrentUser } = useCurrentUser()
 
 const provider: OAuthProviderConfig = resolveOAuthProvider(route.meta.oauthProvider)
+const providerLabel: string = provider.id === 'yandex' ? 'Яндекс ID' : provider.displayName
 
 const error = ref('')
 
@@ -39,7 +40,7 @@ onMounted(async () => {
   sessionStorage.removeItem(provider.stateStorageKey)
 
   if (!savedState || savedState !== state) {
-    error.value = 'Неверный параметр state. Попробуйте войти ещё раз.'
+    error.value = 'Неверный параметр state.'
     return
   }
 
@@ -83,23 +84,43 @@ onMounted(async () => {
 
 <template>
   <div v-if="!error">
-    <AuthWaitingScreen />
+    <AuthWaitingScreen :provider-name="providerLabel" />
   </div>
 
   <div
     v-else
-    class="relative flex min-h-svh items-center justify-center overflow-hidden bg-muted p-6 md:p-10"
+    class="flex min-h-svh items-center justify-center bg-background p-6 md:p-10"
   >
-    <div class="flex w-full max-w-sm flex-col items-center gap-4 text-center">
-      <div class="w-full rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
-        {{ error }}
-      </div>
-      <router-link
-        to="/login"
-        class="text-sm text-primary underline-offset-4 hover:underline"
+    <div class="flex w-full max-w-sm flex-col items-center gap-4">
+      <div
+        class="auth-card flex w-full flex-col gap-2.5 rounded-xl border bg-card px-6 py-6"
+        role="alert"
       >
-        Вернуться на страницу входа
-      </router-link>
+        <span class="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
+          <span
+            class="size-1.5 rounded-full bg-destructive"
+            aria-hidden="true"
+          />
+          {{ providerLabel }}
+        </span>
+
+        <h1 class="text-xl font-semibold tracking-tight">
+          Не удалось войти
+        </h1>
+
+        <p class="text-sm leading-relaxed text-muted-foreground">
+          {{ error }}
+        </p>
+      </div>
+
+      <p class="text-center text-xs text-muted-foreground">
+        <router-link
+          to="/login"
+          class="font-medium text-primary underline-offset-4 hover:underline"
+        >
+          Вернуться на страницу входа
+        </router-link>
+      </p>
     </div>
   </div>
 </template>
