@@ -31,7 +31,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <Card>
+  <Card class="auth-card">
     <CardHeader>
       <CardTitle>Регистрация в Delobytes</CardTitle>
     </CardHeader>

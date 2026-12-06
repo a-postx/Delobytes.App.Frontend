@@ -37,7 +37,7 @@ const emit = defineEmits<{
 
 <template>
   <div :class="cn('flex flex-col gap-6', props.class)">
-    <Card>
+    <Card class="auth-card">
       <CardHeader class="text-center">
         <CardTitle class="text-xl">
           Вход в Delobytes

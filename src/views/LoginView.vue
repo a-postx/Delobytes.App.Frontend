@@ -7,6 +7,7 @@ import { resolveRedirectTarget, rememberRedirect } from '@/utils/redirect'
 import { readPendingInvitationToken } from '@/utils/pendingInvitation'
 import { Button } from '@/components/ui/button'
 import LoginForm from '@/components/auth/LoginForm.vue'
+import AuthBackdrop from '@/components/auth/AuthBackdrop.vue'
 
 const EMAIL_CONFIRMATION_REQUIRED_CODE = 'identity.user.email_confirmation_required'
 
@@ -144,8 +145,10 @@ const handleGoogle = () => {
 </script>
 
 <template>
-  <div class="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
-    <div class="flex w-full max-w-sm flex-col gap-6">
+  <div class="flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
+    <AuthBackdrop />
+
+    <div class="relative z-10 flex w-full max-w-sm flex-col gap-6">
       <div
         v-if="resetNotice"
         class="rounded-md border border-emerald-600/30 bg-emerald-600/10 px-4 py-3 text-center text-sm text-emerald-700 dark:text-emerald-400"

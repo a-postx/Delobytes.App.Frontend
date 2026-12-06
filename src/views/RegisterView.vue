@@ -5,6 +5,7 @@ import { extractErrorCode, extractErrorMessage } from '@/composables/useApi'
 import { resolveRedirectTarget } from '@/utils/redirect'
 import { authApi } from '@/services/api'
 import SignupForm from '@/components/auth/SignupForm.vue'
+import AuthBackdrop from '@/components/auth/AuthBackdrop.vue'
 
 const EMAIL_CONFLICT_CODE = 'identity.user.email_conflict'
 
@@ -80,7 +81,9 @@ const handleRegister = async () => {
 
 <template>
   <div class="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-    <div class="w-full max-w-sm">
+    <AuthBackdrop />
+
+    <div class="relative z-10 w-full max-w-sm">
       <SignupForm
         v-model:email="email"
         v-model:password="password"

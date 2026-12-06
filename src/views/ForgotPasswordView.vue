@@ -14,6 +14,7 @@ import {
   FieldLabel,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import AuthBackdrop from '@/components/auth/AuthBackdrop.vue'
 import { authApi } from '@/services/api'
 
 const email = ref<string>('')
@@ -47,8 +48,10 @@ const submit = async (): Promise<void> => {
 
 <template>
   <div class="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-    <div class="w-full max-w-sm">
-      <Card>
+    <AuthBackdrop />
+
+    <div class="relative z-10 w-full max-w-sm">
+      <Card class="auth-card">
         <CardHeader>
           <CardTitle>Восстановление пароля</CardTitle>
           <CardDescription v-if="!submitted">
