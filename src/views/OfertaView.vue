@@ -21,28 +21,12 @@ function goBack(): void {
 <template>
   <div class="min-h-svh bg-muted px-4 py-8 md:px-6 md:py-12">
     <div class="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <div class="flex items-center justify-between gap-4">
-        <Button
-          variant="ghost"
-          size="sm"
-          class="-ml-2 text-muted-foreground"
-          @click="goBack"
-        >
-          <ArrowLeft />
-          Назад
-        </Button>
-        <span class="text-xs font-medium uppercase tracking-[0.16em] text-muted-foreground">
-          Delobytes
-        </span>
-      </div>
-
       <article class="rounded-xl border bg-card px-5 py-8 shadow-xs md:px-10 md:py-12">
         <header class="border-b pb-6">
           <h1 class="text-pretty text-xl font-semibold leading-snug tracking-tight md:text-2xl">
-            Пользовательское соглашение на заключение договора
-            на использование программы для ЭВМ «Delobytes»
+            Пользовательское соглашение
           </h1>
-          <p class="mt-3 font-mono text-xs text-muted-foreground">
+          <p class="mt-3 text-xs text-muted-foreground">
             версия от 06.12.2026
           </p>
         </header>
@@ -101,7 +85,7 @@ function goBack(): void {
                 <td>
                   ИП Якубин А.А., ИНН 631220447070, ОГРНИП 325632700007724,
                   зарегистрированный по адресу: 443001, Самарская область, г. Самара,
-                  ул. Ленинская, д. 202, кв. 4.
+                  ул. Ленинская, д. 202, кв. 7.
                 </td>
               </tr>
               <tr>
@@ -377,10 +361,6 @@ function goBack(): void {
             После прохождения процедуры регистрации на Сервисе доступ Лицензиата
             к функциональности Сервиса осуществляется при прохождении процедуры
             Авторизации: ввода email (логин) и пароля.
-          </p>
-          <p>
-            Лицензиат самостоятельно отвечает за сохранность и конфиденциальность
-            полученного СМС-кода.
           </p>
 
           <h3>4.2. Авторизация Пользователя по приглашению Лицензиата</h3>
@@ -909,12 +889,13 @@ function goBack(): void {
 .doc a {
   color: hsl(var(--primary));
   text-decoration: underline;
+  text-decoration-thickness: 1px;
   text-underline-offset: 2px;
   word-break: break-word;
 }
 
 .doc a:hover {
-  text-decoration-thickness: 2px;
+  text-decoration-thickness: 1px;
 }
 
 .doc ul {
