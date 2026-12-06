@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import {
   Card,
   CardContent,
   CardDescription,
   CardFooter,
   CardHeader,
+  CardTitle,
 } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -15,18 +16,16 @@ import EditableChannelTitle from './EditableChannelTitle.vue'
 
 /**
  * Карточка каталога: маркетплейс, а не созданный канал. Состояние приходит с сервера
- * (CatalogCardState), кастомные каналы живут отдельным видом карточки без подключения.
+ * (CatalogCardState), имя подключения хранится в Catalog.Channel и правится здесь же.
  */
-export type SalesChannelCardState = CatalogCardState | 'CustomNoApi'
-
 export interface SalesChannelCardModel {
   key: string
-  kind: 'template' | 'custom'
   channelId: string | null
   connectionId: string | null
   title: string
   subtitle: string
-  state: SalesChannelCardState
+  channelName: string | null
+  state: CatalogCardState
   maskedApiKey: string | null
   customerName: string | null
   customerLegalName: string | null
@@ -45,11 +44,6 @@ const emit = defineEmits<{
   resume: [connectionId: string]
   rename: [channelId: string, name: string]
 }>()
-
-const isPausing = ref<boolean>(false)
-const isResuming = ref<boolean>(false)
-
-const isBusy = computed<boolean>(() => isPausing.value || isResuming.value)
 
 const badgeVariant = computed<'success' | 'warning' | 'secondary'>(() => {
   switch (props.card.state) {
@@ -74,8 +68,6 @@ const badgeLabel = computed<string>(() => {
       return 'Отключено'
     case 'Failed':
       return 'Не удалось подключить'
-    case 'CustomNoApi':
-      return 'Без API'
     default:
       return 'Не подключено'
   }
@@ -85,33 +77,12 @@ const hasAccountInfo = computed<boolean>(() =>
   Boolean(props.card.customerName || props.card.customerLegalName || props.card.customerInn),
 )
 
-const handlePause = async (): Promise<void> => {
-  if (!props.card.connectionId) {
-    return
-  }
-
-  isPausing.value = true
-
-  try {
-    emit('pause', props.card.connectionId)
-  } finally {
-    isPausing.value = false
-  }
-}
-
-const handleResume = async (): Promise<void> => {
-  if (!props.card.connectionId) {
-    return
-  }
-
-  isResuming.value = true
-
-  try {
-    emit('resume', props.card.connectionId)
-  } finally {
-    isResuming.value = false
-  }
-}
+const canRename = computed<boolean>(() =>
+  // The channel identifier is minted before the Catalog row exists, so only a confirmed channel may
+  // be renamed; otherwise the request would target a channel that is not there yet.
+  Boolean(props.card.channelId)
+  && (props.card.state === 'Connected' || props.card.state === 'Inactive'),
+)
 
 const handleRename = (newName: string): void => {
   if (props.card.channelId) {
@@ -121,35 +92,37 @@ const handleRename = (newName: string): void => {
 </script>
 
 <template>
-  <Card
-    class="flex flex-col"
-    :class="props.card.state === 'Inactive' ? '' : 'bg-muted/40'"
-  >
-    <CardHeader class="relative">
-      <EditableChannelTitle
-        v-if="props.card.kind === 'custom'"
-        :title="props.card.title"
-        :disabled="props.isRenaming === true"
-        @save="handleRename"
-      />
-      <h3
-        v-else
-        class="text-base font-semibold leading-tight"
-      >
+  <Card class="flex flex-col">
+    <CardHeader class="relative gap-1 pr-28">
+      <CardTitle class="text-lg">
         {{ props.card.title }}
-      </h3>
+      </CardTitle>
       <CardDescription>
         {{ props.card.subtitle }}
       </CardDescription>
       <Badge
         :variant="badgeVariant"
-        class="absolute top-3 right-3"
+        class="absolute top-5 right-5"
       >
         {{ badgeLabel }}
       </Badge>
     </CardHeader>
 
     <CardContent class="flex flex-col gap-2">
+      <!-- Имя подключения: правится здесь, хранится в канале Catalog -->
+      <div
+        v-if="canRename"
+        class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        <span class="shrink-0">Название:</span>
+        <EditableChannelTitle
+          :title="props.card.channelName ?? props.card.title"
+          size="sm"
+          :disabled="props.isRenaming === true"
+          @save="handleRename"
+        />
+      </div>
+
       <!-- Подключено: данные аккаунта -->
       <div
         v-if="props.card.state === 'Connected' && hasAccountInfo"
@@ -171,7 +144,8 @@ const handleRename = (newName: string): void => {
 
       <span
         v-if="props.card.maskedApiKey"
-        class="text-xs text-muted-foreground leading-tight"
+        class="truncate text-xs text-muted-foreground leading-tight"
+        :title="props.card.maskedApiKey"
       >Ключ: {{ props.card.maskedApiKey }}</span>
 
       <!-- Пауза: ключ сохранён, возврат одним действием -->
@@ -179,7 +153,7 @@ const handleRename = (newName: string): void => {
         v-if="props.card.state === 'Inactive'"
         class="text-xs text-muted-foreground leading-tight"
       >
-        Синхронизация остановлена. Данные сохранены, ключ сохранён — включение без повторного ввода.
+        Синхронизация остановлена. Данные и ключ сохранены — включение без повторного ввода.
       </span>
 
       <!-- Канал ещё создаётся -->
@@ -198,68 +172,44 @@ const handleRename = (newName: string): void => {
       >
         Канал не создан, ключ удалён. Подключите маркетплейс заново.
       </span>
-
-      <!-- Свой канал: без интеграции -->
-      <span
-        v-if="props.card.state === 'CustomNoApi'"
-        class="text-xs text-muted-foreground leading-tight"
-      >
-        Ручной учёт: заказы и затраты вносятся без синхронизации.
-      </span>
     </CardContent>
 
     <CardFooter class="mt-auto flex items-center gap-2">
-      <!-- Доступно подключение -->
       <Button
         v-if="props.card.state === 'Available' || props.card.state === 'Failed'"
-        :disabled="isBusy"
         @click="emit('connect', props.card.key)"
       >
         {{ props.card.state === 'Failed' ? 'Подключить заново' : 'Подключить' }}
       </Button>
 
-      <!-- Подключено: пауза и замена ключа -->
       <template v-if="props.card.state === 'Connected'">
         <Button
           variant="outline"
-          :disabled="isBusy"
           @click="emit('connect', props.card.key)"
         >
-          Заменить ключ
+          Обновить ключ
         </Button>
         <Button
           variant="ghost"
-          :disabled="isBusy"
-          @click="handlePause"
+          :disabled="props.card.connectionId === null"
+          @click="emit('pause', props.card.connectionId ?? '')"
         >
-          <Spinner
-            v-if="isPausing"
-            size="sm"
-            class="mr-2"
-          />
           Приостановить
         </Button>
       </template>
 
-      <!-- Пауза: включение без ключа -->
       <template v-if="props.card.state === 'Inactive'">
         <Button
-          :disabled="isBusy"
-          @click="handleResume"
+          :disabled="props.card.connectionId === null"
+          @click="emit('resume', props.card.connectionId ?? '')"
         >
-          <Spinner
-            v-if="isResuming"
-            size="sm"
-            class="mr-2"
-          />
           Включить снова
         </Button>
         <Button
           variant="ghost"
-          :disabled="isBusy"
           @click="emit('connect', props.card.key)"
         >
-          Заменить ключ
+          Обновить ключ
         </Button>
       </template>
     </CardFooter>

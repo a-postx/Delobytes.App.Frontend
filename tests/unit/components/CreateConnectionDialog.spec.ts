@@ -63,6 +63,13 @@ describe('CreateConnectionDialog — карточка каталога вмес�
     expect(ozon.find('#conn-seller-id').exists()).toBe(true)
     expect(ozon.find('#conn-api-secret').exists()).toBe(true)
   })
+
+  it('предупреждает об истечении токена вместо обещания мгновенного подключения', () => {
+    const wrapper = factory()
+
+    expect(wrapper.text()).toContain('Если позже токен устареет, потребуется обновить подключение.')
+    expect(wrapper.text()).not.toContain('Ключ проверяется сразу')
+  })
 })
 
 describe('CreateConnectionDialog — клиентская валидация', () => {

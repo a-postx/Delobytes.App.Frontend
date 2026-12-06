@@ -111,8 +111,7 @@ const handleSubmit = async (): Promise<void> => {
           Подключить «{{ props.templateDisplayName }}»
         </DialogTitle>
         <DialogDescription class="text-muted-foreground mt-2 mb-4 text-sm leading-normal">
-          Введите данные API {{ props.templateDisplayName }}. Ключ проверяется сразу: если он рабочий,
-          карточка станет «Подключено» и запустится первая синхронизация.
+          Введите данные API {{ props.templateDisplayName }}. Если позже токен устареет, потребуется обновить подключение.
         </DialogDescription>
 
         <form @submit.prevent="handleSubmit">

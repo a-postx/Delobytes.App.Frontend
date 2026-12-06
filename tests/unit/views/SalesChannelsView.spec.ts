@@ -8,7 +8,7 @@ vi.mock('@/services/api', () => ({
     pauseConnection: vi.fn(),
     resumeConnection: vi.fn(),
   },
-  channelsApi: { getAll: vi.fn(), create: vi.fn(), rename: vi.fn() },
+  channelsApi: { getAll: vi.fn(), rename: vi.fn() },
 }))
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
@@ -22,6 +22,7 @@ const getCatalog = integrationsApi.getCatalog as ReturnType<typeof vi.fn>
 const pauseConnection = integrationsApi.pauseConnection as ReturnType<typeof vi.fn>
 const resumeConnection = integrationsApi.resumeConnection as ReturnType<typeof vi.fn>
 const getChannels = channelsApi.getAll as ReturnType<typeof vi.fn>
+const renameChannel = channelsApi.rename as ReturnType<typeof vi.fn>
 const toastError = toast.error as ReturnType<typeof vi.fn>
 
 /** Текст тоста для сетевого сбоя: любое отклонение без `response` даёт `status === 0`. */
@@ -62,13 +63,22 @@ const yandexKit = buildCard({
   connectionId: 'conn-yk',
 })
 
-const customChannel: ChannelItem = {
-  id: 'channel-custom',
-  name: 'Свой магазин',
-  code: null,
-  isCustom: true,
+const channelWb: ChannelItem = {
+  id: 'channel-wb',
+  name: 'Вселадица',
+  code: 'wildberries',
+  isCustom: false,
   isActive: true,
-  createdAt: '2024-01-02T00:00:00Z',
+  createdAt: '2024-01-01T00:00:00Z',
+}
+
+const channelYk: ChannelItem = {
+  id: 'channel-yk',
+  name: 'Яндекс.Кит',
+  code: 'yandex.kit',
+  isCustom: false,
+  isActive: true,
+  createdAt: '2024-01-01T00:00:00Z',
 }
 
 function factory() {
@@ -81,16 +91,12 @@ function factory() {
           emits: ['connect', 'pause', 'resume', 'rename'],
           template: `<div class="channel-card" :data-state="card.state">
             <span class="card-title">{{ card.title }}</span>
+            <span class="card-name">{{ card.channelName }}</span>
             <button class="btn-connect" @click="$emit('connect', card.key)">connect</button>
             <button class="btn-pause" @click="$emit('pause', card.connectionId)">pause</button>
             <button class="btn-resume" @click="$emit('resume', card.connectionId)">resume</button>
+            <button class="btn-rename" @click="$emit('rename', card.channelId, 'Магазин')">rename</button>
           </div>`,
-        },
-        CreateChannelDialog: {
-          name: 'CreateChannelDialog',
-          props: ['modelValue', 'templates', 'customOnly'],
-          emits: ['update:modelValue', 'created'],
-          template: '<div class="create-channel-dialog" />',
         },
         CreateConnectionDialog: {
           name: 'CreateConnectionDialog',
@@ -99,8 +105,7 @@ function factory() {
           template: '<div class="create-connection-dialog" />',
         },
         Skeleton: { template: '<div class="skeleton" />' },
-        Button: { emits: ['click'], template: '<button @click="$emit(\'click\')"><slot /></button>' },
-        Plus: true,
+        Store: true,
       },
     },
   })
@@ -108,24 +113,44 @@ function factory() {
 
 const setupLoadedData = (): void => {
   getCatalog.mockResolvedValue([wildberries, ozon, yandexKit])
-  getChannels.mockResolvedValue({ items: [customChannel] })
+  getChannels.mockResolvedValue({ items: [channelWb, channelYk] })
 }
 
 describe('SalesChannelsView: каталог подключений', () => {
   beforeEach(() => vi.clearAllMocks())
 
-  it('рисует карточки каталога и собственный канал', async () => {
+  it('рисует карточки каталога в порядке маркетплейсов', async () => {
     setupLoadedData()
     const wrapper = factory()
     await flushPromises()
 
     expect(getCatalog).toHaveBeenCalledOnce()
     expect(getChannels).toHaveBeenCalledOnce()
-    expect(wrapper.findAll('.channel-card')).toHaveLength(4)
-    expect(wrapper.text()).toContain('Wildberries')
-    expect(wrapper.text()).toContain('Ozon')
-    expect(wrapper.text()).toContain('Яндекс.Кит')
-    expect(wrapper.text()).toContain('Свой магазин')
+
+    const cards = wrapper.findAll('.channel-card')
+    expect(cards).toHaveLength(3)
+    expect(cards.map(card => card.find('.card-title').text())).toEqual([
+      'Wildberries',
+      'Ozon',
+      'Яндекс.Кит',
+    ])
+  })
+
+  it('подставляет имя подключения из канала', async () => {
+    setupLoadedData()
+    const wrapper = factory()
+    await flushPromises()
+
+    expect(wrapper.findAll('.card-name')[0].text()).toBe('Вселадица')
+  })
+
+  it('не предлагает создание собственного канала', async () => {
+    setupLoadedData()
+    const wrapper = factory()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Свой канал')
+    expect(wrapper.findAll('button').filter(button => button.text().includes('Свой канал'))).toHaveLength(0)
   })
 
   it('показывает скелетоны, пока загрузка не завершилась', () => {
@@ -135,7 +160,7 @@ describe('SalesChannelsView: каталог подключений', () => {
     expect(factory().findAll('.skeleton').length).toBeGreaterThan(0)
   })
 
-  it('показывает пустое состояние, когда каталог и свои каналы пусты', async () => {
+  it('показывает пустое состояние, когда каталог пуст', async () => {
     getCatalog.mockResolvedValue([])
     getChannels.mockResolvedValue({ items: [] })
 
@@ -144,18 +169,6 @@ describe('SalesChannelsView: каталог подключений', () => {
 
     expect(wrapper.findAll('.channel-card')).toHaveLength(0)
     expect(wrapper.text()).toContain('Каталог подключений пуст')
-  })
-
-  it('собственные каналы не смешиваются с шаблонами', async () => {
-    getCatalog.mockResolvedValue([ozon])
-    getChannels.mockResolvedValue({ items: [customChannel] })
-
-    const wrapper = factory()
-    await flushPromises()
-
-    const cards = wrapper.findAll('.channel-card')
-    expect(cards).toHaveLength(2)
-    expect(cards[1].attributes('data-state')).toBe('CustomNoApi')
   })
 
   it('показывает уведомление при сетевой ошибке загрузки', async () => {
@@ -171,7 +184,7 @@ describe('SalesChannelsView: каталог подключений', () => {
   })
 })
 
-describe('SalesChannelsView: подключение и пауза', () => {
+describe('SalesChannelsView: подключение, пауза и имя', () => {
   beforeEach(() => vi.clearAllMocks())
 
   it('открывает диалог по коду шаблона, без заранее созданного канала', async () => {
@@ -179,8 +192,7 @@ describe('SalesChannelsView: подключение и пауза', () => {
     const wrapper = factory()
     await flushPromises()
 
-    const ozonCard = wrapper.findAll('.channel-card')[1]
-    await ozonCard.find('.btn-connect').trigger('click')
+    await wrapper.findAll('.channel-card')[1].find('.btn-connect').trigger('click')
 
     expect(wrapper.findComponent({ name: 'CreateConnectionDialog' }).props()).toMatchObject({
       templateCode: 'ozon',
@@ -188,7 +200,7 @@ describe('SalesChannelsView: подключение и пауза', () => {
     })
   })
 
-  it('ставит паузу по идентификатору подключения и перечитывает каталог', async () => {
+  it('ставит паузу по идентификатору подключения и перечитывает данные', async () => {
     setupLoadedData()
     pauseConnection.mockResolvedValue(undefined)
     const wrapper = factory()
@@ -214,7 +226,7 @@ describe('SalesChannelsView: подключение и пауза', () => {
     expect(getCatalog).toHaveBeenCalledTimes(2)
   })
 
-  it('держит ошибку паузы в тосте и не перечитывает каталог', async () => {
+  it('держит ошибку паузы в тосте и не перечитывает данные', async () => {
     setupLoadedData()
     pauseConnection.mockRejectedValue(new Error('Server error'))
     const wrapper = factory()
@@ -225,6 +237,20 @@ describe('SalesChannelsView: подключение и пауза', () => {
 
     expect(toastError).toHaveBeenCalledWith('Не удалось приостановить подключение, попробуйте позже')
     expect(getCatalog).toHaveBeenCalledTimes(1)
+  })
+
+  it('переименовывает подключение через канал Catalog', async () => {
+    setupLoadedData()
+    renameChannel.mockResolvedValue(undefined)
+    const wrapper = factory()
+    await flushPromises()
+
+    await wrapper.findAll('.channel-card')[0].find('.btn-rename').trigger('click')
+    await flushPromises()
+
+    expect(renameChannel).toHaveBeenCalledWith('channel-wb', 'Магазин')
+    expect(getChannels).toHaveBeenCalledTimes(2)
+    expect(toast.success).toHaveBeenCalledWith('Название подключения обновлено')
   })
 })
 
@@ -242,7 +268,7 @@ describe('SalesChannelsView: ожидание провижининга', () => {
     getCatalog
       .mockResolvedValueOnce([ozon])
       .mockResolvedValueOnce([{ ...ozon, state: 'Provisioning', connectionId: 'conn-ozon' }])
-      .mockResolvedValueOnce([{ ...ozon, state: 'Connected', connectionId: 'conn-ozon' }])
+      .mockResolvedValueOnce([{ ...ozon, state: 'Connected', connectionId: 'conn-ozon', channelId: 'channel-ozon' }])
     getChannels.mockResolvedValue({ items: [] })
 
     const wrapper = factory()
