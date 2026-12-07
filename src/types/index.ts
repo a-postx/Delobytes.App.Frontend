@@ -124,7 +124,7 @@ export interface CreateConnectionResult {
 }
 
 /** Состояние карточки каталога: карточка — это маркетплейс, а не созданный канал. */
-export type CatalogCardState = 'Available' | 'Provisioning' | 'Connected' | 'Inactive' | 'Failed'
+export type CatalogCardState = 'Available' | 'Provisioning' | 'Connected' | 'Inactive' | 'Failed' | 'CredentialsRejected'
 
 export interface CatalogCard {
   templateCode: string

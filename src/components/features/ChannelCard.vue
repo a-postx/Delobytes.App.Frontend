@@ -50,6 +50,7 @@ const badgeVariant = computed<'success' | 'warning' | 'secondary'>(() => {
     case 'Connected':
       return 'success'
     case 'Inactive':
+    case 'CredentialsRejected':
       return 'warning'
     default:
       // Provisioning and Available share the neutral look on purpose: a connection that is still
@@ -68,6 +69,8 @@ const badgeLabel = computed<string>(() => {
       return 'Отключено'
     case 'Failed':
       return 'Не удалось подключить'
+    case 'CredentialsRejected':
+      return 'Импорт остановлен'
     default:
       return 'Не подключено'
   }
@@ -81,7 +84,9 @@ const canRename = computed<boolean>(() =>
   // The channel identifier is minted before the Catalog row exists, so only a confirmed channel may
   // be renamed; otherwise the request would target a channel that is not there yet.
   Boolean(props.card.channelId)
-  && (props.card.state === 'Connected' || props.card.state === 'Inactive'),
+  && (props.card.state === 'Connected'
+    || props.card.state === 'Inactive'
+    || props.card.state === 'CredentialsRejected'),
 )
 
 const handleRename = (newName: string): void => {
@@ -148,14 +153,6 @@ const handleRename = (newName: string): void => {
         :title="props.card.maskedApiKey"
       >Ключ: {{ props.card.maskedApiKey }}</span>
 
-      <!-- Пауза: ключ сохранён, возврат одним действием -->
-      <span
-        v-if="props.card.state === 'Inactive'"
-        class="text-xs text-muted-foreground leading-tight"
-      >
-        Синхронизация остановлена. Данные и ключ сохранены — включение без повторного ввода.
-      </span>
-
       <!-- Канал ещё создаётся -->
       <span
         v-if="props.card.state === 'Provisioning'"
@@ -171,6 +168,14 @@ const handleRename = (newName: string): void => {
         class="text-xs text-warning leading-tight"
       >
         Канал не создан, ключ удалён. Подключите маркетплейс заново.
+      </span>
+
+      <!-- Маркетплейс отклонил ключ: канал и данные на месте -->
+      <span
+        v-if="props.card.state === 'CredentialsRejected'"
+        class="text-xs text-warning leading-tight"
+      >
+        Маркетплейс отклонил ключ, импорт остановлен.
       </span>
     </CardContent>
 
@@ -203,12 +208,18 @@ const handleRename = (newName: string): void => {
           :disabled="props.card.connectionId === null"
           @click="emit('resume', props.card.connectionId ?? '')"
         >
-          Включить снова
+          Включить
         </Button>
         <Button
           variant="ghost"
           @click="emit('connect', props.card.key)"
         >
+          Обновить ключ
+        </Button>
+      </template>
+
+      <template v-if="props.card.state === 'CredentialsRejected'">
+        <Button @click="emit('connect', props.card.key)">
           Обновить ключ
         </Button>
       </template>

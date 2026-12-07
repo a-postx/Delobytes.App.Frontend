@@ -110,6 +110,25 @@ describe('ChannelCard — состояние подключения', () => {
     expect(wrapper.find('.card-footer').text()).toContain('Подключить заново')
   })
 
+  it('отклонённый ключ показывает остановленный импорт и предлагает обновить ключ', () => {
+    const wrapper = mountCard({ state: 'CredentialsRejected', maskedApiKey: '******4f7a2c' })
+
+    const badge = wrapper.find('.badge')
+    expect(badge.text()).toBe('Импорт остановлен')
+    expect(badge.attributes('data-variant')).toBe('warning')
+    expect(wrapper.text()).toContain('Маркетплейс отклонил ключ')
+    expect(wrapper.text()).toContain('Канал и данные сохранены')
+    expect(wrapper.find('.card-footer').text()).toContain('Обновить ключ')
+    expect(wrapper.find('.card-footer').text()).not.toContain('Включить снова')
+    expect(wrapper.find('.card-footer').text()).not.toContain('Подключить заново')
+  })
+
+  it('отклонённый ключ оставляет имя канала редактируемым', () => {
+    const wrapper = mountCard({ state: 'CredentialsRejected' })
+
+    expect(wrapper.find('.editable-title').exists()).toBe(true)
+  })
+
   it('название маркетплейса остаётся заголовком карточки', () => {
     const wrapper = mountCard({ state: 'Connected' })
 
@@ -161,6 +180,15 @@ describe('ChannelCard — действия', () => {
 
     expect(wrapper.emitted('connect')).toEqual([['wildberries']])
     expect(wrapper.find('.card-footer').text()).not.toContain('Заменить ключ')
+  })
+
+  it('«Обновить ключ» после отклонения ключа отдаёт код шаблона', async () => {
+    const wrapper = mountCard({ state: 'CredentialsRejected' })
+
+    const replaceButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Обновить ключ')
+    await replaceButton!.trigger('click')
+
+    expect(wrapper.emitted('connect')).toEqual([['wildberries']])
   })
 
   it('«Приостановить» отдаёт идентификатор подключения', async () => {
