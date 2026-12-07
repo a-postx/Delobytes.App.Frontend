@@ -23,7 +23,7 @@ const editValue = ref<string>(props.title)
 const inputRef = ref<HTMLInputElement | null>(null)
 
 const textClass = computed<string>(() =>
-  props.size === 'sm' ? 'text-sm font-medium' : 'text-xl font-semibold',
+  props.size === 'sm' ? 'text-sm font-medium' : 'text-lg font-semibold',
 )
 
 const inputClass = computed<string>(() =>
@@ -89,10 +89,13 @@ const handleKeydown = (e: KeyboardEvent): void => {
       @keydown="handleKeydown"
     >
   </div>
-  <div
+  <button
     v-else
-    class="group flex min-w-0 items-center gap-2 cursor-pointer"
+    type="button"
+    class="group flex min-w-0 items-center gap-2 rounded-sm text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     :class="{ 'opacity-50 cursor-not-allowed': props.disabled }"
+    :disabled="props.disabled"
+    :title="props.disabled ? undefined : 'Переименовать подключение'"
     @click="startEdit"
   >
     <span
@@ -101,7 +104,7 @@ const handleKeydown = (e: KeyboardEvent): void => {
     >{{ props.title }}</span>
     <Pencil
       v-if="!props.disabled"
-      class="size-3 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+      class="size-3 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100"
     />
-  </div>
+  </button>
 </template>

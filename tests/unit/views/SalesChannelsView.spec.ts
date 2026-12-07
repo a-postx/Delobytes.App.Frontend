@@ -12,6 +12,17 @@ vi.mock('@/services/api', () => ({
 }))
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
+// Часовой пояс фиксирован: подпись «синхронизировано» не должна зависеть от машины с тестами.
+vi.mock('@/composables/useTenantToday', async () => {
+  const { ref } = await import('vue')
+  return {
+    useTenantToday: () => ({
+      timeZone: ref('Europe/Samara'),
+      todayIso: () => '2026-12-07',
+    }),
+  }
+})
+
 import { channelsApi, integrationsApi } from '@/services/api'
 import { toast } from 'vue-sonner'
 import SalesChannelsView from '@/views/SalesChannelsView.vue'
@@ -38,6 +49,7 @@ function buildCard(overrides: Partial<CatalogCard> & Pick<CatalogCard, 'template
     customerName: null,
     customerLegalName: null,
     customerInn: null,
+    clientId: null,
     lastSyncAt: null,
     ...overrides,
   }
@@ -100,7 +112,7 @@ function factory() {
         },
         CreateConnectionDialog: {
           name: 'CreateConnectionDialog',
-          props: ['modelValue', 'templateCode', 'templateDisplayName'],
+          props: ['modelValue', 'templateCode', 'templateDisplayName', 'existingClientId'],
           emits: ['update:modelValue', 'connected'],
           template: '<div class="create-connection-dialog" />',
         },
@@ -198,6 +210,33 @@ describe('SalesChannelsView: подключение, пауза и имя', () =
       templateCode: 'ozon',
       templateDisplayName: 'Ozon',
     })
+  })
+
+  it('передаёт в диалог сохранённый Client ID отклонённого подключения', async () => {
+    getCatalog.mockResolvedValue([{ ...ozon, state: 'CredentialsRejected', clientId: '123456' }])
+    getChannels.mockResolvedValue({ items: [] })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    await wrapper.find('.channel-card .btn-connect').trigger('click')
+
+    expect(wrapper.findComponent({ name: 'CreateConnectionDialog' }).props()).toMatchObject({
+      templateCode: 'ozon',
+      existingClientId: '123456',
+    })
+  })
+
+  it('не подставляет Client ID для несозданного канала', async () => {
+    getCatalog.mockResolvedValue([{ ...ozon, state: 'Failed', clientId: '123456' }])
+    getChannels.mockResolvedValue({ items: [] })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    await wrapper.find('.channel-card .btn-connect').trigger('click')
+
+    expect(wrapper.findComponent({ name: 'CreateConnectionDialog' }).props('existingClientId')).toBeNull()
   })
 
   it('ставит паузу по идентификатору подключения и перечитывает данные', async () => {
@@ -309,5 +348,53 @@ describe('SalesChannelsView: ожидание провижининга', () => {
     expect(toast.warning).toHaveBeenCalledWith(
       'Канал создаётся дольше обычного. Состояние обновится само.',
     )
+  })
+
+  it('прекращает опрос провижининга после ухода со страницы', async () => {
+    getCatalog.mockResolvedValue([
+      { ...ozon, state: 'Provisioning', connectionId: 'conn-ozon' },
+    ])
+    getChannels.mockResolvedValue({ items: [] })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    const ozonCard = wrapper.findAll('.channel-card').find(card => card.text().includes('Ozon'))
+    await ozonCard!.find('.btn-connect').trigger('click')
+
+    await wrapper.findComponent({ name: 'CreateConnectionDialog' }).vm.$emit('connected', 'ozon')
+    await flushPromises()
+
+    const callsBeforeUnmount = getCatalog.mock.calls.length
+
+    wrapper.unmount()
+
+    await vi.advanceTimersByTimeAsync(20_000)
+    await flushPromises()
+
+    expect(getCatalog.mock.calls.length).toBe(callsBeforeUnmount)
+    expect(toast.warning).not.toHaveBeenCalled()
+  })
+})
+
+describe('SalesChannelsView: свежесть данных', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('передаёт в карточку время последней синхронизации в поясе тенанта', async () => {
+    getCatalog.mockResolvedValue([
+      {
+        ...wildberries,
+        lastSyncAt: '2026-12-07T09:40:00Z',
+        customerLegalName: 'ООО «Вселадица»',
+      },
+    ])
+    getChannels.mockResolvedValue({ items: [channelWb] })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    const card = wrapper.findComponent({ name: 'ChannelCard' }).props('card')
+
+    expect(card.lastSyncLabel).toBe('7 дек, 13:40')
   })
 })

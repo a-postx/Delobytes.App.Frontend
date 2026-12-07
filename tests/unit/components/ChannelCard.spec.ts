@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, afterEach } from 'vitest'
+import { mount, flushPromises } from '@vue/test-utils'
 import ChannelCard from '@/components/features/ChannelCard.vue'
 import type { SalesChannelCardModel } from '@/components/features/ChannelCard.vue'
 
@@ -33,14 +33,13 @@ function mountCard(overrides: Partial<SalesChannelCardModel> = {}) {
     channelId: 'channel-1',
     connectionId: 'conn-1',
     title: 'Wildberries',
-    subtitle: 'Интеграция с Wildberries',
     channelName: 'Вселадица',
     state: 'Available',
-    maskedApiKey: null,
     customerName: null,
     customerLegalName: null,
     customerInn: null,
     lastSyncAt: null,
+    lastSyncLabel: null,
     ...overrides,
   }
 
@@ -50,34 +49,75 @@ function mountCard(overrides: Partial<SalesChannelCardModel> = {}) {
   })
 }
 
+type CardWrapper = ReturnType<typeof mountCard>
+
+/** Меню рендерится в портал, поэтому пункты ищем в документе. */
+async function openMenu(wrapper: CardWrapper): Promise<void> {
+  await wrapper.find('[data-slot="dropdown-menu-trigger"]').trigger('click')
+  await flushPromises()
+}
+
+function menuItemLabels(): string[] {
+  return Array.from(document.querySelectorAll('[data-slot="dropdown-menu-item"]'))
+    .map(item => item.textContent?.trim() ?? '')
+}
+
+async function chooseMenuAction(wrapper: CardWrapper, label: string): Promise<void> {
+  await openMenu(wrapper)
+
+  const item = Array.from(document.querySelectorAll('[data-slot="dropdown-menu-item"]'))
+    .find(candidate => candidate.textContent?.trim() === label)
+
+  expect(item).toBeTruthy()
+  item!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  await flushPromises()
+}
+
+function primaryButton(wrapper: CardWrapper) {
+  return wrapper.find('.card-footer button.primary-action')
+}
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
 describe('ChannelCard — состояние подключения', () => {
-  it('подключённая карточка показывает бейдж «Подключено» и данные аккаунта', () => {
+  it('подключённая карточка показывает магазин и время последней синхронизации', () => {
     const wrapper = mountCard({
       state: 'Connected',
-      maskedApiKey: '******4f7a2c',
       customerName: 'ИП Иванов И. И.',
+      customerLegalName: 'ООО «Вселадица»',
       customerInn: '771234567890',
+      lastSyncAt: '2026-12-07T09:40:00Z',
+      lastSyncLabel: '7 дек, 13:40',
     })
 
     const badge = wrapper.find('.badge')
     expect(badge.text()).toBe('Подключено')
     expect(badge.attributes('data-variant')).toBe('success')
-    expect(wrapper.text()).toContain('ИП Иванов И. И.')
-    expect(wrapper.text()).toContain('771234567890')
-    expect(wrapper.text()).toContain('******4f7a2c')
+
+    expect(wrapper.find('.card-description').text()).toContain('Wildberries')
+    expect(wrapper.find('.card-description').text()).toContain('ООО «Вселадица»')
+    expect(wrapper.text()).toContain('Синхронизировано: 7 дек, 13:40')
   })
 
-  it('неподключённая карточка показывает нейтральный бейдж и кнопку подключения', () => {
+  it('подключённая карточка без синхронизаций говорит об этом прямо', () => {
+    const wrapper = mountCard({ state: 'Connected', lastSyncLabel: null })
+
+    expect(wrapper.text()).toContain('Синхронизация ещё не запускалась')
+  })
+
+  it('неподключённая карточка объясняет, что даёт подключение', () => {
     const wrapper = mountCard({ state: 'Available', channelId: null, connectionId: null, channelName: null })
 
     const badge = wrapper.find('.badge')
     expect(badge.text()).toBe('Не подключено')
     expect(badge.attributes('data-variant')).toBe('secondary')
-    expect(wrapper.find('.card-footer').text()).toContain('Подключить')
+    expect(wrapper.find('.card-description').text()).toBe('Подключите маркетплейс, чтобы начать импорт.')
   })
 
   it('«Подключается…» показывается нейтральным цветом, как и «Не подключено»', () => {
-    const wrapper = mountCard({ state: 'Provisioning' })
+    const wrapper = mountCard({ state: 'Provisioning', customerLegalName: null })
 
     const badge = wrapper.find('.badge')
     expect(badge.text()).toBe('Подключается…')
@@ -86,19 +126,19 @@ describe('ChannelCard — состояние подключения', () => {
   })
 
   it('во время провижининга карточка не предлагает действий', () => {
-    const wrapper = mountCard({ state: 'Provisioning' })
+    const wrapper = mountCard({ state: 'Provisioning', customerLegalName: null })
 
     expect(wrapper.findAll('.card-footer button')).toHaveLength(0)
   })
 
   it('пауза показывается предупреждением и предлагает включение без ключа', () => {
-    const wrapper = mountCard({ state: 'Inactive', maskedApiKey: '******4f7a2c' })
+    const wrapper = mountCard({ state: 'Inactive' })
 
     const badge = wrapper.find('.badge')
     expect(badge.text()).toBe('Отключено')
     expect(badge.attributes('data-variant')).toBe('warning')
     expect(wrapper.text()).toContain('ключ сохранены')
-    expect(wrapper.find('.card-footer').text()).toContain('Включить снова')
+    expect(primaryButton(wrapper).text()).toBe('Включить снова')
   })
 
   it('провал провижининга предлагает подключить заново', () => {
@@ -107,20 +147,20 @@ describe('ChannelCard — состояние подключения', () => {
     const badge = wrapper.find('.badge')
     expect(badge.text()).toBe('Не удалось подключить')
     expect(badge.attributes('data-variant')).toBe('secondary')
-    expect(wrapper.find('.card-footer').text()).toContain('Подключить заново')
+    expect(primaryButton(wrapper).text()).toBe('Подключить заново')
+    expect(wrapper.find('[data-slot="dropdown-menu-trigger"]').exists()).toBe(false)
   })
 
   it('отклонённый ключ показывает остановленный импорт и предлагает обновить ключ', () => {
-    const wrapper = mountCard({ state: 'CredentialsRejected', maskedApiKey: '******4f7a2c' })
+    const wrapper = mountCard({ state: 'CredentialsRejected' })
 
     const badge = wrapper.find('.badge')
     expect(badge.text()).toBe('Импорт остановлен')
     expect(badge.attributes('data-variant')).toBe('warning')
     expect(wrapper.text()).toContain('Маркетплейс отклонил ключ')
     expect(wrapper.text()).toContain('Канал и данные сохранены')
-    expect(wrapper.find('.card-footer').text()).toContain('Обновить ключ')
-    expect(wrapper.find('.card-footer').text()).not.toContain('Включить снова')
-    expect(wrapper.find('.card-footer').text()).not.toContain('Подключить заново')
+    expect(primaryButton(wrapper).text()).toBe('Обновить ключ')
+    expect(wrapper.find('[data-slot="dropdown-menu-trigger"]').exists()).toBe(false)
   })
 
   it('отклонённый ключ оставляет имя канала редактируемым', () => {
@@ -128,22 +168,15 @@ describe('ChannelCard — состояние подключения', () => {
 
     expect(wrapper.find('.editable-title').exists()).toBe(true)
   })
-
-  it('название маркетплейса остаётся заголовком карточки', () => {
-    const wrapper = mountCard({ state: 'Connected' })
-
-    expect(wrapper.find('.card-title').text()).toBe('Wildberries')
-    expect(wrapper.find('.card-description').text()).toBe('Интеграция с Wildberries')
-  })
 })
 
 describe('ChannelCard — имя подключения', () => {
-  it('показывает имя подключения и позволяет его изменить', async () => {
+  it('показывает имя подключения заголовком карточки и позволяет его изменить', async () => {
     const wrapper = mountCard({ state: 'Connected' })
 
     const title = wrapper.find('.editable-title')
     expect(title.text()).toBe('Вселадица')
-    expect(title.attributes('data-size')).toBe('sm')
+    expect(title.attributes('data-size')).toBe('lg')
 
     await title.trigger('click')
 
@@ -154,6 +187,7 @@ describe('ChannelCard — имя подключения', () => {
     const wrapper = mountCard({ state: 'Available', channelId: null, channelName: null })
 
     expect(wrapper.find('.editable-title').exists()).toBe(false)
+    expect(wrapper.find('.card-title').text()).toBe('Wildberries')
   })
 
   it('не предлагает переименование, пока канал не подтверждён Catalog', () => {
@@ -164,48 +198,63 @@ describe('ChannelCard — имя подключения', () => {
 })
 
 describe('ChannelCard — действия', () => {
-  it('«Подключить» отдаёт код шаблона', async () => {
+  it('«Подключить» — видимая кнопка, а не пункт меню', async () => {
     const wrapper = mountCard({ state: 'Available', channelId: null })
 
-    await wrapper.findAll('.card-footer button')[0].trigger('click')
+    expect(wrapper.find('[data-slot="dropdown-menu-trigger"]').exists()).toBe(false)
+
+    await primaryButton(wrapper).trigger('click')
 
     expect(wrapper.emitted('connect')).toEqual([['wildberries']])
   })
 
-  it('«Обновить ключ» открывает диалог по коду шаблона', async () => {
+  it('подключённая карточка прячет вторичные действия в меню', async () => {
     const wrapper = mountCard({ state: 'Connected' })
 
-    const replaceButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Обновить ключ')
-    await replaceButton!.trigger('click')
+    expect(primaryButton(wrapper).exists()).toBe(false)
+    expect(wrapper.find('[data-slot="dropdown-menu-trigger"]').exists()).toBe(true)
 
-    expect(wrapper.emitted('connect')).toEqual([['wildberries']])
-    expect(wrapper.find('.card-footer').text()).not.toContain('Заменить ключ')
+    await openMenu(wrapper)
+
+    expect(menuItemLabels()).toEqual(['Обновить ключ', 'Приостановить'])
   })
 
-  it('«Обновить ключ» после отклонения ключа отдаёт код шаблона', async () => {
-    const wrapper = mountCard({ state: 'CredentialsRejected' })
-
-    const replaceButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Обновить ключ')
-    await replaceButton!.trigger('click')
-
-    expect(wrapper.emitted('connect')).toEqual([['wildberries']])
-  })
-
-  it('«Приостановить» отдаёт идентификатор подключения', async () => {
+  it('«Обновить ключ» из меню открывает диалог по коду шаблона', async () => {
     const wrapper = mountCard({ state: 'Connected' })
 
-    const pauseButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Приостановить')
-    await pauseButton!.trigger('click')
+    await chooseMenuAction(wrapper, 'Обновить ключ')
+
+    expect(wrapper.emitted('connect')).toEqual([['wildberries']])
+  })
+
+  it('пауза из меню отдаёт идентификатор подключения', async () => {
+    const wrapper = mountCard({ state: 'Connected' })
+
+    await chooseMenuAction(wrapper, 'Приостановить')
 
     expect(wrapper.emitted('pause')).toEqual([['conn-1']])
   })
 
-  it('«Включить снова» отдаёт идентификатор подключения', async () => {
+  it('на паузе меню содержит только обновление ключа', async () => {
     const wrapper = mountCard({ state: 'Inactive' })
 
-    const resumeButton = wrapper.findAll('.card-footer button').find(button => button.text() === 'Включить снова')
-    await resumeButton!.trigger('click')
+    await openMenu(wrapper)
+
+    expect(menuItemLabels()).toEqual(['Обновить ключ'])
+  })
+
+  it('«Включить снова» — видимая кнопка и отдаёт идентификатор подключения', async () => {
+    const wrapper = mountCard({ state: 'Inactive' })
+
+    await primaryButton(wrapper).trigger('click')
 
     expect(wrapper.emitted('resume')).toEqual([['conn-1']])
+  })
+
+  it('называет меню действием конкретного подключения', () => {
+    const wrapper = mountCard({ state: 'Connected' })
+
+    expect(wrapper.find('[data-slot="dropdown-menu-trigger"]').attributes('aria-label'))
+      .toBe('Действия: Wildberries')
   })
 })

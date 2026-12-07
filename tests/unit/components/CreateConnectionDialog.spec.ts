@@ -155,3 +155,79 @@ describe('CreateConnectionDialog — отправка', () => {
     expect(toastError).toHaveBeenCalledWith('Сетевая ошибка, попробуйте позже')
   })
 })
+
+describe('CreateConnectionDialog — обновление ключа известного кабинета', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('не спрашивает Client ID повторно и показывает сохранённый кабинет', () => {
+    const wrapper = factory({
+      templateCode: 'ozon',
+      templateDisplayName: 'Ozon',
+      existingClientId: '123456',
+    })
+
+    expect(wrapper.text()).toContain('Client ID 123456')
+    expect(wrapper.find('#conn-seller-id').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Обновить ключ')
+  })
+
+  it('отправляет только новый ключ, оставляя кабинет на бэкенде', async () => {
+    connectApi.mockResolvedValue({ connectionId: 'conn-1', channelId: 'channel-1', state: 'Provisioning' })
+    const wrapper = factory({
+      templateCode: 'ozon',
+      templateDisplayName: 'Ozon',
+      existingClientId: '123456',
+    })
+
+    await wrapper.find('#conn-api-key').setValue('freshApiKey12345')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(connectApi).toHaveBeenCalledWith('ozon', { apiKey: 'freshApiKey12345' })
+    expect(toastSuccess).toHaveBeenCalledWith('Ключ принят, подключение обновляется')
+  })
+
+  it('«Другой кабинет» раскрывает поле и отправляет его вместе с ключом', async () => {
+    connectApi.mockResolvedValue({ connectionId: 'conn-1', channelId: 'channel-1', state: 'Provisioning' })
+    const wrapper = factory({
+      templateCode: 'ozon',
+      templateDisplayName: 'Ozon',
+      existingClientId: '123456',
+    })
+
+    const switchCabinet = wrapper.findAll('button').find(button => button.text() === 'Другой кабинет')
+    expect(switchCabinet).toBeTruthy()
+    await switchCabinet!.trigger('click')
+
+    expect(wrapper.find('#conn-seller-id').exists()).toBe(true)
+
+    await wrapper.find('#conn-seller-id').setValue('654321')
+    await wrapper.find('#conn-api-key').setValue('freshApiKey12345')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(connectApi).toHaveBeenCalledWith('ozon', {
+      apiKey: 'freshApiKey12345',
+      settings: { sellerId: '654321' },
+    })
+  })
+
+  it('не отправляет раскрытый, но пустой Client ID', async () => {
+    const wrapper = factory({
+      templateCode: 'ozon',
+      templateDisplayName: 'Ozon',
+      existingClientId: '123456',
+    })
+
+    const switchCabinet = wrapper.findAll('button').find(button => button.text() === 'Другой кабинет')
+    await switchCabinet!.trigger('click')
+
+    await wrapper.find('#conn-seller-id').setValue('')
+    await wrapper.find('#conn-api-key').setValue('freshApiKey12345')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining('Client ID'))
+    expect(connectApi).not.toHaveBeenCalled()
+  })
+})

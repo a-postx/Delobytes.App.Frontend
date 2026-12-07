@@ -138,6 +138,7 @@ export interface CatalogCard {
   customerName: string | null
   customerLegalName: string | null
   customerInn: string | null
+  clientId: string | null
   lastSyncAt: string | null
 }
 
