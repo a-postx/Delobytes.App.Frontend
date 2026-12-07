@@ -14,7 +14,7 @@ import AppErrorBoundary from '@/components/feedback/AppErrorBoundary.vue'
     <AppSidebar />
     <SidebarInset>
       <AppNavBar />
-      <main class="flex flex-1 flex-col gap-4 p-4 pt-0">
+      <main class="flex flex-1 min-w-0 flex-col gap-4 p-4 pt-0">
         <!-- Отдельная граница для содержимого: ошибка страницы не сносит сайдбар и навигацию. -->
         <AppErrorBoundary>
           <RouterView />

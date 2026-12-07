@@ -260,112 +260,117 @@ const summaryClass = 'text-xs text-muted-foreground'
       </slot>
     </div>
 
-    <Table v-else>
-      <TableHeader>
-        <TableRow
-          v-for="(headerGroup, rowIndex) in headerRows"
-          :key="headerGroup.id"
-        >
-          <TableHead
-            v-if="props.selectable && rowIndex === 0"
-            :rowspan="headerRows.length > 1 ? headerRows.length : undefined"
-            :class="selectCellClass"
+    <div
+      v-else
+      class="overflow-x-auto"
+    >
+      <Table>
+        <TableHeader>
+          <TableRow
+            v-for="(headerGroup, rowIndex) in headerRows"
+            :key="headerGroup.id"
           >
-            <CheckboxRoot
-              :model-value="selectAllState"
-              :class="checkboxClass"
-              aria-label="Выбрать все строки на странице"
-              @update:model-value="toggleAllPageRows"
+            <TableHead
+              v-if="props.selectable && rowIndex === 0"
+              :rowspan="headerRows.length > 1 ? headerRows.length : undefined"
+              :class="selectCellClass"
             >
-              <CheckboxIndicator class="text-primary-foreground">
-                <Minus
-                  v-if="selectAllState === 'indeterminate'"
-                  class="size-3"
-                />
-                <Check
-                  v-else
-                  class="size-3"
-                />
-              </CheckboxIndicator>
-            </CheckboxRoot>
-          </TableHead>
-          <!--
+              <CheckboxRoot
+                :model-value="selectAllState"
+                :class="checkboxClass"
+                aria-label="Выбрать все строки на странице"
+                @update:model-value="toggleAllPageRows"
+              >
+                <CheckboxIndicator class="text-primary-foreground">
+                  <Minus
+                    v-if="selectAllState === 'indeterminate'"
+                    class="size-3"
+                  />
+                  <Check
+                    v-else
+                    class="size-3"
+                  />
+                </CheckboxIndicator>
+              </CheckboxRoot>
+            </TableHead>
+            <!--
             `DataGridColumnHeader` и заголовок действий рендерят собственный `TableHead`:
             лишняя обёртка здесь дала бы `th` внутри `th`, и `aria-sort` оказался бы на
             вложенном узле, а не на том, который видит скринридер.
           -->
-          <template
-            v-for="header in headerGroup.headers"
-            :key="header.id"
-          >
-            <!-- Настройка колонок живёт в заголовке столбца действий: отдельная панель над таблицей не нужна. -->
-            <TableHead
-              v-if="props.actionsColumnId && header.column.id === props.actionsColumnId && isHeaderCellVisible(rowIndex, header)"
-              :rowspan="headerRowSpanAttr(rowIndex, header)"
-              :class="actionsHeadClass"
+            <template
+              v-for="header in headerGroup.headers"
+              :key="header.id"
             >
-              <slot
-                name="actions-header"
-                :table="table"
+              <!-- Настройка колонок живёт в заголовке столбца действий: отдельная панель над таблицей не нужна. -->
+              <TableHead
+                v-if="props.actionsColumnId && header.column.id === props.actionsColumnId && isHeaderCellVisible(rowIndex, header)"
+                :rowspan="headerRowSpanAttr(rowIndex, header)"
+                :class="actionsHeadClass"
               >
-                <DataGridViewOptions :table="table" />
-              </slot>
-            </TableHead>
-            <DataGridColumnHeader
-              v-else-if="isHeaderCellVisible(rowIndex, header)"
-              :column="header.column"
-              :title="header.column.columnDef.meta?.title ?? header.column.id"
-              :col-span="headerColSpan(header)"
-              :row-span="headerRowSpan(rowIndex, header)"
-              :variant="headerVariant(header)"
+                <slot
+                  name="actions-header"
+                  :table="table"
+                >
+                  <DataGridViewOptions :table="table" />
+                </slot>
+              </TableHead>
+              <DataGridColumnHeader
+                v-else-if="isHeaderCellVisible(rowIndex, header)"
+                :column="header.column"
+                :title="header.column.columnDef.meta?.title ?? header.column.id"
+                :col-span="headerColSpan(header)"
+                :row-span="headerRowSpan(rowIndex, header)"
+                :variant="headerVariant(header)"
+              >
+                <FlexRender
+                  :render="header.column.columnDef.header"
+                  :props="header.getContext()"
+                />
+              </DataGridColumnHeader>
+            </template>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow
+            v-for="row in table.getRowModel().rows"
+            :key="row.id"
+            class="hover:bg-muted/40 transition-colors"
+            :class="[
+              row.depth > 0 ? (props.subRowsClassName ?? 'bg-muted/20 text-muted-foreground') : undefined,
+              row.depth === 0 && row.getIsSelected() ? 'bg-muted/60' : undefined,
+            ]"
+          >
+            <TableCell
+              v-if="props.selectable"
+              :class="selectCellClass"
+            >
+              <CheckboxRoot
+                :model-value="row.getIsSelected()"
+                :class="checkboxClass"
+                aria-label="Выбрать строку"
+                @click.stop
+                @update:model-value="toggleRow(row.id, $event)"
+              >
+                <CheckboxIndicator class="text-primary-foreground">
+                  <Check class="size-3" />
+                </CheckboxIndicator>
+              </CheckboxRoot>
+            </TableCell>
+            <TableCell
+              v-for="cell in row.getVisibleCells()"
+              :key="cell.id"
+              @click="emit('rowClick', row.original)"
             >
               <FlexRender
-                :render="header.column.columnDef.header"
-                :props="header.getContext()"
+                :render="cell.column.columnDef.cell"
+                :props="cell.getContext()"
               />
-            </DataGridColumnHeader>
-          </template>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow
-          v-for="row in table.getRowModel().rows"
-          :key="row.id"
-          class="hover:bg-muted/40 transition-colors"
-          :class="[
-            row.depth > 0 ? (props.subRowsClassName ?? 'bg-muted/20 text-muted-foreground') : undefined,
-            row.depth === 0 && row.getIsSelected() ? 'bg-muted/60' : undefined,
-          ]"
-        >
-          <TableCell
-            v-if="props.selectable"
-            :class="selectCellClass"
-          >
-            <CheckboxRoot
-              :model-value="row.getIsSelected()"
-              :class="checkboxClass"
-              aria-label="Выбрать строку"
-              @click.stop
-              @update:model-value="toggleRow(row.id, $event)"
-            >
-              <CheckboxIndicator class="text-primary-foreground">
-                <Check class="size-3" />
-              </CheckboxIndicator>
-            </CheckboxRoot>
-          </TableCell>
-          <TableCell
-            v-for="cell in row.getVisibleCells()"
-            :key="cell.id"
-            @click="emit('rowClick', row.original)"
-          >
-            <FlexRender
-              :render="cell.column.columnDef.cell"
-              :props="cell.getContext()"
-            />
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
 
     <div
       v-if="!isEmpty"
