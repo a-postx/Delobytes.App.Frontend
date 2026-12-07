@@ -8,8 +8,6 @@ import type { ApiError } from '@/types/errors'
 import { useApiCall } from '@/composables/useApiCall'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
-import { useTenantToday } from '@/composables/useTenantToday'
-import { formatTenantShortDateTime } from '@/utils/financeFormat'
 import type { SalesChannelCardModel } from '@/components/features/ChannelCard.vue'
 
 /** Поллинг после подключения: канал создаётся в Catalog асинхронно, обычно за доли секунды. */
@@ -39,8 +37,6 @@ export interface UseSalesChannelsCatalogReturn {
  * диалог подключения и действия над подключением. Экран остаётся композицией разметки.
  */
 export function useSalesChannelsCatalog(): UseSalesChannelsCatalogReturn {
-  const { timeZone } = useTenantToday()
-
   const catalog = ref<CatalogCard[]>([])
   // Каналы нужны только ради имён подключения: состояние карточки приходит из каталога.
   const channels = ref<ChannelItem[]>([])
@@ -65,15 +61,12 @@ export function useSalesChannelsCatalog(): UseSalesChannelsCatalogReturn {
       channelId: item.channelId,
       connectionId: item.connectionId,
       title: item.displayName,
+      subtitle: item.description ?? 'Интеграция с маркетплейсом',
       channelName: item.channelId ? (channelNameById.value.get(item.channelId) ?? null) : null,
       state: item.state,
       customerName: item.customerName,
       customerLegalName: item.customerLegalName,
       customerInn: item.customerInn,
-      lastSyncAt: item.lastSyncAt,
-      lastSyncLabel: item.lastSyncAt
-        ? formatTenantShortDateTime(item.lastSyncAt, timeZone.value) || null
-        : null,
     })),
   )
 

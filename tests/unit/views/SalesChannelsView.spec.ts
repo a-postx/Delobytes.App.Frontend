@@ -12,16 +12,6 @@ vi.mock('@/services/api', () => ({
 }))
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 
-// Часовой пояс фиксирован: подпись «синхронизировано» не должна зависеть от машины с тестами.
-vi.mock('@/composables/useTenantToday', async () => {
-  const { ref } = await import('vue')
-  return {
-    useTenantToday: () => ({
-      timeZone: ref('Europe/Samara'),
-      todayIso: () => '2026-12-07',
-    }),
-  }
-})
 
 import { channelsApi, integrationsApi } from '@/services/api'
 import { toast } from 'vue-sonner'
@@ -377,24 +367,4 @@ describe('SalesChannelsView: ожидание провижининга', () => {
   })
 })
 
-describe('SalesChannelsView: свежесть данных', () => {
-  beforeEach(() => vi.clearAllMocks())
 
-  it('передаёт в карточку время последней синхронизации в поясе тенанта', async () => {
-    getCatalog.mockResolvedValue([
-      {
-        ...wildberries,
-        lastSyncAt: '2026-12-07T09:40:00Z',
-        customerLegalName: 'ООО «Вселадица»',
-      },
-    ])
-    getChannels.mockResolvedValue({ items: [channelWb] })
-
-    const wrapper = factory()
-    await flushPromises()
-
-    const card = wrapper.findComponent({ name: 'ChannelCard' }).props('card')
-
-    expect(card.lastSyncLabel).toBe('7 дек, 13:40')
-  })
-})

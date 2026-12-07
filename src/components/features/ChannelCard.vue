@@ -30,14 +30,12 @@ export interface SalesChannelCardModel {
   channelId: string | null
   connectionId: string | null
   title: string
+  subtitle: string
   channelName: string | null
   state: CatalogCardState
   customerName: string | null
   customerLegalName: string | null
   customerInn: string | null
-  lastSyncAt: string | null
-  // Отформатировано в часовом поясе тенанта: карточка не должна знать про часовые пояса.
-  lastSyncLabel: string | null
 }
 
 const props = defineProps<{
@@ -83,6 +81,10 @@ const badgeLabel = computed<string>(() => {
   }
 })
 
+const hasAccountInfo = computed<boolean>(() =>
+  Boolean(props.card.customerName || props.card.customerLegalName || props.card.customerInn),
+)
+
 const canRename = computed<boolean>(() =>
   // The channel identifier is minted before the Catalog row exists, so only a confirmed channel may
   // be renamed; otherwise the request would target a channel that is not there yet.
@@ -91,38 +93,6 @@ const canRename = computed<boolean>(() =>
     || props.card.state === 'Inactive'
     || props.card.state === 'CredentialsRejected'),
 )
-
-// Заголовок — имя подключения: это то, что пользователь узнаёт, а маркетплейс уходит в подпись.
-const titleText = computed<string>(() =>
-  canRename.value ? (props.card.channelName ?? props.card.title) : props.card.title,
-)
-
-const descriptionText = computed<string | null>(() => {
-  const identity = props.card.customerLegalName
-    ?? props.card.customerName
-    ?? (props.card.customerInn ? `ИНН ${props.card.customerInn}` : null)
-
-  if (identity) {
-    return `${props.card.title} · ${identity}`
-  }
-
-  if (props.card.state === 'Available') {
-    return 'Подключите маркетплейс, чтобы начать импорт.'
-  }
-
-  // Состояние объясняет подсказка в теле карточки, дублировать название в подписи незачем.
-  return null
-})
-
-const syncLine = computed<string | null>(() => {
-  if (props.card.state !== 'Connected' && props.card.state !== 'Inactive') {
-    return null
-  }
-
-  return props.card.lastSyncLabel
-    ? `Синхронизировано: ${props.card.lastSyncLabel}`
-    : 'Синхронизация ещё не запускалась'
-})
 
 type CardActionKey = 'connect' | 'pause' | 'resume'
 
@@ -192,17 +162,10 @@ const runAction = (action: CardAction): void => {
   <Card class="flex flex-col">
     <CardHeader class="relative gap-1 pr-28">
       <CardTitle class="text-lg">
-        <EditableChannelTitle
-          v-if="canRename"
-          :title="titleText"
-          size="lg"
-          :disabled="props.isRenaming === true"
-          @save="handleRename"
-        />
-        <span v-else>{{ titleText }}</span>
+        {{ props.card.title }}
       </CardTitle>
-      <CardDescription v-if="descriptionText">
-        {{ descriptionText }}
+      <CardDescription>
+        {{ props.card.subtitle }}
       </CardDescription>
       <Badge
         :variant="badgeVariant"
@@ -213,13 +176,38 @@ const runAction = (action: CardAction): void => {
     </CardHeader>
 
     <CardContent class="flex flex-col gap-2">
-      <!-- Свежесть данных: главный признак того, что подключение работает -->
-      <span
-        v-if="syncLine"
-        class="text-xs text-muted-foreground leading-tight"
+      <!-- Имя подключения: правится здесь, хранится в канале Catalog -->
+      <div
+        v-if="canRename"
+        class="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
       >
-        {{ syncLine }}
-      </span>
+        <span class="shrink-0">Название:</span>
+        <EditableChannelTitle
+          :title="props.card.channelName ?? props.card.title"
+          size="sm"
+          :disabled="props.isRenaming === true"
+          @save="handleRename"
+        />
+      </div>
+
+      <!-- Подключено: данные аккаунта -->
+      <div
+        v-if="props.card.state === 'Connected' && hasAccountInfo"
+        class="flex flex-col gap-0.5"
+      >
+        <span
+          v-if="props.card.customerName"
+          class="text-sm font-medium text-foreground leading-tight"
+        >{{ props.card.customerName }}</span>
+        <span
+          v-if="props.card.customerLegalName"
+          class="text-xs text-muted-foreground leading-tight"
+        >{{ props.card.customerLegalName }}</span>
+        <span
+          v-if="props.card.customerInn"
+          class="text-xs text-muted-foreground leading-tight"
+        >ИНН: {{ props.card.customerInn }}</span>
+      </div>
 
       <!-- Пауза: ключ сохранён, возврат одним действием -->
       <span
@@ -256,7 +244,7 @@ const runAction = (action: CardAction): void => {
       </span>
     </CardContent>
 
-    <CardFooter class="mt-auto flex items-center gap-2">
+    <CardFooter class="mt-auto flex flex-wrap items-center gap-2">
       <Button
         v-if="primaryAction"
         class="primary-action"

@@ -43,10 +43,10 @@ const {
     <!-- Skeleton grid while loading: повторяет геометрию карточки, иначе контент «прыгает» -->
     <div
       v-if="isLoading"
-      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
     >
       <div
-        v-for="n in 4"
+        v-for="n in 3"
         :key="n"
         class="rounded-xl border border-border bg-card p-6 flex flex-col gap-4"
       >
@@ -56,9 +56,9 @@ const {
           <Skeleton class="h-4 w-4/5" />
         </div>
         <Skeleton class="h-3 w-1/3" />
-        <div class="mt-auto flex items-center justify-between gap-2">
+        <div class="mt-auto flex items-center gap-2">
           <Skeleton class="h-9 w-28" />
-          <Skeleton class="size-9 rounded-md" />
+          <Skeleton class="h-9 w-24" />
         </div>
       </div>
     </div>
@@ -84,7 +84,7 @@ const {
 
     <div
       v-else
-      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-stretch"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch"
     >
       <ChannelCard
         v-for="card in cards"

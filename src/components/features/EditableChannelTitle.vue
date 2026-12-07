@@ -104,7 +104,7 @@ const handleKeydown = (e: KeyboardEvent): void => {
     >{{ props.title }}</span>
     <Pencil
       v-if="!props.disabled"
-      class="size-3 shrink-0 text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100"
+      class="size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
     />
   </button>
 </template>
