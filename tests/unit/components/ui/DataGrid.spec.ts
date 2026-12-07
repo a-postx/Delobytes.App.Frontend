@@ -612,3 +612,19 @@ describe('DataGridPagination: футер', () => {
     expect(wrapper.text()).not.toContain('Строк:')
   })
 })
+
+describe('DataGrid: защита от горизонтального переполнения страницы', () => {
+  /**
+   * Широкая таблица скроллится внутри карточки. Без своего скролл-контейнера
+   * она растягивает колонку контента: документ начинает скроллиться по X,
+   * фиксированный сайдбар уезжает под контент, а sticky-шапка — под меню.
+   */
+  it('держит таблицу в собственном горизонтальном скролл-контейнере', () => {
+    const { wrapper } = mountGrid()
+
+    const table = wrapper.get('table')
+
+    expect(table.element.parentElement?.classList.contains('overflow-x-auto')).toBe(true)
+  })
+})
+
