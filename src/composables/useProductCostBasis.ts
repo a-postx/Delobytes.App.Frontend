@@ -6,7 +6,6 @@ import { formatAmountInput, hasBasisConflict, previousVersionBefore, roundMoney,
 import type { AmountValidation } from '@/utils/costBasis'
 
 export interface CostBasisNotifier {
-  success: (message: string) => void
   error: (message: string) => void
 }
 
@@ -61,6 +60,30 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     () => options.cost.value?.basis ?? 'Components',
   )
 
+  /**
+   * Есть ли у товара себестоимость, которую видно пользователю: записанная цифра либо
+   * покомпонентный расчёт с ненулевым итогом. Причины неполноты расчёта на это не влияют.
+   */
+  const hasCostSource: ComputedRef<boolean> = computed<boolean>(() => {
+    const cost: ProductCostResponse | null = options.cost.value
+    if (cost === null) {
+      return false
+    }
+    return cost.basis === 'DirectCost' || cost.totalCost > 0
+  })
+
+  /** Источник по умолчанию: у товара без себестоимости сразу открывается ввод цифры. */
+  const defaultDraftBasis = (): CostBasis => {
+    const cost: ProductCostResponse | null = options.cost.value
+    if (cost === null) {
+      return 'Components'
+    }
+    if (cost.basis === 'DirectCost') {
+      return 'DirectCost'
+    }
+    return hasCostSource.value ? 'Components' : 'DirectCost'
+  }
+
   const isDirectCostMode: ComputedRef<boolean> = computed<boolean>(
     () => draftBasis.value === 'DirectCost',
   )
@@ -94,16 +117,28 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     if (options.cost.value === null) {
       return false
     }
-    if (draftBasis.value !== basisInForce.value) {
-      return true
-    }
-    if (draftBasis.value !== 'DirectCost') {
+
+    const basisChanged: boolean = draftBasis.value !== basisInForce.value
+
+    if (!basisChanged && draftBasis.value !== 'DirectCost') {
       return false
     }
-    if (!amountValidation.value.ok) {
-      return true
+
+    if (draftBasis.value === 'DirectCost') {
+      if (amountText.value.trim() === '') {
+        // Очищенная записанная цифра — изменение, пустое поле у незаполненной — нет.
+        return roundMoney(savedAmount()) !== 0
+      }
+      if (!amountValidation.value.ok) {
+        return true
+      }
+      if (roundMoney(amountValidation.value.value ?? 0) !== roundMoney(savedAmount())) {
+        return true
+      }
     }
-    return roundMoney(amountValidation.value.value ?? 0) !== roundMoney(savedAmount())
+
+    // У товара без источника вариант по умолчанию — не решение пользователя.
+    return basisChanged && hasCostSource.value
   })
 
   const versionInForce: ComputedRef<ProductDirectCostVersionDto | null> = computed<
@@ -131,8 +166,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
    * смена даты расчёта) поля показывают то, что действительно записано.
    */
   const syncFromCost = (): void => {
-    const cost: ProductCostResponse | null = options.cost.value
-    payloadReset(cost?.basis ?? 'Components', amountInputText(savedAmount()))
+    payloadReset(defaultDraftBasis(), amountInputText(savedAmount()))
   }
 
   const payloadReset = (basis: CostBasis, amount: string): void => {
@@ -148,7 +182,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     if (next === draftBasis.value) {
       return
     }
-    if (next === basisInForce.value) {
+    if (next === basisInForce.value && hasCostSource.value) {
       // Возврат к записанному источнику — это отмена черновика, а не переключение.
       syncFromCost()
       return
@@ -180,7 +214,6 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
           basis: 'DirectCost',
           directCostPerUnit: amountValidation.value.value ?? 0,
         })
-        options.notify?.success('Себестоимость задана одной цифрой')
       } else {
         const lines: SetProductCostBasisItem[] = await options.loadCompositionForReturn()
         if (lines.length === 0) {
@@ -189,7 +222,6 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
           return false
         }
         await productCostApi.setBasis(options.productId.value, { basis: 'Components', lines })
-        options.notify?.success('Себестоимость снова считается по составу')
       }
 
       await options.reload()

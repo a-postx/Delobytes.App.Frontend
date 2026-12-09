@@ -22,9 +22,10 @@ interface BasisOption {
   icon: Component
 }
 
+/** Порядок повторяет частоту: сначала одна цифра, затем расчёт по составу. */
 const options: BasisOption[] = [
-  { value: 'Components', icon: ListChecks },
   { value: 'DirectCost', icon: Hash },
+  { value: 'Components', icon: ListChecks },
 ]
 
 const select = (value: CostBasis): void => {

@@ -13,22 +13,26 @@ import DirectCostSummary from '@/components/products/DirectCostSummary.vue'
 
 const basisButtons = (wrapper: VueWrapper) => wrapper.findAll('[role="group"] button')
 
+const basisButton = (wrapper: VueWrapper, label: string) =>
+  basisButtons(wrapper).find(button => button.text().includes(label))
+
 describe('CostBasisSwitch', () => {
-  it('показывает оба источника и отмечает выбранный', () => {
+  it('показывает одну цифру первой и отмечает выбранный источник', () => {
     const wrapper = mount(CostBasisSwitch, { props: { modelValue: 'DirectCost' } })
     const buttons = basisButtons(wrapper)
 
+    // Умолчание для товара без себестоимости — одна цифра, поэтому вариант идёт первым.
     expect(buttons).toHaveLength(2)
-    expect(buttons[0].text()).toContain('По составу')
-    expect(buttons[1].text()).toContain('Одной цифрой')
-    expect(buttons[1].attributes('aria-pressed')).toBe('true')
-    expect(buttons[0].attributes('aria-pressed')).toBe('false')
+    expect(buttons[0].text()).toContain('Одной цифрой')
+    expect(buttons[1].text()).toContain('По составу')
+    expect(buttons[0].attributes('aria-pressed')).toBe('true')
+    expect(buttons[1].attributes('aria-pressed')).toBe('false')
   })
 
   it('сообщает о выборе другого источника', async () => {
     const wrapper = mount(CostBasisSwitch, { props: { modelValue: 'Components' } })
 
-    await basisButtons(wrapper)[1].trigger('click')
+    await basisButton(wrapper, 'Одной цифрой')?.trigger('click')
 
     expect(wrapper.emitted('update:modelValue')).toEqual([['DirectCost']])
   })
@@ -36,7 +40,7 @@ describe('CostBasisSwitch', () => {
   it('не сообщает о повторном выборе текущего источника', async () => {
     const wrapper = mount(CostBasisSwitch, { props: { modelValue: 'Components' } })
 
-    await basisButtons(wrapper)[0].trigger('click')
+    await basisButton(wrapper, 'По составу')?.trigger('click')
 
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
@@ -47,7 +51,7 @@ describe('CostBasisSwitch', () => {
 
     expect(buttons[0].attributes('disabled')).toBeDefined()
 
-    await buttons[1].trigger('click')
+    await basisButton(wrapper, 'Одной цифрой')?.trigger('click')
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 })

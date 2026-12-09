@@ -764,10 +764,6 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
         v-model="statusFilter"
         :options="filterOptions"
       />
-      <span
-        v-if="isRefetching"
-        class="text-xs text-muted-foreground"
-      >Обновление…</span>
     </div>
 
     <!-- Ошибка загрузки перед гридом: иначе недоступный бэкенд читается как «компонентов ещё нет» -->
@@ -790,6 +786,7 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
       :columns="columns"
       :total-count="totalCount"
       :is-loading="isLoading"
+      :aria-busy="isRefetching"
       :selectable="false"
       actions-column-id="actions"
     >

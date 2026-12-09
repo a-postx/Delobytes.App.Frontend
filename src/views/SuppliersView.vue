@@ -268,10 +268,6 @@ const inputClass = 'mt-1'
         v-model="statusFilter"
         :options="filterOptions"
       />
-      <span
-        v-if="isRefetching"
-        class="text-xs text-muted-foreground"
-      >Обновление…</span>
     </div>
 
     <div
@@ -319,6 +315,7 @@ const inputClass = 'mt-1'
     <div
       v-else
       class="rounded-xl border border-border bg-card overflow-hidden"
+      :aria-busy="isRefetching"
     >
       <Table>
         <TableHeader>

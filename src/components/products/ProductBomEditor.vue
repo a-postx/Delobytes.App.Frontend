@@ -350,7 +350,6 @@ const {
   draftBasis,
   amountText,
   isSaving: isSavingCostBasis,
-  basisInForce,
   isDirectCostMode,
   isEditable: isCostBasisEditable,
   isConflict: hasCostBasisConflict,
@@ -370,7 +369,7 @@ const {
   versions,
   reload: reloadCostBasis,
   loadCompositionForReturn,
-  notify: { success: toast.success, error: toast.error },
+  notify: { error: toast.error },
 })
 
 useDraftSection({
@@ -575,10 +574,6 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       >
         Только просмотр
       </Badge>
-      <span
-        v-else-if="draftBasis !== basisInForce"
-        class="text-xs text-muted-foreground"
-      >изменения ещё не сохранены</span>
     </div>
 
     <div class="border-t border-border" />

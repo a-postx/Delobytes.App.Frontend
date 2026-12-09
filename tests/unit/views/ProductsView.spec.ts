@@ -571,6 +571,31 @@ describe('ProductsView search', () => {
     expect(routeState.query.page).toBeUndefined()
   })
 
+  it('не пишет «Обновление» и помечает список занятым на время refetch', async () => {
+    const wrapper = factory()
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Обновление')
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
+
+    let finish: (value: GetProductsResponse) => void = () => {}
+    getProducts.mockReturnValue(new Promise<GetProductsResponse>((resolve) => {
+      finish = resolve
+    }))
+
+    await searchField(wrapper).setValue('носки')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+
+    // Строки прежней выборки остаются на месте: вместо текста состояние несут только ARIA.
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(true)
+
+    finish(response([product()]))
+    await flushPromises()
+
+    expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
+  })
+
   it('sends the trimmed search to the server after the debounce', async () => {
     const wrapper = factory()
     await flushPromises()

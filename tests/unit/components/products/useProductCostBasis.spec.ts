@@ -52,6 +52,18 @@ const version = (id: string, amount: number, validFrom: string, validTo: string 
   createdAt: `${validFrom}T00:00:00Z`,
 })
 
+/** Товар без состава и без цифры: себестоимости ещё нет. */
+const withoutSource = (): ProductCostResponse => ({
+  ...compositionCost(),
+  materialCost: 0,
+  logisticsCost: 0,
+  packagingCost: 0,
+  laborCost: 0,
+  totalCost: 0,
+  isComplete: false,
+  warnings: [{ type: 'MissingBom', message: 'Состав товара не определён.' }],
+})
+
 interface SetupOptions {
   cost?: ProductCostResponse
   asOf?: string
@@ -69,7 +81,7 @@ function setup(options: SetupOptions = {}) {
   const loadCompositionForReturn = vi.fn(
     async (): Promise<SetProductCostBasisItem[]> => options.lines ?? [{ componentId: 'c1', quantity: 2 }],
   )
-  const notify = { success: vi.fn(), error: vi.fn() }
+  const notify = { error: vi.fn() }
 
   const basis = useProductCostBasis({
     productId: computed<string>(() => 'p1'),
@@ -105,6 +117,40 @@ describe('useProductCostBasis — черновик переключения', ()
     expect(basis.amountText.value).toBe('560,00')
     expect(basis.isDirty.value).toBe(false)
     expect(basis.isDirectCostMode.value).toBe(false)
+  })
+
+  it('открывает товар без источника на варианте с одной цифрой', () => {
+    const { basis } = setup({ cost: withoutSource() })
+
+    expect(basis.draftBasis.value).toBe('DirectCost')
+    expect(basis.amountText.value).toBe('')
+    expect(basis.isDirectCostMode.value).toBe(true)
+    expect(basis.isDirty.value).toBe(false)
+  })
+
+  it('считает введённую цифру изменением у товара без источника', () => {
+    const { basis } = setup({ cost: withoutSource() })
+
+    basis.amountText.value = '100'
+
+    expect(basis.isDirty.value).toBe(true)
+  })
+
+  it('даёт выбрать расчёт по составу на товаре без источника', () => {
+    const { basis } = setup({ cost: withoutSource() })
+
+    basis.requestBasis('Components')
+
+    expect(basis.draftBasis.value).toBe('Components')
+    expect(basis.isDirty.value).toBe(false)
+  })
+
+  it('считает удаление записанной цифры изменением', () => {
+    const { basis } = setup({ cost: directCost(232) })
+
+    basis.amountText.value = ''
+
+    expect(basis.isDirty.value).toBe(true)
   })
 
   it('переключает режим сразу, без отдельного подтверждения', () => {
@@ -201,7 +247,7 @@ describe('useProductCostBasis — запись', () => {
   })
 
   it('записывает цифру одной операцией и перечитывает расчёт', async () => {
-    const { basis, reload, notify } = setup()
+    const { basis, reload } = setup()
 
     basis.requestBasis('DirectCost')
     basis.amountText.value = '1 240,50'
@@ -211,7 +257,6 @@ describe('useProductCostBasis — запись', () => {
     expect(saved).toBe(true)
     expect(setBasis).toHaveBeenCalledWith('p1', { basis: 'DirectCost', directCostPerUnit: 1240.5 })
     expect(reload).toHaveBeenCalledTimes(1)
-    expect(notify.success).toHaveBeenCalled()
   })
 
   it('возвращает состав из истории при переходе обратно на покомпонентный расчёт', async () => {

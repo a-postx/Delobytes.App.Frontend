@@ -725,10 +725,6 @@ const inputClass = 'mt-1'
         :options="filterOptions"
         @update:model-value="setStatus"
       />
-      <span
-        v-if="isRefetching"
-        class="text-xs text-muted-foreground"
-      >Обновление…</span>
     </div>
 
     <!-- Ошибка загрузки перед гридом: иначе недоступный бэкенд читается как «товаров ещё нет» -->
@@ -751,6 +747,7 @@ const inputClass = 'mt-1'
       :columns="columns"
       :total-count="totalCount"
       :is-loading="isLoading"
+      :aria-busy="isRefetching"
       actions-column-id="actions"
       @update:pagination="handlePaginationChange"
       @update:sorting="handleSortingChange"

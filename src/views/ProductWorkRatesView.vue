@@ -851,10 +851,6 @@ const emptyText = computed<string>(() => {
         v-model="statusFilter"
         :options="filterOptions"
       />
-      <span
-        v-if="isRefetching"
-        class="text-xs text-muted-foreground"
-      >Обновление…</span>
     </div>
 
     <!-- Контекстный вход из карточки себестоимости: применённый фильтр виден и снимается одной кнопкой -->
@@ -939,6 +935,7 @@ const emptyText = computed<string>(() => {
       :columns="columns"
       :total-count="totalCount"
       :is-loading="isLoading"
+      :aria-busy="isRefetching"
       :selectable="false"
       :get-sub-rows="subRowsOf"
       actions-column-id="actions"
