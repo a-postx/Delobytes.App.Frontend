@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { LocationQueryValue } from 'vue-router'
+import { queryValue } from '@/utils/routeQuery'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { isFinancePeriodPreset, resolveFinancePeriod } from '@/utils/financePeriod'
 import type { FinancePeriodPreset, FinanceRange } from '@/utils/financePeriod'
@@ -23,12 +23,7 @@ export interface FinanceFilters {
   setChannel: (next: string | null) => void
 }
 
-export function queryValue(value: LocationQueryValue | LocationQueryValue[] | undefined): string | null {
-  if (Array.isArray(value)) {
-    return typeof value[0] === 'string' ? value[0] : null
-  }
-  return typeof value === 'string' && value.length > 0 ? value : null
-}
+export { queryValue } from '@/utils/routeQuery'
 
 /**
  * Period and channel of a finance page. The URL is the single source of truth: every value is

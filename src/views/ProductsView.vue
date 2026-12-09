@@ -38,8 +38,10 @@ import { Spinner } from '@/components/ui/spinner'
 import { StatusFilter } from '@/components/ui/status-filter'
 import { SearchInput } from '@/components/ui/search-input'
 import {
+  DATA_GRID_PAGE_SIZES,
   DataGrid,
   type ColumnDef,
+  type DataGridPaginationState,
   type RowSelectionState,
   type SortingState,
   type VisibilityState,
@@ -53,13 +55,13 @@ import type {
   CreateProductRequest,
   ProductBarcode,
   PackingUnit,
-  ProductSortKey,
   GetProductsResponse,
 } from '@/types/products'
 import type { Connection } from '@/types'
-import { ProductStatus, isProductSortKey } from '@/types/products'
+import { ProductStatus, PRODUCT_SORT_KEYS } from '@/types/products'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useAsyncResource } from '@/composables/useAsyncResource'
+import { useListQueryState } from '@/composables/useListQueryState'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -69,21 +71,46 @@ import { X } from 'lucide-vue-next'
 const { canWrite } = useCurrentUser()
 const router = useRouter()
 
+/** Соответствие вкладок значениям перечисления задано явно, а не сравнением строк наудачу. */
+const statusByFilter: Record<'active' | 'archived', ProductStatus> = {
+  active: ProductStatus.Active,
+  archived: ProductStatus.Archived,
+}
+
+/** Вкладки каталога: `all` уходит без параметра статуса, остальные — значением перечисления. */
+const PRODUCT_STATUS_FILTERS = ['active', 'all', 'archived'] as const
+
+/**
+ * Поиск, вкладка, страница и порядок живут в адресе: Back из карточки возвращает ту же выборку,
+ * а ссылка и перезагрузка восстанавливают её целиком.
+ */
+const list = useListQueryState({
+  statuses: PRODUCT_STATUS_FILTERS,
+  defaultStatus: 'active',
+  sorts: PRODUCT_SORT_KEYS,
+  defaultSort: 'updatedAt',
+  defaultDirection: 'desc',
+  pageSizes: DATA_GRID_PAGE_SIZES,
+  defaultPageSize: 25,
+})
+
+const statusFilter = list.status
+const searchInput = list.searchInput
+const setStatus = list.setStatus
+const isSearchActive = computed<boolean>(() => list.search.value !== null)
+
 const productsResource = useAsyncResource<GetProductsResponse>({
-  fetcher: () => {
-    const sort = sorting.value[0]
-    return catalogProductsApi.getAll(
-      statusFilter.value === 'all' ? undefined : statusByFilter[statusFilter.value],
-      {
-        page: pagination.value.pageIndex + 1,
-        pageSize: pagination.value.pageSize,
-        sortBy: toProductSortKey(sort?.id),
-        sortDir: sort?.desc ? 'desc' : 'asc',
-        includeCounts: true,
-        search: searchQuery.value.trim() || undefined,
-      },
-    )
-  },
+  fetcher: () => catalogProductsApi.getAll(
+    statusFilter.value === 'all' ? undefined : statusByFilter[statusFilter.value],
+    {
+      page: list.page.value,
+      pageSize: list.pageSize.value,
+      sortBy: list.sort.value,
+      sortDir: list.direction.value,
+      includeCounts: true,
+      search: list.search.value ?? undefined,
+    },
+  ),
   fallbackMessage: 'Не удалось загрузить товары',
 })
 
@@ -126,30 +153,35 @@ const isSaving = ref<boolean>(false)
 const isDeleting = ref<boolean>(false)
 const deletingProductIds = ref<Set<string>>(new Set())
 
-const statusFilter = ref<'all' | 'active' | 'archived'>('active')
-const searchQuery = ref<string>('')
-
-/**
- * Поиск уходит на сервер, поэтому запрос отправляем только после паузы в наборе:
- * иначе каждая буква названия — отдельный запрос к каталогу.
- */
-const SEARCH_DEBOUNCE_MS = 300
-
-/**
- * Состояние грида принадлежит странице, потому что сортировку и нарезку на страницы
- * выполняет сервер: грид показывает ровно тот набор строк, который пришёл в ответе.
- */
-const pagination = ref<{ pageIndex: number; pageSize: number }>({ pageIndex: 0, pageSize: 25 })
-const sorting = ref<SortingState>([{ id: 'updatedAt', desc: true }])
 const columnVisibility = ref<VisibilityState>({})
 const rowSelection = ref<RowSelectionState>({})
 const totalCount = ref<number>(0)
 const statusCounts = ref<{ active: number; archived: number; all: number }>({ active: 0, archived: 0, all: 0 })
 
-/** Соответствие вкладок значениям перечисления задано явно, а не сравнением строк наудачу. */
-const statusByFilter: Record<'active' | 'archived', ProductStatus> = {
-  active: ProductStatus.Active,
-  archived: ProductStatus.Archived,
+/**
+ * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
+ * и порядка у него нет, иначе Back показал бы не то, что записано в адресе.
+ */
+const paginationModel = computed<DataGridPaginationState>(() => ({
+  pageIndex: list.page.value - 1,
+  pageSize: list.pageSize.value,
+}))
+
+const sortingModel = computed<SortingState>(() => [
+  { id: list.sort.value, desc: list.direction.value === 'desc' },
+])
+
+const handlePaginationChange = (next: DataGridPaginationState): void => {
+  list.setPage(next.pageIndex + 1, next.pageSize)
+}
+
+const handleSortingChange = (next: SortingState): void => {
+  const first = next[0]
+  if (first === undefined) {
+    return
+  }
+
+  list.setSort(first.id, first.desc ? 'desc' : 'asc')
 }
 
 const COLUMN_VISIBILITY_KEY = 'delobytes.products.columns'
@@ -209,7 +241,6 @@ const form = ref<FormData>(emptyForm())
 const newBarcode = ref({ value: '', type: '', isDefault: false })
 
 let pollingInterval: number | null = null
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const filterOptions = computed(() => [
   { value: 'active', label: 'Активные', count: statusCounts.value.active },
@@ -235,13 +266,6 @@ const formatDateTime = (dateStr: string): string =>
 
 /** Товар, который ни разу не меняли, «изменён» в момент создания — так же считает и сервер. */
 const lastModifiedAt = (item: ProductItem): string => item.updatedAt ?? item.createdAt
-
-/**
- * id колонки грида → ключ сортировки API. Для неизвестного id возвращаем undefined: запрос уйдёт
- * без sortBy, и сервер применит свой порядок по умолчанию, а не отсортирует не по тому полю.
- */
-const toProductSortKey = (columnId: string | undefined): ProductSortKey | undefined =>
-  isProductSortKey(columnId) ? columnId : undefined
 
 /** Сортируемым колонкам id совпадает с ключом из whitelist бэкенда; остальным он нужен для меню видимости. */
 const columns = computed<ColumnDef<ProductItem, unknown>[]>(() => {
@@ -398,14 +422,38 @@ const renderActions = (item: ProductItem): unknown => {
 }
 
 /**
+ * Состояние, под которое уже сходил запрос. Сравнение с ним отделяет наши же записи в адрес
+ * (нормализация страницы, сброс при новом наборе) от настоящей смены выборки.
+ */
+let appliedStateKey: string | null = null
+
+/**
  * Загружает одну страницу: фильтр по статусу, поиск, порядок и смещение считает сервер.
  * Счётчики вкладок приходят тем же ответом, поэтому второго запроса на «Все» больше нет.
  */
 const loadItems = async (): Promise<void> => {
+  const requestedPage: number = list.page.value
+  appliedStateKey = list.stateKeyFor(requestedPage)
+
   const response: GetProductsResponse | null = await productsResource.load()
-  totalCount.value = response?.totalCount ?? response?.items.length ?? 0
-  if (response?.statusCounts) {
+
+  // Устаревший ответ не должен ни перезаписать счётчики, ни сбить учёт состояния.
+  if (response === null) {
+    return
+  }
+
+  totalCount.value = response.totalCount ?? response.items.length
+
+  if (response.statusCounts) {
     statusCounts.value = response.statusCounts
+  }
+
+  // Сервер мог отдать последнюю существующую страницу вместо запрошенной: записываем факт,
+  // но не перезапрашиваем те же строки.
+  const servedPage: number = response.page ?? requestedPage
+  if (servedPage !== requestedPage) {
+    appliedStateKey = list.stateKeyFor(servedPage)
+    list.setPage(servedPage)
   }
 }
 
@@ -489,61 +537,27 @@ watch(() => items.value, (newItems) => {
   }
 }, { deep: true })
 
-// Смена фильтра, порядка или страницы меняет набор строк под курсором, поэтому выделение
-// сбрасывается: таскать скрытые id между страницами — верный путь к «удалил 3, исчезло 40».
-watch(statusFilter, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadItems()
-})
-
+// Смена выборки меняет набор строк под курсором, поэтому выделение сбрасывается: таскать скрытые
+// id между страницами — верный путь к «удалил 3, исчезло 40».
 watch(
-  [() => pagination.value.pageIndex, () => pagination.value.pageSize],
-  ([pageIndex, pageSize], [previousPageIndex, previousPageSize]) => {
-    // Сброс страницы при новом поиске не должен сам грузить данные: за это отвечает
-    // debounce поиска, иначе на каждый введённый символ уходило бы два одинаковых запроса.
-    if (pageIndex === previousPageIndex && pageSize === previousPageSize) {
+  () => list.stateKey.value,
+  () => {
+    if (list.stateKey.value === appliedStateKey) {
       return
     }
+
     rowSelection.value = {}
     void loadItems()
   },
+  { immediate: true },
 )
 
-watch(sorting, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadItems()
-}, { deep: true })
-
-/**
- * Поиск меняет набор строк, поэтому выделение и страница сбрасываются сразу, а запрос уходит
- * после паузы в наборе. Смена вкладки и сортировки строку поиска не трогает: она не часть
- * их состояния.
- */
-watch(searchQuery, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-  }
-  searchDebounceTimer = setTimeout(() => {
-    searchDebounceTimer = null
-    void loadItems()
-  }, SEARCH_DEBOUNCE_MS)
-})
-
 onMounted(() => {
-  void loadItems()
   void loadConnections()
 })
 
 onUnmounted(() => {
   stopPolling()
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-    searchDebounceTimer = null
-  }
 })
 
 const openCreate = (): void => {
@@ -702,13 +716,14 @@ const inputClass = 'mt-1'
 
     <div class="flex flex-wrap items-center gap-2">
       <SearchInput
-        v-model="searchQuery"
+        v-model="searchInput"
         placeholder="Поиск по номеру, названию или SKU"
         class="w-full sm:w-80"
       />
       <StatusFilter
-        v-model="statusFilter"
+        :model-value="statusFilter"
         :options="filterOptions"
+        @update:model-value="setStatus"
       />
       <span
         v-if="isRefetching"
@@ -728,15 +743,17 @@ const inputClass = 'mt-1'
 
     <DataGrid
       v-else
-      v-model:pagination="pagination"
-      v-model:sorting="sorting"
       v-model:column-visibility="columnVisibility"
       v-model:row-selection="rowSelection"
+      :pagination="paginationModel"
+      :sorting="sortingModel"
       :data="items"
       :columns="columns"
       :total-count="totalCount"
       :is-loading="isLoading"
       actions-column-id="actions"
+      @update:pagination="handlePaginationChange"
+      @update:sorting="handleSortingChange"
     >
       <template #empty>
         <div class="flex flex-col items-center justify-center gap-3 text-center">
@@ -745,10 +762,10 @@ const inputClass = 'mt-1'
           </div>
           <div>
             <h3 class="font-semibold">
-              {{ searchQuery.trim() ? 'Ничего не найдено' : 'Нет товаров' }}
+              {{ isSearchActive ? 'Ничего не найдено' : 'Нет товаров' }}
             </h3>
             <p class="text-sm text-muted-foreground">
-              <template v-if="searchQuery.trim()">
+              <template v-if="isSearchActive">
                 Измените запрос или очистите поле поиска
               </template>
               <template v-else>
@@ -757,7 +774,7 @@ const inputClass = 'mt-1'
             </p>
           </div>
           <div
-            v-if="canWrite && statusFilter === 'active' && !searchQuery.trim()"
+            v-if="canWrite && statusFilter === 'active' && !isSearchActive"
             class="flex flex-col sm:flex-row gap-2 mt-2"
           >
             <Button

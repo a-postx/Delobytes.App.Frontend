@@ -128,14 +128,14 @@ export interface GetProductsResponse {
  */
 export type ProductSortKey = 'code' | 'sku' | 'status' | 'createdAt' | 'updatedAt'
 
-const PRODUCT_SORT_KEYS: readonly string[] = ['code', 'sku', 'status', 'createdAt', 'updatedAt']
+export const PRODUCT_SORT_KEYS: readonly ProductSortKey[] = ['code', 'sku', 'status', 'createdAt', 'updatedAt']
 
 /**
  * Проверка значения на {@link ProductSortKey}. Грид отдаёт id колонок простыми строками,
  * поэтому перед сужением строки до ключа сортировки нужна проверка во время выполнения.
  */
 export function isProductSortKey(value: unknown): value is ProductSortKey {
-  return typeof value === 'string' && PRODUCT_SORT_KEYS.includes(value)
+  return typeof value === 'string' && (PRODUCT_SORT_KEYS as readonly string[]).includes(value)
 }
 
 export interface GetProductsParams {

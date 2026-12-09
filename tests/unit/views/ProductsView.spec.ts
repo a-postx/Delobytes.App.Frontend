@@ -1,11 +1,33 @@
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { ProductStatus } from '@/types/products'
 import type { GetProductsParams, GetProductsResponse, ProductItem } from '@/types/products'
 
+// Компонент живёт в общем адресе: не снятая после теста копия продолжила бы писать в него.
+enableAutoUnmount(afterEach)
+
 const canWrite = ref(true)
+
+/** Адрес страницы, который видит компонент: мок повторяет поведение `router.replace`. */
+const routeState = reactive<{ query: Record<string, string>; fullPath: string }>({
+  query: {},
+  fullPath: '/catalogs/products',
+})
+
+const applyQuery = (query: Record<string, string>): void => {
+  routeState.query = query
+  const search = new URLSearchParams(query).toString()
+  routeState.fullPath = search.length > 0 ? `/catalogs/products?${search}` : '/catalogs/products'
+}
+
+const routerReplace = vi.fn((location: { query?: Record<string, string> }): Promise<void> => {
+  applyQuery(location.query ?? {})
+  return Promise.resolve()
+})
+
+const routerPush = vi.fn((): Promise<void> => Promise.resolve())
 
 vi.mock('@/services/api', () => ({
   catalogProductsApi: {
@@ -22,7 +44,8 @@ vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: () => ({ canWrite: computed(() => canWrite.value) }),
 }))
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRoute: () => routeState,
+  useRouter: () => ({ push: routerPush, replace: routerReplace }),
   RouterLink: {
     props: ['to'],
     template: '<a :href="href"><slot /></a>',
@@ -114,6 +137,25 @@ const factory = (): VueWrapper => mount(ProductsView, {
   attachTo: document.body,
 })
 
+/**
+ * Сервер отвечает той страницей, которую попросили. Фиксированный `page: 1` в ответе читался бы
+ * страницей как «выдача урезана до первой», и она честно откатывала бы адрес назад.
+ */
+const respondWithRequestedPage = (totalCount: number): void => {
+  getProducts.mockImplementation((
+    _status: ProductStatus | undefined,
+    params: GetProductsParams | undefined,
+  ): Promise<GetProductsResponse> => Promise.resolve(response([product()], {
+    totalCount,
+    page: params?.page ?? 1,
+    pageSize: params?.pageSize ?? 25,
+  })))
+}
+
+beforeEach(() => {
+  applyQuery({})
+})
+
 const sortButton = (wrapper: VueWrapper, title: string) =>
   wrapper.findAll('thead button')
     .filter(button => button.attributes('role') !== 'checkbox')
@@ -122,6 +164,10 @@ const sortButton = (wrapper: VueWrapper, title: string) =>
 /** `aria-sort` живёт на самом `th`, а кликабельный заголовок — кнопка внутри него. */
 const sortHeader = (wrapper: VueWrapper, title: string) =>
   wrapper.findAll('thead th').find(cell => cell.text().includes(title))
+
+/** `data-slot` висит на обёртке, а ввод идёт в сам `input` внутри неё. */
+const searchField = (wrapper: VueWrapper) =>
+  wrapper.find('[data-slot="search-input"] input')
 
 /** Ожидаемую строку считаем тем же Intl-вызовом, что и компонент: тест не зависит от формата локали. */
 const ruDateTime = (date: Date): string => date.toLocaleString('ru-RU', {
@@ -287,6 +333,82 @@ describe('ProductsView server-side paging and sorting', () => {
   })
 })
 
+/**
+ * Regression guards for browser navigation over the catalog list.
+ *
+ * Search, tab, page and sort used to live only in the component, so the page the user left was
+ * not in the address: Back from a product card re-rendered the full list. These tests pin down
+ * that the selection is read from the URL and that every change is written back into it.
+ */
+describe('ProductsView address state', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    canWrite.value = true
+    getConnections.mockResolvedValue([])
+    getProducts.mockResolvedValue(response([product()], { totalCount: 60 }))
+  })
+
+  it('restores the selection from the address with a single request', async () => {
+    applyQuery({ q: 'носки', status: 'archived', page: '2', sort: 'sku', dir: 'asc' })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    expect(searchField(wrapper).element.value).toBe('носки')
+    expect(getProducts).toHaveBeenCalledTimes(1)
+    expect(lastCall()[0]).toBe(ProductStatus.Archived)
+    expect(lastCall()[1]).toMatchObject({
+      search: 'носки',
+      page: 2,
+      sortBy: 'sku',
+      sortDir: 'asc',
+    })
+  })
+
+  it('writes the page into the address', async () => {
+    respondWithRequestedPage(60)
+
+    const wrapper = factory()
+    await flushPromises()
+
+    await wrapper.find('[aria-label="Следующая страница"]').trigger('click')
+    await flushPromises()
+
+    expect(routeState.query.page).toBe('2')
+  })
+
+  it('writes the sort and the tab into the address, dropping the page', async () => {
+    applyQuery({ page: '2' })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    await sortButton(wrapper, 'SKU')?.trigger('click')
+    await flushPromises()
+
+    expect(routeState.query).toMatchObject({ sort: 'sku', dir: 'asc' })
+    expect(routeState.query.page).toBeUndefined()
+
+    const allTab = wrapper.findAll('button').find(button => button.text().includes('Все'))
+    await allTab?.trigger('click')
+    await flushPromises()
+
+    expect(routeState.query.status).toBe('all')
+  })
+
+  it('reloads when the address changes back to a previous selection', async () => {
+    const wrapper = factory()
+    await flushPromises()
+    expect(lastCall()[1]).toMatchObject({ page: 1, search: undefined })
+
+    applyQuery({ q: 'носки', page: '2' })
+    await flushPromises()
+
+    expect(searchField(wrapper).element.value).toBe('носки')
+    expect(lastCall()[1]).toMatchObject({ search: 'носки', page: 2 })
+  })
+})
+
 describe('ProductsView channel links', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -413,10 +535,6 @@ describe('ProductsView channel links', () => {
  * поиска живёт отдельно от вкладок и сортировки и не сбрасывается вместе с ними.
  */
 describe('ProductsView search', () => {
-  /** `data-slot` висит на обёртке, а ввод идёт в сам `input` внутри неё. */
-  const searchField = (wrapper: VueWrapper) =>
-    wrapper.find('[data-slot="search-input"] input')
-
   beforeEach(() => {
     vi.useFakeTimers()
     vi.clearAllMocks()
@@ -434,6 +552,23 @@ describe('ProductsView search', () => {
     await flushPromises()
 
     expect(searchField(wrapper).attributes('placeholder')).toBe('Поиск по номеру, названию или SKU')
+  })
+
+  it('writes the search and the first page into the address', async () => {
+    respondWithRequestedPage(60)
+    const wrapper = factory()
+    await flushPromises()
+
+    await wrapper.find('[aria-label="Следующая страница"]').trigger('click')
+    await flushPromises()
+    expect(routeState.query.page).toBe('2')
+
+    await searchField(wrapper).setValue('  носки  ')
+    await vi.advanceTimersByTimeAsync(300)
+    await flushPromises()
+
+    expect(routeState.query.q).toBe('носки')
+    expect(routeState.query.page).toBeUndefined()
   })
 
   it('sends the trimmed search to the server after the debounce', async () => {

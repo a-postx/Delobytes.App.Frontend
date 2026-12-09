@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { GetProductResponse } from '@/types/products'
 import { ProductStatus } from '@/types/products'
@@ -23,10 +23,12 @@ vi.mock('@/composables/useApi', () => ({
 }))
 
 const routeParams = ref<Record<string, string>>({ id: 'product-1' })
+const routerBack = vi.fn()
+const routerPush = vi.fn()
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ params: routeParams.value, query: {} }),
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: routerPush, back: routerBack }),
   // The view registers a leave guard for unsaved changes through the shared composable, so the
   // module mock has to expose the hook. Navigation itself is not under test here, and the stub
   // simply never blocks the (nonexistent) transitions.
@@ -357,6 +359,53 @@ describe('ProductEditView: маршрут', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Товар не найден')
+    wrapper.unmount()
+  })
+})
+
+/**
+ * Кнопка «Назад к каталогу» не должна терять выборку списка: поиск, вкладка и страница живут
+ * в адресе, который пользователь покинул, поэтому возврат идёт по истории.
+ */
+describe('ProductEditView: возврат к каталогу', () => {
+  const backButton = (wrapper: ReturnType<typeof factory>) =>
+    wrapper.findAll('button').find(button => button.text().includes('Назад к каталогу'))
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    routeParams.value = { id: 'product-1' }
+    getById.mockResolvedValue(baseProduct)
+  })
+
+  afterEach(() => {
+    window.history.replaceState(null, '')
+  })
+
+  it('возвращается по истории, сохраняя выборку списка', async () => {
+    window.history.replaceState({ back: '/catalogs/products?q=%D0%BD%D0%BE%D1%81%D0%BA%D0%B8' }, '')
+
+    const wrapper = factory()
+    await flushPromises()
+
+    await backButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    expect(routerBack).toHaveBeenCalledTimes(1)
+    expect(routerPush).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('открывает каталог по умолчанию, если истории нет', async () => {
+    window.history.replaceState(null, '')
+
+    const wrapper = factory()
+    await flushPromises()
+
+    await backButton(wrapper)?.trigger('click')
+    await flushPromises()
+
+    expect(routerBack).not.toHaveBeenCalled()
+    expect(routerPush).toHaveBeenCalledWith({ name: 'products' })
     wrapper.unmount()
   })
 })

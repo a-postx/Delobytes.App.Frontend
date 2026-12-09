@@ -132,7 +132,27 @@ const handleProductSaved = (patch: SavedPatch): void => {
   product.value = { ...product.value, ...patch }
 }
 
+/**
+ * Возврат идёт по истории, чтобы сохранить выборку списка (поиск, вкладку, страницу):
+ * она целиком записана в адресе, который пользователь покинул. У прямой ссылки на карточку
+ * истории нет, и тогда открывается каталог по умолчанию.
+ */
+const hasPreviousRoute = (): boolean => {
+  const state: unknown = window.history.state
+  if (state === null || typeof state !== 'object' || !('back' in state)) {
+    return false
+  }
+
+  const back: unknown = (state as { back?: unknown }).back
+  return typeof back === 'string' && back.length > 0
+}
+
 const handleCancel = (): void => {
+  if (hasPreviousRoute()) {
+    router.back()
+    return
+  }
+
   void router.push({ name: 'products' })
 }
 
