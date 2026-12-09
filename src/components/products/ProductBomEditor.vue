@@ -300,6 +300,14 @@ const cost = ref<ProductCostResponse | null>(null)
 const isLoadingCost = ref<boolean>(true)
 const asOfDate = ref<string>(today())
 
+/**
+ * Источник себестоимости ещё не известен: до первого ответа расчёта нельзя показывать
+ * ни один вариант, иначе на экране мелькает «По составу» и переключается на «Одной цифрой».
+ */
+const isCostSourcePending: ComputedRef<boolean> = computed<boolean>(
+  () => cost.value === null && isLoadingCost.value,
+)
+
 const loadCost = async (): Promise<void> => {
   isLoadingCost.value = true
   try {
@@ -561,7 +569,10 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
     </div>
 
     <!-- Источник себестоимости: переключается там же, где читается -->
-    <div class="flex flex-wrap items-center gap-3">
+    <div
+      v-if="!isCostSourcePending"
+      class="flex flex-wrap items-center gap-3"
+    >
       <span class="text-sm font-medium">Себестоимость считается</span>
       <CostBasisSwitch
         :model-value="draftBasis"
@@ -576,10 +587,19 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       </Badge>
     </div>
 
+    <!-- Место переключателя, пока расчёт не сказал, какой источник действует -->
+    <div
+      v-else
+      class="flex flex-wrap items-center gap-3"
+    >
+      <Skeleton class="h-5 w-44 rounded-md" />
+      <Skeleton class="h-10 w-64 rounded-lg" />
+    </div>
+
     <div class="border-t border-border" />
 
     <div
-      v-if="!isDirectCostMode"
+      v-if="!isCostSourcePending && !isDirectCostMode"
       class="flex flex-col gap-4"
     >
       <div
@@ -740,7 +760,7 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
     </div>
 
     <div
-      v-if="!isDirectCostMode"
+      v-if="!isCostSourcePending && !isDirectCostMode"
       class="border-t border-border"
     />
 
@@ -819,7 +839,15 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
 
       <!-- Скелетоны повторяют то, что появится: в режиме цифры плиток по статьям нет -->
       <div
-        v-if="isLoadingCost && isDirectCostMode"
+        v-if="isCostSourcePending"
+        class="flex flex-col gap-3"
+      >
+        <Skeleton class="h-40 w-full rounded-lg" />
+        <Skeleton class="h-20 w-full rounded-lg" />
+      </div>
+
+      <div
+        v-else-if="isLoadingCost && isDirectCostMode"
         class="grid gap-4 md:grid-cols-[minmax(0,1fr)_244px]"
       >
         <Skeleton class="h-40 w-full rounded-lg" />

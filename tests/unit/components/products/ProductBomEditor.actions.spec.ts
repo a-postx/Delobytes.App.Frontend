@@ -231,3 +231,57 @@ describe('ProductBomEditor — отмена удаления строки', () =
     expect(quantities(wrapper)).toEqual(['2', '5', '1'])
   })
 })
+
+/**
+ * Источник себестоимости приходит вместе с расчётом, поэтому до ответа нельзя показывать
+ * ни один вариант: иначе на экране успевает мелькнуть «По составу» и переключается.
+ */
+describe('ProductBomEditor — источник до загрузки расчёта', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bomGet.mockResolvedValue({ items: SERVER_LINES })
+    componentsGet.mockResolvedValue({ items: COMPONENTS })
+  })
+
+  const basisButtons = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll('[role="group"] button')
+
+  const pressedBasis = (wrapper: ReturnType<typeof mount>): string | undefined =>
+    basisButtons(wrapper)
+      .find(button => button.attributes('aria-pressed') === 'true')
+      ?.text()
+
+  it('не показывает варианты, пока расчёт не ответил', async () => {
+    let finish: (value: unknown) => void = () => {}
+    costGet.mockReturnValue(new Promise((resolve) => {
+      finish = resolve
+    }))
+
+    const { wrapper } = await mountEditor()
+
+    expect(basisButtons(wrapper)).toHaveLength(0)
+    expect(wrapper.text()).not.toContain('Себестоимость считается')
+
+    finish({
+      ...COST,
+      basis: 'Components',
+      directCost: 0,
+      materialCost: 0,
+      logisticsCost: 0,
+      packagingCost: 0,
+      laborCost: 0,
+      totalCost: 0,
+    })
+    await flushPromises()
+
+    expect(pressedBasis(wrapper)).toContain('Одной цифрой')
+  })
+
+  it('открывает сохранённый расчёт по составу без переключения', async () => {
+    costGet.mockResolvedValue({ ...COST, basis: 'Components', directCost: 0 })
+
+    const { wrapper } = await mountEditor()
+
+    expect(pressedBasis(wrapper)).toContain('По составу')
+  })
+})
