@@ -276,17 +276,42 @@ const stackCaption: ComputedRef<string> = computed<string>(
         :aria-label="`Отчёт о прибыли за ${props.rangeLabel}`"
       />
 
-      <p
+      <div
         v-if="summary.tax"
-        class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground"
+        class="flex items-center justify-between gap-3 rounded-md bg-muted px-2.5 py-1.5 text-sm"
       >
-        <span>Налог</span>
-        <span class="rounded border border-dashed border-border px-1">оценка</span>
-        <span class="tabular-nums">−{{ summary.tax.amount }}</span>
-        <span>· после налога</span>
-        <b class="font-semibold tabular-nums text-foreground">{{ summary.tax.afterTax }}</b>
-        <span v-if="summary.tax.partial">(по части продаж)</span>
-      </p>
+        <span class="flex flex-wrap items-baseline gap-x-1.5">
+          <span class="text-muted-foreground">Налог</span>
+          <b class="font-medium tabular-nums">−{{ summary.tax.amount }}</b>
+          <span class="text-muted-foreground">· после налога</span>
+          <b class="font-semibold tabular-nums">{{ summary.tax.afterTax }}</b>
+          <span
+            v-if="summary.tax.partial"
+            class="text-muted-foreground"
+          >(по части продаж)</span>
+        </span>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <button
+                type="button"
+                class="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground"
+                aria-label="Что означает оценка налога"
+              >
+                <HelpCircle class="size-4" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent class="max-w-xs">
+              Оценка по налоговому профилю, действовавшему на дату продажи: ставка с выручки
+              без НДС. Это не налоговая декларация.
+              <template v-if="summary.tax.partial">
+                Учтена только часть продаж: у остальных строк нет себестоимости или профиля
+                на дату продажи.
+              </template>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </div>
       <p
         v-else-if="summary.margin !== null"
         class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
