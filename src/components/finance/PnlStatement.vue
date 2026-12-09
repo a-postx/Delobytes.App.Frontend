@@ -30,7 +30,8 @@ const toneClasses: Record<PnlRowTone, string> = {
 const barClasses: Record<PnlBarKind, string> = {
   total: 'bg-foreground/70',
   increase: 'bg-success/55',
-  decrease: 'bg-muted-foreground/35',
+  decrease: 'bg-primary/55',
+  untracked: 'striped-untracked',
   result: 'bg-success',
   loss: 'bg-destructive',
 }
@@ -39,13 +40,11 @@ const hasBars: ComputedRef<boolean> = computed<boolean>(() =>
   props.rows.some((row: PnlStatementRow) => row.bar !== undefined),
 )
 
-// The bar column exists only for the waterfall: the plain statement keeps its original grid.
 // Every track left of the bar column is content-independent, so the axis row and the data rows
-// resolve the same bar width. An `auto` amount column would give the axis row (whose cells are
-// empty) a wider plot than the bars are drawn in.
+// resolve the same bar width; an `auto` amount column would make the empty axis row wider than the plot.
 const gridClass: ComputedRef<string> = computed<string>(() =>
   hasBars.value
-    ? 'grid grid-cols-[minmax(0,12rem)_minmax(48px,1fr)_8rem_3rem] items-center gap-3 rounded-md px-2 py-1.5 text-sm'
+    ? 'grid grid-cols-[minmax(0,1fr)_100px_7.5rem_3.5rem] items-center gap-3 rounded-md px-2.5 py-1.5 text-sm'
     : 'grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-3 rounded-md px-2 py-1.5 text-sm',
 )
 
@@ -55,6 +54,11 @@ function toneOf(row: PnlStatementRow): PnlRowTone {
 
 function isIndented(row: PnlStatementRow): boolean {
   return toneOf(row) === 'sub' || toneOf(row) === 'muted'
+}
+
+function barHeightClass(row: PnlStatementRow): string {
+  const tone: PnlRowTone = toneOf(row)
+  return tone === 'total' || tone === 'result' || tone === 'loss' ? 'h-2' : 'h-1.5'
 }
 
 function barStyle(row: PnlStatementRow): Record<string, string> {
@@ -68,8 +72,7 @@ function barStyle(row: PnlStatementRow): Record<string, string> {
   }
 }
 
-// The scale ends on its last tick, so that label is right-aligned instead of centred: centring
-// would push half of it past the plot edge.
+// The scale ends on its last tick, so that label is right-aligned instead of centred to avoid overflowing the plot edge.
 function tickStyle(tick: PnlAxisTick): Record<string, string> {
   const anchor: string =
     tick.position <= 0 ? 'none' : tick.position >= 100 ? 'translateX(-100%)' : 'translateX(-50%)'
@@ -126,12 +129,12 @@ function tickStyle(tick: PnlAxisTick): Record<string, string> {
       </span>
       <span
         v-if="hasBars"
-        class="relative block h-4 overflow-hidden"
+        :class="cn('relative block w-full overflow-hidden rounded-full', row.bar && row.bar.width > 0 ? 'bg-muted/70' : '', barHeightClass(row))"
         aria-hidden="true"
       >
         <span
           v-if="row.bar"
-          :class="cn('absolute top-1/2 h-3 -translate-y-1/2 rounded-[3px]', barClasses[row.bar.kind])"
+          :class="cn('absolute inset-y-0 rounded-full', barClasses[row.bar.kind])"
           :style="barStyle(row)"
         />
       </span>

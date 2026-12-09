@@ -2,20 +2,17 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ArrowDown, ArrowUp, ChevronRight, HelpCircle, Minus } from 'lucide-vue-next'
+import { ArrowDown, ArrowUp, HelpCircle, Minus } from 'lucide-vue-next'
 import DashboardWidget from '@/components/dashboard/DashboardWidget.vue'
 import PnlStatement from '@/components/finance/PnlStatement.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { BreakdownBar } from '@/components/ui/breakdown-bar'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { PnlOverviewMargin, PnlSummaryRow } from '@/types/finance'
-import {
-  buildMarginBreakdowns,
-  buildMarginSummary,
-  buildWaterfall,
-} from './overviewModel'
-import type { MarginBreakdowns, MarginSummary, WaterfallModel } from './overviewModel'
+import { buildMarginBreakdowns, buildMarginSummary, buildWaterfall } from './overviewModel'
+import type { MarginBreakdowns, MarginState, MarginSummary, WaterfallModel } from './overviewModel'
 
 interface Props {
   totals: PnlSummaryRow | null
@@ -44,14 +41,21 @@ const waterfall: ComputedRef<WaterfallModel> = computed<WaterfallModel>(() =>
   buildWaterfall(props.totals, props.currency),
 )
 
+const state: ComputedRef<MarginState> = computed<MarginState>(() => summary.value.state)
+
+const isLoss: ComputedRef<boolean> = computed<boolean>(
+  () => summary.value.margin !== null && summary.value.margin < 0,
+)
+
+const hasSplit: ComputedRef<boolean> = computed<boolean>(() => summary.value.split !== null)
+
 const valueClass: ComputedRef<string> = computed<string>(() => {
-  if (summary.value.state === 'unavailable' || summary.value.margin === null) {
+  if (state.value === 'unavailable') {
     return 'text-3xl font-semibold tracking-tight tabular-nums text-muted-foreground'
   }
-  if (summary.value.margin < 0) {
-    return 'text-3xl font-semibold tracking-tight tabular-nums text-destructive'
-  }
-  return 'text-3xl font-semibold tracking-tight tabular-nums text-foreground'
+  return isLoss.value
+    ? 'text-3xl font-semibold tracking-tight tabular-nums text-destructive'
+    : 'text-3xl font-semibold tracking-tight tabular-nums text-foreground'
 })
 
 const badgeVariant: ComputedRef<'warning' | 'secondary'> = computed<'warning' | 'secondary'>(() =>
@@ -85,10 +89,15 @@ const deltaToneClass: ComputedRef<string> = computed<string>(() => {
       : 'text-muted-foreground'
 })
 
-function segmentWidth(share: number): Record<string, string> {
-  const clamped = Math.min(100, Math.max(0, share))
-  return { width: `${clamped}%` }
-}
+const hasContribution: ComputedRef<boolean> = computed<boolean>(
+  () => props.margin?.contributionMarginPercent != null,
+)
+
+const stackCaption: ComputedRef<string> = computed<string>(
+  () =>
+    `Структура выручки ${breakdowns.value.unified.revenueFormatted} · чистая выручка ${breakdowns.value.unified.netFormatted} (${breakdowns.value.unified.netPercentFormatted})`,
+)
+
 </script>
 
 <template>
@@ -136,14 +145,12 @@ function segmentWidth(share: number): Record<string, string> {
     </template>
 
     <div class="flex flex-col gap-5">
-      <div
-        class="grid grid-cols-1 gap-4 rounded-lg border border-border/80 bg-background/50 p-4 sm:grid-cols-12"
-      >
+      <div class="grid grid-cols-1 gap-4 rounded-lg border border-border/80 bg-background/50 p-4 sm:grid-cols-12">
         <div
           :class="
             cn(
               'flex flex-col justify-between',
-              summary.split
+              hasSplit
                 ? 'border-b border-border/70 pb-3 sm:col-span-5 sm:border-b-0 sm:border-r sm:pb-0 sm:pr-4'
                 : 'sm:col-span-12',
             )
@@ -157,11 +164,14 @@ function segmentWidth(share: number): Record<string, string> {
           </div>
 
           <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-            <span>
+            <span v-if="hasContribution">
               Маржа:
               <b class="font-semibold text-foreground">{{ summary.contributionPercent }}</b>
             </span>
-            <span class="text-border">•</span>
+            <span
+              v-if="hasContribution"
+              class="text-border"
+            >•</span>
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger as-child>
@@ -210,10 +220,7 @@ function segmentWidth(share: number): Record<string, string> {
               <span class="size-2 shrink-0 rounded-full bg-success" />
               <span>По товарам с себестоимостью</span>
             </span>
-            <span
-              class="font-semibold tabular-nums"
-              :class="salesToneClass"
-            >
+            <span :class="cn('font-semibold tabular-nums', salesToneClass)">
               {{ summary.split.salesFormatted }}
             </span>
           </div>
@@ -226,15 +233,13 @@ function segmentWidth(share: number): Record<string, string> {
                     <span class="border-b border-dashed border-border">Невыкупы и возвраты</span>
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>
-                  Строки без продажи: удержания и логистика есть, выручки нет
+                <TooltipContent class="max-w-xs">
+                  Строки без продажи: удержания и логистика есть, выручки нет. Себестоимость
+                  такого товара не списывается — он не ушёл со склада.
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
-            <span
-              class="font-semibold tabular-nums"
-              :class="noSaleToneClass"
-            >
+            <span :class="cn('font-semibold tabular-nums', noSaleToneClass)">
               {{ summary.split.noSaleFormatted }}
             </span>
           </div>
@@ -242,17 +247,12 @@ function segmentWidth(share: number): Record<string, string> {
       </div>
 
       <div
-        v-if="summary.callout"
-        class="flex flex-col justify-between gap-3 rounded-lg border border-warning/30 bg-badge-warning/60 px-4 py-3 sm:flex-row sm:items-center"
-        data-slot="margin-coverage-callout"
+        v-if="state === 'partial' && summary.callout"
+        class="flex flex-col justify-between gap-3 rounded-lg border border-warning/25 bg-badge-warning px-3.5 py-2.5 text-xs text-badge-warning-foreground sm:flex-row sm:items-center"
       >
-        <div class="space-y-0.5 text-xs">
-          <p class="font-semibold text-badge-warning-foreground">
-            {{ summary.callout.title }}
-          </p>
-          <p class="text-badge-warning-foreground/85">
-            {{ summary.callout.description }}
-          </p>
+        <div class="space-y-0.5">
+          <b class="block font-semibold">{{ summary.callout.title }}</b>
+          <p>{{ summary.callout.description }}</p>
         </div>
         <Button
           as-child
@@ -265,110 +265,61 @@ function segmentWidth(share: number): Record<string, string> {
         </Button>
       </div>
 
-      <div
-        class="flex flex-col gap-2"
-        data-slot="unified-breakdown"
+      <BreakdownBar
+        :caption="stackCaption"
+        :segments="breakdowns.unified.segments"
+        :aria-label="breakdowns.unified.ariaLabel"
+      />
+
+      <PnlStatement
+        :rows="waterfall.rows"
+        :aria-label="`Отчёт о прибыли за ${props.rangeLabel}`"
+      />
+
+      <p
+        v-if="summary.tax"
+        class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground"
       >
-        <div class="flex flex-wrap items-baseline justify-between gap-2 text-xs">
-          <span class="font-medium text-foreground">
-            Структура выручки: {{ breakdowns.unified.revenueFormatted }}
-          </span>
-          <span class="text-muted-foreground">
-            Чистая выручка после удержаний:
-            <b class="font-medium text-foreground">
-              {{ breakdowns.unified.netFormatted }} ({{ breakdowns.unified.netPercentFormatted }})
-            </b>
-          </span>
-        </div>
-
-        <div
-          class="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-muted p-0.5"
-          role="img"
-          :aria-label="breakdowns.unified.ariaLabel"
+        <span>Налог</span>
+        <span class="rounded border border-dashed border-border px-1">оценка</span>
+        <span class="tabular-nums">−{{ summary.tax.amount }}</span>
+        <span>· после налога</span>
+        <b class="font-semibold tabular-nums text-foreground">{{ summary.tax.afterTax }}</b>
+        <span v-if="summary.tax.partial">(по части продаж)</span>
+      </p>
+      <p
+        v-else-if="summary.margin !== null"
+        class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+      >
+        Налог не рассчитан: не задан налоговый профиль.
+        <RouterLink
+          :to="{ path: '/tenant-settings' }"
+          class="font-medium text-primary hover:underline hover:underline-offset-4"
         >
-          <span
-            v-for="segment in breakdowns.unified.segments"
-            :key="segment.key ?? segment.label"
-            :class="cn('h-full first:rounded-l-full last:rounded-r-full', segment.class)"
-            :style="segmentWidth(segment.share)"
-            :title="`${segment.label}: ${segment.value}`"
-          />
+          Настроить
+        </RouterLink>
+      </p>
+
+      <details class="rounded-md border border-border px-3 py-2 text-xs">
+        <summary class="cursor-pointer font-medium text-foreground">
+          Как считается маржа
+        </summary>
+        <div class="mt-2 flex flex-col gap-2 text-muted-foreground">
+          <p>
+            Маржа строки — чистая выручка минус себестоимость. Если себестоимость неизвестна или
+            неполна, маржи у строки нет: частичная себестоимость дала бы не осторожную оценку,
+            а завышенный результат, поэтому такая выручка в итог не входит.
+          </p>
+          <p>
+            Невыкуп и полный возврат себестоимости не несут — товар не ушёл. Их результат равен их
+            чистой выручке, а она отрицательная: удержания и логистика есть, выручки нет.
+          </p>
+          <p>
+            Покрытие — доля выручки с посчитанной маржой. Сравнивать итог с прошлым периодом можно,
+            только когда покрыта почти вся выручка.
+          </p>
         </div>
-
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span
-            v-for="segment in breakdowns.unified.segments"
-            :key="`legend-${segment.key ?? segment.label}`"
-            class="inline-flex items-center gap-1.5"
-          >
-            <span :class="cn('size-2 shrink-0 rounded-sm', segment.class)" />
-            <span>{{ segment.label }}</span>
-            <b class="font-medium tabular-nums text-foreground">{{ segment.value }}</b>
-          </span>
-        </div>
-      </div>
-
-      <div class="border-t border-border pt-4">
-        <div
-          class="mb-1.5 grid grid-cols-[minmax(0,1fr)_100px_7.5rem_3.5rem] items-center gap-3 px-2.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-          aria-hidden="true"
-        >
-          <span>Статья P&amp;L</span>
-          <span />
-          <span class="text-right">Сумма</span>
-          <span class="text-right">% выр.</span>
-        </div>
-
-        <PnlStatement
-          :rows="waterfall.rows"
-          :aria-label="`Отчёт о прибыли за ${props.rangeLabel}`"
-        />
-      </div>
-
-      <div class="flex flex-wrap items-start justify-between gap-3 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-        <p
-          v-if="summary.tax"
-          class="flex flex-wrap items-center gap-x-1.5"
-        >
-          <span>Налог</span>
-          <span class="rounded border border-dashed border-border px-1">оценка</span>
-          <span class="tabular-nums">−{{ summary.tax.amount }}</span>
-          <span>· после налога</span>
-          <b class="font-semibold tabular-nums text-foreground">{{ summary.tax.afterTax }}</b>
-          <span v-if="summary.tax.partial">(по части продаж)</span>
-        </p>
-        <p
-          v-else-if="summary.margin !== null"
-          class="flex flex-wrap items-center gap-1.5"
-        >
-          Налог не рассчитан: не задан налоговый профиль.
-          <RouterLink
-            :to="{ path: '/tenant-settings' }"
-            class="font-medium text-primary hover:underline hover:underline-offset-4"
-          >
-            Настроить
-          </RouterLink>
-        </p>
-        <span v-else />
-
-        <details class="group">
-          <summary class="inline-flex cursor-pointer list-none items-center gap-1 font-medium text-muted-foreground transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-            <span>Как считается маржа</span>
-            <ChevronRight class="size-3.5 transition-transform group-open:rotate-90" />
-          </summary>
-          <div class="mt-2 flex max-w-xl flex-col gap-1.5 rounded-lg border border-border bg-background p-3 text-xs text-muted-foreground">
-            <p>
-              <b class="font-medium text-foreground">Продажи с себестоимостью:</b> чистая выручка минус полная себестоимость проданных единиц.
-            </p>
-            <p>
-              <b class="font-medium text-foreground">Продажи без себестоимости:</b> полностью исключаются из расчёта маржи, чтобы не создавать ложную завышенную прибыль.
-            </p>
-            <p>
-              <b class="font-medium text-foreground">Невыкупы и возвраты:</b> товар не ушёл со склада (себестоимость не списывается), поэтому их результат равен чистой выручке с учётом удержанной логистики и комиссий.
-            </p>
-          </div>
-        </details>
-      </div>
+      </details>
     </div>
   </DashboardWidget>
 </template>

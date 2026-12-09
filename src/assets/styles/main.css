@@ -214,4 +214,14 @@ html body [data-slot="chart"] {
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
     background: #555;
   }
+
+  .striped-untracked {
+    background: repeating-linear-gradient(
+      -45deg,
+      hsl(var(--chart-3) / 0.45),
+      hsl(var(--chart-3) / 0.45) 6px,
+      hsl(var(--chart-3) / 0.22) 6px,
+      hsl(var(--chart-3) / 0.22) 12px
+    );
+  }
 }

@@ -18,7 +18,6 @@ import type {
   PnlSummaryRow,
 } from '@/types/finance'
 import {
-  buildCoverageBanner,
   buildDynamicsSeries,
   buildDynamicsTable,
   buildFreshnessView,
@@ -195,9 +194,6 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     mapKpis(overview.data.value, currency.value),
   )
 
-  const coverageBanner: ComputedRef<{ title: string; description: string } | null> =
-    computed(() => buildCoverageBanner(totalsRow.value))
-
   const channelRows: ComputedRef<ChannelRow[]> = computed<ChannelRow[]>(() =>
     mapChannelRows(overview.data.value?.channels ?? [], channelMap.value, currency.value),
   )
@@ -296,7 +292,6 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     freshnessView,
     provisional,
     kpis,
-    coverageBanner,
     channelRows,
     attentionItems,
     overdueLines,

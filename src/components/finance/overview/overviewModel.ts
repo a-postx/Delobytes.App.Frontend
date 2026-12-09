@@ -33,9 +33,6 @@ import {
   pluralRu,
 } from '@/utils/financeFormat'
 
-/** Below this share of revenue with a known cost the margin comparison is misleading. */
-export const MARGIN_COVERAGE_WARN = 0.9
-
 const MONTHS_SHORT: string[] = [
   'янв', 'фев', 'мар', 'апр', 'мая', 'июн',
   'июл', 'авг', 'сен', 'окт', 'ноя', 'дек',
@@ -191,10 +188,16 @@ export interface MarginTaxSummary {
  */
 export type MarginState = 'unavailable' | 'partial' | 'complete'
 
-/** The two populations the margin is folded from, printed side by side. */
 export interface MarginSplit {
+  salesAmount: number | null
+  noSaleAmount: number | null
   salesFormatted: string
   noSaleFormatted: string
+}
+
+export interface MarginCallout {
+  title: string
+  description: string
 }
 
 export interface MarginSummary {
@@ -209,6 +212,7 @@ export interface MarginSummary {
   coverage: number | null
   coverageLabel: string
   split: MarginSplit | null
+  callout: MarginCallout | null
   contributionPercent: string
   roiPercent: string
   delta?: StatsDelta
@@ -256,6 +260,8 @@ export function buildMarginSummary(
     totals !== null
     && (totals.marginFromSalesAmount !== null || totals.marginWithoutSaleAmount !== null)
       ? {
+          salesAmount: totals.marginFromSalesAmount,
+          noSaleAmount: totals.marginWithoutSaleAmount,
           salesFormatted: formatMoney(totals.marginFromSalesAmount, currency),
           noSaleFormatted: formatMoney(totals.marginWithoutSaleAmount, currency),
         }
@@ -266,6 +272,29 @@ export function buildMarginSummary(
     : state === 'unavailable' || coverage === null
       ? 'нет данных'
       : `${formatNumber(coverage * 100, 0)}% выручки`
+
+  const uncoveredPercent: number | null =
+    coverage === null ? null : Math.max(0, Math.min(100, Math.round((1 - coverage) * 100)))
+
+  const withoutCostAmount: number = totals?.netRevenueWithoutCostAmount ?? 0
+
+  const callout: MarginCallout | null =
+    state === 'complete'
+      ? null
+      : withoutCostAmount > 0 && uncoveredPercent !== null && uncoveredPercent > 0
+        ? {
+            title: `${formatNumber(uncoveredPercent, 0)}% выручки (чистая выручка ${formatMoney(withoutCostAmount, currency)}) не участвует в расчёте прибыли`,
+            description:
+              'У проданных товаров не указана себестоимость — они исключены из расчёта, чтобы не завышать маржу, тогда как все расходы на невыкупы уже учтены.',
+          }
+        : {
+            title:
+              uncoveredPercent !== null && uncoveredPercent > 0
+                ? `${formatNumber(uncoveredPercent, 0)}% выручки не участвует в расчёте прибыли`
+                : 'Себестоимость заполнена не для всех проданных товаров',
+            description:
+              'Укажите себестоимость товаров, чтобы увидеть полную маржинальную прибыль по всем продажам.',
+          }
 
   return {
     state,
@@ -279,6 +308,7 @@ export function buildMarginSummary(
       ? 'покрытие неизвестно'
       : `${formatNumber(coverage * 100, 0)} из 100% выручки`,
     split,
+    callout,
     contributionPercent: formatPercent(margin?.contributionMarginPercent),
     roiPercent: formatPercent(margin?.returnOnSoldCostPercent),
     delta: deltaOf(margin?.deltaPercent, 'percent'),
@@ -288,23 +318,16 @@ export function buildMarginSummary(
   }
 }
 
-
-export function buildCoverageBanner(totals: PnlSummaryRow | null): { title: string; description: string } | null {
-  const coverage: number | null = coverageOf(totals)
-
-  if (coverage === null || coverage >= MARGIN_COVERAGE_WARN) {
-    return null
-  }
-
-  return {
-    title: `Себестоимость известна только для ${formatNumber(coverage * 100, 0)}% выручки`,
-    description: 'Остальные продажи в маржу не входят: итог описывает только покрытую часть выручки.',
-  }
-}
-
 export interface MarginBreakdowns {
   revenue: { caption: string; segments: BreakdownSegment[]; ariaLabel: string }
   net: { caption: string; segments: BreakdownSegment[]; ariaLabel: string; loss: boolean }
+  unified: {
+    revenueFormatted: string
+    netFormatted: string
+    netPercentFormatted: string
+    segments: BreakdownSegment[]
+    ariaLabel: string
+  }
 }
 
 export function buildMarginBreakdowns(
@@ -317,6 +340,7 @@ export function buildMarginBreakdowns(
   const cost: number = totals?.productionCostWithMarginAmount ?? 0
   const withoutCost: number = totals?.netRevenueWithoutCostAmount ?? 0
   const margin: number = totals?.margin ?? 0
+  const netPercent: number = revenue > 0 ? clamp((net / revenue) * 100, 0, 100) : 0
 
   const segments: BreakdownSegment[] = [
     {
@@ -341,6 +365,52 @@ export function buildMarginBreakdowns(
       label: 'маржа',
       value: formatNumber(margin),
       share: share(margin, net),
+      class: 'bg-success',
+    })
+  }
+
+  const unifiedPool: number =
+    Math.max(0, deductions)
+    + Math.max(0, withoutCost)
+    + Math.max(0, cost)
+    + (margin > 0 ? margin : 0)
+
+  const unifiedSegments: BreakdownSegment[] = [
+    {
+      key: 'deductions',
+      label: 'Удержания',
+      value: formatMoney(deductions, currency),
+      share: share(Math.max(0, deductions), unifiedPool),
+      class: 'bg-primary/[.45]',
+    },
+  ]
+
+  if (withoutCost > 0) {
+    unifiedSegments.push({
+      key: 'withoutCost',
+      label: 'Без себестоимости',
+      value: formatMoney(withoutCost, currency),
+      share: share(withoutCost, unifiedPool),
+      class: 'striped-untracked',
+    })
+  }
+
+  if (cost > 0 || withoutCost === 0) {
+    unifiedSegments.push({
+      key: 'cost',
+      label: 'Себестоимость',
+      value: formatMoney(cost, currency),
+      share: share(Math.max(0, cost), unifiedPool),
+      class: 'bg-foreground/[.45]',
+    })
+  }
+
+  if (margin > 0) {
+    unifiedSegments.push({
+      key: 'margin',
+      label: 'Маржа',
+      value: formatMoney(margin, currency),
+      share: share(margin, unifiedPool),
       class: 'bg-success',
     })
   }
@@ -371,6 +441,13 @@ export function buildMarginBreakdowns(
       ariaLabel: `Из чистой выручки ${formatNumber(net)} ${currencySymbol(currency)} себестоимость ${formatNumber(cost)} ${currencySymbol(currency)}, без себестоимости ${formatNumber(withoutCost)} ${currencySymbol(currency)}, маржа ${formatNumber(margin)} ${currencySymbol(currency)}`,
       segments,
       loss: margin < 0,
+    },
+    unified: {
+      revenueFormatted: formatMoney(revenue, currency),
+      netFormatted: formatMoney(net, currency),
+      netPercentFormatted: formatPercent(netPercent),
+      segments: unifiedSegments,
+      ariaLabel: `Структура выручки ${formatNumber(revenue)} ${currencySymbol(currency)}: чистая выручка ${formatNumber(net)} ${currencySymbol(currency)} (${formatPercent(netPercent)})`,
     },
   }
 }
@@ -481,7 +558,15 @@ export function buildWaterfall(totals: PnlSummaryRow | null, currency: string): 
     const amount: number = step.amount ?? 0
     const { start, end } = geometry[index]
     const percent: string | undefined =
-      step.kind === 'sub' && revenue > 0 ? formatSignedPercent((amount / revenue) * 100) : undefined
+      revenue > 0
+        ? step.kind === 'sub'
+          ? formatSignedPercent((amount / revenue) * 100)
+          : step.kind === 'total'
+            ? formatPercent((amount / revenue) * 100, step.key === 'revenue' ? 0 : 1)
+            : marginKnown && totals?.isMarginComplete
+              ? formatPercent((amount / revenue) * 100)
+              : undefined
+        : undefined
 
     const formatted: string =
       step.kind === 'result' && !marginKnown
@@ -499,13 +584,15 @@ export function buildWaterfall(totals: PnlSummaryRow | null, currency: string): 
         offset: toPercent(Math.min(start, end)),
         width: toPercent(Math.abs(end - start)),
         kind:
-          step.kind === 'sub'
-            ? amount >= 0
-              ? 'increase'
-              : 'decrease'
-            : step.kind === 'total'
-              ? 'total'
-              : 'result',
+          step.key === 'withoutCost'
+            ? 'untracked'
+            : step.kind === 'sub'
+              ? amount >= 0
+                ? 'increase'
+                : 'decrease'
+              : step.kind === 'total'
+                ? 'total'
+                : 'result',
       }
     }
 

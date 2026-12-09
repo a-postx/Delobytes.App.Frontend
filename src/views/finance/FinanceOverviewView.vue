@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { AlertTriangle, Info, RefreshCw } from 'lucide-vue-next'
+import { Info, RefreshCw } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import StatsStrip from '@/components/ui/stats-strip/StatsStrip.vue'
 import { FINANCE_MAX_PERIODS, queryValue, useFinanceFilters } from '@/composables/useFinanceFilters'
@@ -87,7 +87,6 @@ const {
   freshnessView,
   provisional,
   kpis,
-  coverageBanner,
   channelRows,
   attentionItems,
   overdueLines,
@@ -136,17 +135,6 @@ function openProduct(item: RankListItem): void {
         @update:range="setCustomRange"
         @update:channel="setChannel"
       />
-
-      <div
-        v-if="coverageBanner"
-        class="flex items-start gap-2.5 rounded-lg border border-warning/25 bg-badge-warning px-3.5 py-2.5 text-xs text-badge-warning-foreground"
-      >
-        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-        <div>
-          <b class="block font-semibold">{{ coverageBanner.title }}</b>
-          {{ coverageBanner.description }}
-        </div>
-      </div>
 
       <StatsStrip
         :items="kpis"

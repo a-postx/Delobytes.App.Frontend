@@ -8,7 +8,6 @@ import type {
 } from '@/types/finance'
 import type { PnlStatementRow } from '@/components/finance/types'
 import {
-  buildCoverageBanner,
   buildDynamicsSeries,
   buildDynamicsTable,
   buildMarginBreakdowns,
@@ -318,14 +317,6 @@ describe('coverage', () => {
   it('computes the share of revenue with a known cost', () => {
     expect(coverageOf(DECEMBER)).toBeCloseTo(0.968, 3)
   })
-
-  it('warns only below the threshold', () => {
-    expect(buildCoverageBanner(DECEMBER)).toBeNull()
-
-    const banner = buildCoverageBanner({ ...DECEMBER, revenueWithMarginAmount: 4812400 * 0.61 })
-
-    expect(banner?.title).toContain('61%')
-  })
 })
 
 describe('mapKpis', () => {
@@ -388,6 +379,19 @@ describe('buildMarginBreakdowns', () => {
 
     expect(model.net.loss).toBe(true)
     expect(model.net.segments.map((segment) => segment.key)).toEqual(['cost', 'withoutCost'])
+  })
+
+  it('builds a unified revenue stack with striped untracked net revenue', () => {
+    const model = buildMarginBreakdowns(DECEMBER, 'RUB')
+
+    expect(model.unified.segments.map((segment) => segment.key)).toEqual([
+      'deductions',
+      'withoutCost',
+      'cost',
+      'margin',
+    ])
+    expect(model.unified.segments[1].class).toBe('striped-untracked')
+    expect(plain(model.unified.netPercentFormatted)).toBe('83,9%')
   })
 })
 
