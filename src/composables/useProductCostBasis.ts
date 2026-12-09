@@ -10,12 +10,6 @@ export interface CostBasisNotifier {
   error: (message: string) => void
 }
 
-export interface SwitchConsequence {
-  title: string
-  text: string
-  confirm: string
-}
-
 export interface UseProductCostBasisOptions {
   productId: Readonly<Ref<string>>
   cost: Readonly<Ref<ProductCostResponse | null>>
@@ -28,14 +22,12 @@ export interface UseProductCostBasisOptions {
   reload: () => Promise<void>
   /** Состав для возврата к покомпонентному расчёту (из истории). */
   loadCompositionForReturn: () => Promise<SetProductCostBasisItem[]>
-  formatMoney: (value: number) => string
   notify?: CostBasisNotifier
 }
 
 export interface UseProductCostBasisResult {
   draftBasis: Ref<CostBasis>
   amountText: Ref<string>
-  pendingSwitch: Ref<CostBasis | null>
   touched: Ref<boolean>
   isSaving: Ref<boolean>
   basisInForce: ComputedRef<CostBasis>
@@ -47,38 +39,21 @@ export interface UseProductCostBasisResult {
   amountError: ComputedRef<string>
   versionInForce: ComputedRef<ProductDirectCostVersionDto | null>
   previousVersion: ComputedRef<ProductDirectCostVersionDto | null>
-  switchConsequence: ComputedRef<SwitchConsequence>
   requestBasis: (next: CostBasis) => void
-  confirmSwitch: () => void
-  cancelSwitch: () => void
   resetDraft: () => void
   save: () => Promise<boolean>
-}
-
-const READABLE_DATE = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric',
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-})
-
-function formatReadableDate(isoDate: string): string {
-  const parts: string[] = isoDate.split('-')
-  return READABLE_DATE.format(new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))))
 }
 
 /**
  * Состояние выбора источника себестоимости и запись переключения.
  *
- * Переключение — не мгновенное действие: оно сначала показывает последствие
- * и только затем меняет черновик, а запись уходит отдельным вызовом setBasis.
- * Цифра, введённая при переключении, стартует с суммы по составу — обычно
- * пользователь знает её именно в этом размере.
+ * Переключение — обычное изменение черновика, как и правка суммы: оно сразу меняет черновик,
+ * а запись уходит отдельным вызовом setBasis из общего сохранения раздела. Цифра стартует с
+ * суммы по составу — обычно пользователь знает её именно в этом размере.
  */
 export function useProductCostBasis(options: UseProductCostBasisOptions): UseProductCostBasisResult {
   const draftBasis: Ref<CostBasis> = ref<CostBasis>('Components')
   const amountText: Ref<string> = ref<string>('')
-  const pendingSwitch: Ref<CostBasis | null> = ref<CostBasis | null>(null)
   const touched: Ref<boolean> = ref<boolean>(false)
   const isSaving: Ref<boolean> = ref<boolean>(false)
 
@@ -142,25 +117,6 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     return previousVersionBefore(options.versions.value, inForce?.validFrom ?? options.todayIso())
   })
 
-  const switchConsequence: ComputedRef<SwitchConsequence> = computed<SwitchConsequence>(() => {
-    const today: string = formatReadableDate(options.todayIso())
-
-    if (pendingSwitch.value === 'DirectCost') {
-      return {
-        title: `Перейти на одну цифру с ${today}?`,
-        text: 'Состав останется у товара, но с этой даты перестанет участвовать в расчёте.',
-        confirm: 'Перейти на цифру',
-      }
-    }
-
-    const currentFigure: string = options.formatMoney(options.cost.value?.directCost ?? 0)
-    return {
-      title: `Вернуться к составу с ${today}?`,
-      text: `Сейчас действует цифра ${currentFigure}; с этой даты расчёт пойдёт по составу и норме выработки.`,
-      confirm: 'Вернуться к составу',
-    }
-  })
-
   /**
    * Сумма для поля ввода. Ноль показывается пустым полем: это состояние «ещё не задано», а в
    * «0,00» набранные цифры дописываются к нулю вместо того, чтобы его заменить.
@@ -182,7 +138,6 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
   const payloadReset = (basis: CostBasis, amount: string): void => {
     draftBasis.value = basis
     amountText.value = amount
-    pendingSwitch.value = null
     touched.value = false
   }
 
@@ -198,25 +153,11 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
       syncFromCost()
       return
     }
-    pendingSwitch.value = next
-  }
-
-  const confirmSwitch = (): void => {
-    const next: CostBasis | null = pendingSwitch.value
-    pendingSwitch.value = null
-    if (next === null) {
-      return
-    }
-
     draftBasis.value = next
     touched.value = false
     if (next === 'DirectCost') {
       amountText.value = amountInputText(options.cost.value?.totalCost ?? 0)
     }
-  }
-
-  const cancelSwitch = (): void => {
-    pendingSwitch.value = null
   }
 
   const resetDraft = (): void => {
@@ -264,7 +205,6 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
   return {
     draftBasis,
     amountText,
-    pendingSwitch,
     touched,
     isSaving,
     basisInForce,
@@ -276,10 +216,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     amountError,
     versionInForce,
     previousVersion,
-    switchConsequence,
     requestBasis,
-    confirmSwitch,
-    cancelSwitch,
     resetDraft,
     save,
   }

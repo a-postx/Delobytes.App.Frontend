@@ -107,36 +107,21 @@ describe('useProductCostBasis — черновик переключения', ()
     expect(basis.isDirectCostMode.value).toBe(false)
   })
 
-  it('по клику показывает последствие, но не меняет черновик до подтверждения', () => {
+  it('переключает режим сразу, без отдельного подтверждения', () => {
     const { basis } = setup()
 
     basis.requestBasis('DirectCost')
 
-    expect(basis.pendingSwitch.value).toBe('DirectCost')
-    expect(basis.draftBasis.value).toBe('Components')
-  })
-
-  it('после подтверждения переключает режим и подставляет сумму по составу', () => {
-    const { basis } = setup()
-
-    basis.requestBasis('DirectCost')
-    basis.confirmSwitch()
-
-    expect(basis.pendingSwitch.value).toBeNull()
     expect(basis.draftBasis.value).toBe('DirectCost')
-    expect(basis.amountText.value).toBe('560,00')
     expect(basis.isDirty.value).toBe(true)
   })
 
-  it('отмена подтверждения оставляет расчёт прежним', () => {
+  it('подставляет сумму по составу при переходе на цифру', () => {
     const { basis } = setup()
 
     basis.requestBasis('DirectCost')
-    basis.cancelSwitch()
 
-    expect(basis.pendingSwitch.value).toBeNull()
-    expect(basis.draftBasis.value).toBe('Components')
-    expect(basis.isDirty.value).toBe(false)
+    expect(basis.amountText.value).toBe('560,00')
   })
 
   it('переключается на цифру с пустым полем, когда считать нечего', () => {
@@ -144,7 +129,6 @@ describe('useProductCostBasis — черновик переключения', ()
     const { basis } = setup({ cost: empty })
 
     basis.requestBasis('DirectCost')
-    basis.confirmSwitch()
 
     expect(basis.amountText.value).toBe('')
     expect(basis.amountValidation.value.ok).toBe(false)
@@ -220,7 +204,6 @@ describe('useProductCostBasis — запись', () => {
     const { basis, reload, notify } = setup()
 
     basis.requestBasis('DirectCost')
-    basis.confirmSwitch()
     basis.amountText.value = '1 240,50'
 
     const saved: boolean = await basis.save()
@@ -238,7 +221,6 @@ describe('useProductCostBasis — запись', () => {
     })
 
     basis.requestBasis('Components')
-    basis.confirmSwitch()
 
     const saved: boolean = await basis.save()
 
@@ -254,7 +236,6 @@ describe('useProductCostBasis — запись', () => {
     const { basis, notify } = setup({ cost: directCost(232), lines: [] })
 
     basis.requestBasis('Components')
-    basis.confirmSwitch()
 
     const saved: boolean = await basis.save()
 
@@ -268,7 +249,6 @@ describe('useProductCostBasis — запись', () => {
     const { basis, reload, notify } = setup()
 
     basis.requestBasis('DirectCost')
-    basis.confirmSwitch()
 
     const saved: boolean = await basis.save()
 
@@ -298,23 +278,5 @@ describe('useProductCostBasis — версии и последствия', () =>
 
     expect(basis.versionInForce.value?.id).toBe('v1')
     expect(basis.previousVersion.value).toBeNull()
-  })
-
-  it('объясняет последствие перехода на цифру', () => {
-    const { basis } = setup()
-
-    basis.requestBasis('DirectCost')
-
-    expect(basis.switchConsequence.value.title).toContain('Перейти на одну цифру')
-    expect(basis.switchConsequence.value.text).toContain('Состав останется')
-  })
-
-  it('в последствии возврата называет действующую цифру', () => {
-    const { basis } = setup({ cost: directCost(232) })
-
-    basis.requestBasis('Components')
-
-    expect(basis.switchConsequence.value.confirm).toBe('Вернуться к составу')
-    expect(basis.switchConsequence.value.text).toContain('232.00 ₽')
   })
 })

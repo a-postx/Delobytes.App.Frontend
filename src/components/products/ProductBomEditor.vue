@@ -349,7 +349,6 @@ const reloadCostBasis = async (): Promise<void> => {
 const {
   draftBasis,
   amountText,
-  pendingSwitch,
   isSaving: isSavingCostBasis,
   basisInForce,
   isDirectCostMode,
@@ -359,10 +358,7 @@ const {
   amountError: amountErrorMessage,
   versionInForce,
   previousVersion,
-  switchConsequence,
   requestBasis,
-  confirmSwitch,
-  cancelSwitch,
   resetDraft: resetCostBasis,
   save: saveCostBasis,
 } = useProductCostBasis({
@@ -374,7 +370,6 @@ const {
   versions,
   reload: reloadCostBasis,
   loadCompositionForReturn,
-  formatMoney,
   notify: { success: toast.success, error: toast.error },
 })
 
@@ -584,33 +579,6 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
         v-else-if="draftBasis !== basisInForce"
         class="text-xs text-muted-foreground"
       >изменения ещё не сохранены</span>
-    </div>
-
-    <!-- Подтверждение переключения: пока не подтверждено, расчёт не меняется -->
-    <div
-      v-if="pendingSwitch"
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm"
-      role="status"
-    >
-      <div class="flex flex-col gap-1">
-        <span class="font-medium">{{ switchConsequence.title }}</span>
-        <span class="text-muted-foreground">{{ switchConsequence.text }}</span>
-      </div>
-      <div class="flex items-center gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          @click="cancelSwitch"
-        >
-          Оставить как есть
-        </Button>
-        <Button
-          size="sm"
-          @click="confirmSwitch"
-        >
-          {{ switchConsequence.confirm }}
-        </Button>
-      </div>
     </div>
 
     <div class="border-t border-border" />
