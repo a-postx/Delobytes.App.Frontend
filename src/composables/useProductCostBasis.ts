@@ -162,12 +162,21 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
   })
 
   /**
+   * Сумма для поля ввода. Ноль показывается пустым полем: это состояние «ещё не задано», а в
+   * «0,00» набранные цифры дописываются к нулю вместо того, чтобы его заменить.
+   */
+  const amountInputText = (value: number): string => {
+    const amount: number = roundMoney(value)
+    return amount === 0 ? '' : formatAmountInput(amount)
+  }
+
+  /**
    * Черновик привязан к загруженному расчёту: после перезагрузки (сохранение,
    * смена даты расчёта) поля показывают то, что действительно записано.
    */
   const syncFromCost = (): void => {
     const cost: ProductCostResponse | null = options.cost.value
-    payloadReset(cost?.basis ?? 'Components', formatAmountInput(savedAmount()))
+    payloadReset(cost?.basis ?? 'Components', amountInputText(savedAmount()))
   }
 
   const payloadReset = (basis: CostBasis, amount: string): void => {
@@ -202,7 +211,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     draftBasis.value = next
     touched.value = false
     if (next === 'DirectCost') {
-      amountText.value = formatAmountInput(options.cost.value?.totalCost ?? 0)
+      amountText.value = amountInputText(options.cost.value?.totalCost ?? 0)
     }
   }
 

@@ -615,17 +615,8 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
 
     <div class="border-t border-border" />
 
-    <!-- Состав задан цифрой: строки состава закрыты и в расчёте не участвуют -->
     <div
-      v-if="isDirectCostMode"
-      class="flex items-center gap-2 rounded-lg border border-dashed border-border px-4 py-3 text-sm text-muted-foreground"
-    >
-      <Boxes class="size-4 shrink-0" />
-      Состав товара сохранён, но не участвует в расчёте.
-    </div>
-
-    <div
-      v-else
+      v-if="!isDirectCostMode"
       class="flex flex-col gap-4"
     >
       <div
@@ -785,7 +776,10 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       </p>
     </div>
 
-    <div class="border-t border-border" />
+    <div
+      v-if="!isDirectCostMode"
+      class="border-t border-border"
+    />
 
     <!-- Себестоимость -->
     <div class="flex flex-col gap-4">

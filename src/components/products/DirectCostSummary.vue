@@ -66,6 +66,17 @@ const deltaText: ComputedRef<string> = computed<string>(() => {
 const onInput = (event: Event): void => {
   emit('update:modelValue', (event.target as HTMLInputElement).value)
 }
+
+const onFocus = (event: FocusEvent): void => {
+  const input: HTMLInputElement = event.target as HTMLInputElement
+  // Выделение, выставленное на focus, снимает клик, завершающий фокус. Возвращаем его, чтобы
+  // набранное число заменяло сумму, а не дописывалось к ней.
+  window.setTimeout(() => {
+    if (document.activeElement === input) {
+      input.select()
+    }
+  }, 0)
+}
 </script>
 
 <template>
@@ -100,7 +111,7 @@ const onInput = (event: Event): void => {
           :aria-invalid="invalid"
           aria-label="Полная себестоимость одной единицы, рублей"
           @input="onInput"
-          @focus="($event.target as HTMLInputElement).select()"
+          @focus="onFocus"
         >
         <span
           class="text-sm font-medium text-muted-foreground"

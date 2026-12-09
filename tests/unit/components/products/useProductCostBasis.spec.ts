@@ -139,6 +139,24 @@ describe('useProductCostBasis — черновик переключения', ()
     expect(basis.isDirty.value).toBe(false)
   })
 
+  it('переключается на цифру с пустым полем, когда считать нечего', () => {
+    const empty: ProductCostResponse = { ...compositionCost(), totalCost: 0, isComplete: false }
+    const { basis } = setup({ cost: empty })
+
+    basis.requestBasis('DirectCost')
+    basis.confirmSwitch()
+
+    expect(basis.amountText.value).toBe('')
+    expect(basis.amountValidation.value.ok).toBe(false)
+  })
+
+  it('не подставляет ноль в поле записанной нулевой цифры', () => {
+    const { basis } = setup({ cost: directCost(0) })
+
+    expect(basis.amountText.value).toBe('')
+    expect(basis.draftBasis.value).toBe('DirectCost')
+  })
+
   it('отмена черновика возвращает записанную цифру', () => {
     const { basis } = setup({ cost: directCost(232) })
 

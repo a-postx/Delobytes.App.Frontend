@@ -5,7 +5,6 @@ import { ref } from 'vue'
 import type { HTMLAttributes } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/ui/tooltip'
-import { useNotification } from '@/composables/useNotification'
 import type { ButtonVariants } from '@/components/ui/button'
 
 interface Props {
@@ -23,7 +22,6 @@ const props = withDefaults(defineProps<Props>(), {
   value: ''
 })
 
-const { success } = useNotification()
 const isCopied = ref<boolean>(false)
 const buttonRef = ref<HTMLElement | null>(null)
 
@@ -57,7 +55,6 @@ const handleCopy = async (): Promise<void> => {
 
     await navigator.clipboard.writeText(text)
     isCopied.value = true
-    success('Скопировано в буфер обмена', 2000)
 
     setTimeout(() => {
       isCopied.value = false
