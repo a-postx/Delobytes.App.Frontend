@@ -32,13 +32,13 @@ export interface UseBomCostPreviewResult {
 }
 
 /**
- * Строка черновика валидна для отправки на бэкенд, если у неё выбран компонент
- * и указано положительное количество. Это защита от гарантированного 422,
- * а не замена валидации в UI перед сохранением (та показывает toast).
+ * Строки черновика, которые можно посчитать: без компонента или с неположительным количеством строка
+ * ещё не описывает позицию состава. Раньше одна такая строка отменяла весь расчёт, и цифры пропадали
+ * у уже введённых позиций, пока пользователь не выберет компонент в новой строке.
  */
-function isDraftValid(lines: PreviewProductBomCostLine[]): boolean {
-  return lines.every(
-    (line) => !!line.componentId && typeof line.quantity === 'number' && line.quantity > 0,
+function priceableLines(lines: PreviewProductBomCostLine[]): PreviewProductBomCostLine[] {
+  return lines.filter(
+    (line) => line.componentId !== '' && Number.isFinite(line.quantity) && line.quantity > 0,
   )
 }
 
@@ -95,9 +95,12 @@ export function useBomCostPreview(
       return
     }
 
-    if (!isDraftValid(lines)) {
-      // Невалидный черновик не отправляем — очищаем предыдущий результат,
-      // чтобы карточки не показывали устаревшую дельту.
+    // Незавершённые строки (компонент ещё не выбран) в расчёт не идут, но и весь расчёт не отменяют:
+    // иначе цифры исчезали бы у уже заполненных позиций, пока пользователь не выберет компонент.
+    const linesToPrice: PreviewProductBomCostLine[] = priceableLines(lines)
+
+    if (linesToPrice.length === 0 && lines.length > 0) {
+      // Готовых строк нет вовсе: считать нечего, поэтому и запрос не нужен
       abortController?.abort()
       abortController = null
       clearState()
@@ -119,7 +122,7 @@ export function useBomCostPreview(
         productId.value,
         // Черновик всегда описывает состав: расчёт по составу нужен и тогда, когда переключение
         // источника ещё не сохранено, а на дату пока действует единая цифра.
-        { lines, asOf: asOfDate.value || undefined, basis: 'Components' },
+        { lines: linesToPrice, asOf: asOfDate.value || undefined, basis: 'Components' },
         controller.signal,
       )
 

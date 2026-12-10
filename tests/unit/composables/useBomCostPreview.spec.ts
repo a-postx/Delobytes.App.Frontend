@@ -190,6 +190,33 @@ describe('useBomCostPreview', () => {
     expect(result.hasPreview.value).toBe(false)
   })
 
+  it('keeps the calculation of filled rows while a new row has no component yet', async () => {
+    previewMock.mockResolvedValue(buildResponse(120, 100))
+
+    await editDraft([
+      { componentId: 'c1', quantity: 2 },
+      { componentId: 'c2', quantity: 3 },
+    ])
+    previewMock.mockClear()
+
+    // Пользователь добавил строку и ещё не выбрал компонент: расчёт по готовым строкам не пропадает
+    await editDraft([
+      { componentId: 'c1', quantity: 2 },
+      { componentId: 'c2', quantity: 3 },
+      { componentId: '', quantity: 1 },
+    ])
+
+    expect(previewMock).toHaveBeenCalledTimes(1)
+    expect(previewMock.mock.calls[0][1]).toMatchObject({
+      lines: [
+        { componentId: 'c1', quantity: 2 },
+        { componentId: 'c2', quantity: 3 },
+      ],
+    })
+    expect(result.hasPreview.value).toBe(true)
+    expect(result.preview.value?.totalCost).toBe(120)
+  })
+
   it('does not send a request when a quantity is not positive', async () => {
     previewMock.mockResolvedValue(buildResponse(120, 100))
 
