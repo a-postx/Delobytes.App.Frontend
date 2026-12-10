@@ -279,6 +279,19 @@ const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
       ),
     },
     {
+      id: 'supplier',
+      accessorFn: (item: ComponentItem) => item.activePrice?.supplierName ?? null,
+      enableSorting: true,
+      enableHiding: true,
+      meta: { title: 'Поставщик' },
+      header: 'Поставщик',
+      cell: ({ row }) => h(
+        'span',
+        { class: 'text-sm' },
+        row.original.activePrice?.supplierName || '—',
+      ),
+    },
+    {
       id: 'quantity',
       accessorFn: (item: ComponentItem) => item.activePrice?.quantity ?? null,
       enableSorting: false,
@@ -315,19 +328,6 @@ const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
         'div',
         { class: 'text-right tabular-nums text-muted-foreground' },
         row.original.activePrice ? formatMoney(unitPriceOf(row.original.activePrice)) : '—',
-      ),
-    },
-    {
-      id: 'supplier',
-      accessorFn: (item: ComponentItem) => item.activePrice?.supplierName ?? null,
-      enableSorting: true,
-      enableHiding: true,
-      meta: { title: 'Поставщик' },
-      header: 'Поставщик',
-      cell: ({ row }) => h(
-        'span',
-        { class: 'text-sm' },
-        row.original.activePrice?.supplierName || '—',
       ),
     },
     {
