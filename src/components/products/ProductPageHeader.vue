@@ -19,8 +19,7 @@ const channelCount = computed<number>(() => channelLinks.value.length)
     <!--
       Плашка товара выровнена по центру двухстрочного блока, а не по его верху: при выравнивании
       по верху она начиналась выше заглавной буквы названия и заканчивалась раньше строки с кодом.
-      Вторая строка собрана группами «Код», «SKU», «Каналы»: значение идёт сразу за подписью,
-      поэтому взгляду не приходится сверять подпись и число с разных концов строки.
+      Вторая строка — код, SKU и артикулы в каналах: подписи к бейджам не нужны, они читаются сами.
     -->
     <div class="flex size-12 shrink-0 items-center justify-center rounded-lg bg-primary/10">
       <Package class="size-6 text-primary" />
@@ -51,13 +50,10 @@ const channelCount = computed<number>(() => channelLinks.value.length)
           <span class="font-mono text-sm text-muted-foreground">{{ product.sku }}</span>
         </span>
 
-        <div
+        <ProductChannelBadges
           v-if="channelCount > 0"
-          class="flex flex-wrap items-center gap-2"
-        >
-          <span class="text-sm text-muted-foreground">Каналы</span>
-          <ProductChannelBadges :links="channelLinks" />
-        </div>
+          :links="channelLinks"
+        />
         <span
           v-else
           class="text-sm text-muted-foreground"

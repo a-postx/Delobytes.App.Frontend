@@ -46,11 +46,11 @@ describe('ProductPageHeader', () => {
     expect(wrapper.classes()).not.toContain('items-start')
   })
 
-  it('показывает каналы продаж артикулами маркетплейсов', () => {
+  it('показывает артикулы каналов без подписи к ним', () => {
     const wrapper = mountHeader()
 
-    expect(wrapper.text()).toContain('Каналы')
     expect(wrapper.text()).toContain('1418684813')
+    expect(wrapper.text()).not.toContain('Каналы')
     expect(wrapper.text()).not.toContain('Каналов нет')
   })
 
