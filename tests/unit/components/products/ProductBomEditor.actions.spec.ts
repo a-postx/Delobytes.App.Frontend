@@ -511,3 +511,40 @@ describe('ProductBomEditor — переход с единой цифры на с
     expect(vi.mocked(toast).error).toHaveBeenCalled()
   })
 })
+
+/**
+ * Состояние полноты расчёта передаётся двумя способами: галочкой у заголовка и подсказкой под
+ * карточками. Второй нужен только когда есть что исправлять — при полном расчёте он дублирует галочку.
+ */
+describe('ProductBomEditor — подсказка о полноте расчёта', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bomGet.mockResolvedValue({ items: SERVER_LINES })
+    componentsGet.mockResolvedValue({ items: COMPONENTS, totalCount: COMPONENTS.length })
+    versionsGet.mockResolvedValue({ items: [] })
+  })
+
+  it('не повторяет текстом то, что уже сказано галочкой', async () => {
+    costGet.mockResolvedValue(COST)
+
+    const { wrapper } = await mountEditor()
+
+    expect(wrapper.find('[aria-label="Себестоимость заполнена"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Все данные для расчёта есть')
+    expect(wrapper.text()).not.toContain('Норма выработки и ставка')
+  })
+
+  it('показывает, что именно закрыть, когда расчёт неполный', async () => {
+    costGet.mockResolvedValue({
+      ...COST,
+      isComplete: false,
+      warnings: [{ type: 'MissingWorkRate', message: 'Норма выработки не задана на дату' }],
+    })
+
+    const { wrapper } = await mountEditor()
+
+    expect(wrapper.find('[aria-label="Себестоимость не заполнена"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Норма выработки и ставка')
+    expect(wrapper.text()).toContain('не заданы')
+  })
+})

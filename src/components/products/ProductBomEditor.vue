@@ -987,39 +987,30 @@ onMounted(() => {
           :is-draft="hasCostBasisChanges"
         />
 
-        <!-- Чек-лист условий расчёта: бейдж выше показывает состояние, здесь — что именно закрыть -->
+        <!--
+          Подсказка нужна только когда расчёт неполный. При полном расчёте состояние передаёт
+          галочка у заголовка: повторять то же самое текстом под карточками — лишний шум.
+        -->
         <div
-          v-if="!isDirectCostMode && costState"
-          :class="[
-            'flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm',
-            isCostComplete ? 'border-border bg-background' : 'border-warning/30 bg-warning/5',
-          ]"
+          v-if="!isDirectCostMode && costState && !isCostComplete"
+          class="flex flex-col gap-1 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm"
         >
           <div
-            v-if="isCostComplete"
+            v-for="row in costReadiness"
+            :key="row.key"
             class="flex items-center gap-2"
           >
-            <Check class="size-4 shrink-0 text-success" />
-            <span class="text-foreground">Все данные для расчёта есть</span>
+            <Check
+              v-if="row.ok"
+              class="size-4 shrink-0 text-success"
+            />
+            <X
+              v-else
+              class="size-4 shrink-0 text-warning"
+            />
+            <span class="text-foreground">{{ row.label }}</span>
+            <span class="ml-auto text-xs text-muted-foreground">{{ row.detail }}</span>
           </div>
-          <template v-else>
-            <div
-              v-for="row in costReadiness"
-              :key="row.key"
-              class="flex items-center gap-2"
-            >
-              <Check
-                v-if="row.ok"
-                class="size-4 shrink-0 text-success"
-              />
-              <X
-                v-else
-                class="size-4 shrink-0 text-warning"
-              />
-              <span class="text-foreground">{{ row.label }}</span>
-              <span class="ml-auto text-xs text-muted-foreground">{{ row.detail }}</span>
-            </div>
-          </template>
         </div>
 
         <!-- Карточки по статьям затрат: «было» видно всегда, «стало» — только при несохранённом черновике -->
