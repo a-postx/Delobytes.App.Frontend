@@ -5,6 +5,7 @@ import type {
   GetProductsParams,
   GetProductsResponse,
   GetProductResponse,
+  GetProductChannelLinksResponse,
   ProductDeletionStatusResponse,
 } from '@/types/products'
 import type {
@@ -60,6 +61,17 @@ export const catalogProductsApi = {
   getById: async (id: string): Promise<GetProductResponse> => {
     const response = await axiosInstance.get<GetProductResponse>(`/api/catalogs/products/${id}`)
     return response.data
+  },
+
+  /**
+   * Содержимое привязок к каналам: баркоды, фото и габариты карточек, как их отдал канал.
+   * Карточка товара этих данных не содержит — вкладка «Каналы продаж» читает их при открытии.
+   */
+  getChannelLinks: async (id: string): Promise<GetProductChannelLinksResponse> => {
+    const response = await axiosInstance.get<GetProductChannelLinksResponse>(
+      `/api/catalogs/products/${id}/channel-links`,
+    )
+    return requireItems<GetProductChannelLinksResponse>(response.data, 'каналы продаж товара')
   },
 
   create: async (data: CreateProductRequest): Promise<CreateProductResponse> => {

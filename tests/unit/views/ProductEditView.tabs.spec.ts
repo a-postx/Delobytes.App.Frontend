@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+﻿import { computed, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -8,6 +8,7 @@ import { ProductStatus } from '@/types/products'
 vi.mock('@/services/api', () => ({
   catalogProductsApi: {
     getById: vi.fn(),
+    getChannelLinks: vi.fn(),
     update: vi.fn(),
   },
 }))
@@ -20,10 +21,12 @@ vi.mock('@/composables/useApi', () => ({
   extractErrorCode: () => undefined,
   extractErrorMessage: (error: any, fallback: string): string =>
     error?.response?.data?.message || fallback,
+  extractFieldErrors: () => undefined,
 }))
 
 vi.mock('@/composables/useApiFailureCopy', () => ({
   describeFailure: () => ({ title: 'err', description: 'err' }),
+  failureMessage: () => 'Сбой загрузки каналов',
 }))
 
 const routeQuery = ref<Record<string, string>>({})
@@ -42,6 +45,13 @@ import { catalogProductsApi } from '@/services/api'
 import ProductEditView from '@/views/ProductEditView.vue'
 
 const getById = catalogProductsApi.getById as ReturnType<typeof vi.fn>
+const getChannelLinks = catalogProductsApi.getChannelLinks as ReturnType<typeof vi.fn>
+
+// Вкладка «Каналы продаж» читает содержимое привязок своим запросом; тесты, которым нужны
+// строки, подставляют ответ явно.
+beforeEach(() => {
+  getChannelLinks.mockResolvedValue({ items: [] })
+})
 
 const productWithChannels: GetProductResponse = {
   id: 'product-1',
@@ -147,10 +157,50 @@ describe('ProductEditView: вкладки', () => {
 
   it('открывает вкладку из query-параметра', async () => {
     routeQuery.value = { tab: 'channels' }
+    getChannelLinks.mockResolvedValue({ items: productWithChannels.channelLinks ?? [] })
+
     const wrapper = await mountWith(productWithChannels)
 
     expect(wrapper.find('.product-channel-summary-row').exists()).toBe(true)
     expect(tabByName(wrapper, 'Каналы продаж').attributes('data-state')).toBe('active')
+  })
+
+  it('загружает содержимое каналов один раз за визит страницы', async () => {
+    getChannelLinks.mockResolvedValue({ items: productWithChannels.channelLinks ?? [] })
+
+    const wrapper = await mountWith(productWithChannels)
+    expect(getChannelLinks).not.toHaveBeenCalled()
+
+    await tabByName(wrapper, 'Каналы продаж').trigger('mousedown')
+    await flushPromises()
+    expect(getChannelLinks).toHaveBeenCalledTimes(1)
+
+    // Возврат на вкладку не перечитывает данные: состояние живёт на странице, а не в табе.
+    await tabByName(wrapper, 'Основные данные').trigger('mousedown')
+    await flushPromises()
+    await tabByName(wrapper, 'Каналы продаж').trigger('mousedown')
+    await flushPromises()
+
+    expect(getChannelLinks).toHaveBeenCalledTimes(1)
+  })
+
+  it('показывает сбой загрузки каналов и повторяет запрос по кнопке', async () => {
+    routeQuery.value = { tab: 'channels' }
+    getChannelLinks.mockRejectedValueOnce({
+      response: { status: 500, data: { code: 'common.unexpected_error', message: 'Сбой' } },
+    })
+
+    const wrapper = await mountWith(productWithChannels)
+
+    expect(wrapper.text()).toContain('Не удалось загрузить каналы продаж')
+
+    getChannelLinks.mockResolvedValue({ items: productWithChannels.channelLinks ?? [] })
+    const retry = wrapper.findAll('button').find(button => button.text().includes('Повторить'))
+    await retry!.trigger('click')
+    await flushPromises()
+
+    expect(getChannelLinks).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('.product-channel-summary-row').exists()).toBe(true)
   })
 
   it('игнорирует неизвестное значение query и открывает «Основные данные»', async () => {

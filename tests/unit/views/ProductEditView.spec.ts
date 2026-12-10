@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+﻿import { computed, ref } from 'vue'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { GetProductResponse } from '@/types/products'
@@ -7,6 +7,7 @@ import { ProductStatus } from '@/types/products'
 vi.mock('@/services/api', () => ({
   catalogProductsApi: {
     getById: vi.fn(),
+    getChannelLinks: vi.fn(),
     update: vi.fn(),
   },
 }))
@@ -20,14 +21,16 @@ vi.mock('@/composables/useApi', () => ({
   extractErrorCode: () => undefined,
   extractErrorMessage: (error: any, fallback: string): string =>
     error?.response?.data?.message || fallback,
+  extractFieldErrors: () => undefined,
 }))
 
 const routeParams = ref<Record<string, string>>({ id: 'product-1' })
+const routeQuery = ref<Record<string, string>>({})
 const routerBack = vi.fn()
 const routerPush = vi.fn()
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ params: routeParams.value, query: {} }),
+  useRoute: () => ({ params: routeParams.value, query: routeQuery.value }),
   useRouter: () => ({ push: routerPush, back: routerBack }),
   // The view registers a leave guard for unsaved changes through the shared composable, so the
   // module mock has to expose the hook. Navigation itself is not under test here, and the stub
@@ -41,6 +44,7 @@ import { catalogProductsApi } from '@/services/api'
 import ProductEditView from '@/views/ProductEditView.vue'
 
 const getById = catalogProductsApi.getById as ReturnType<typeof vi.fn>
+const getChannelLinks = catalogProductsApi.getChannelLinks as ReturnType<typeof vi.fn>
 const update = catalogProductsApi.update as ReturnType<typeof vi.fn>
 
 const baseProduct: GetProductResponse = {
@@ -109,6 +113,13 @@ const mountWith = async (product: GetProductResponse) => {
 const saveButton = (wrapper: ReturnType<typeof factory>) =>
   wrapper.findAll('button').find(b => b.text().includes('Сохранить'))
 
+// Содержимое каналов читается отдельным запросом при активации вкладки: по умолчанию его нет,
+// а тест, которому оно нужно, открывает вкладку через query и подставляет ответ.
+beforeEach(() => {
+  routeQuery.value = {}
+  getChannelLinks.mockResolvedValue({ items: [] })
+})
+
 describe('ProductEditView: канонические поля связанного товара', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -131,6 +142,9 @@ describe('ProductEditView: канонические поля связанног�
   })
 
   it('показывает код товара только для чтения и карточку канала', async () => {
+    routeQuery.value = { tab: 'channels' }
+    getChannelLinks.mockResolvedValue({ items: linkedProduct.channelLinks ?? [] })
+
     const wrapper = await mountWith(linkedProduct)
 
     const code = wrapper.find('#code').element as HTMLInputElement

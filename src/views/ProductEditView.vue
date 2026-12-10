@@ -19,9 +19,11 @@ import ErrorState from '@/components/feedback/ErrorState.vue'
 import { toast } from 'vue-sonner'
 import { catalogProductsApi } from '@/services/api'
 import { extractErrorCode, extractErrorMessage } from '@/composables/useApi'
-import { describeFailure } from '@/composables/useApiFailureCopy'
+import { describeFailure, failureMessage } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
-import type { GetProductResponse } from '@/types/products'
+import { useAsyncResource } from '@/composables/useAsyncResource'
+import type { UseAsyncResource } from '@/composables/useAsyncResource'
+import type { GetProductResponse, GetProductChannelLinksResponse, ProductChannelLink } from '@/types/products'
 import type { ApiError } from '@/types/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { provideDraftRegistry } from '@/composables/usePageDraft'
@@ -58,9 +60,70 @@ const costTabVisited = ref<boolean>(false)
 
 const channelCount = computed<number>(() => product.value?.channelLinks?.length ?? 0)
 
+/**
+ * Содержимое привязок к каналам (баркоды, фото и габариты карточек). Карточка товара отдаёт
+ * только идентичность привязок, поэтому вкладка «Каналы продаж» читает это отдельным запросом
+ * при первом открытии. Состояние живёт на странице, а не во вкладке: вкладка размонтируется при
+ * переключении, и данные не должны перечитываться при каждом возврате.
+ */
+const channelLinks: UseAsyncResource<GetProductChannelLinksResponse> =
+  useAsyncResource<GetProductChannelLinksResponse>({
+    fetcher: () => catalogProductsApi.getChannelLinks(productId.value),
+    fallbackMessage: 'Не удалось загрузить каналы продаж',
+  })
+
+/** Запрос уже отправлялся: повторный вход во вкладку данные не перечитывает. */
+const channelLinksRequested = ref<boolean>(false)
+
+const channelLinkItems = computed<ProductChannelLink[]>(() => channelLinks.data.value?.items ?? [])
+
+const channelLinksLoading = channelLinks.loading
+
+const channelLinksError = computed<string | null>(() => {
+  if (!channelLinks.isLoadingError.value || channelLinks.error.value === null) {
+    return null
+  }
+  return failureMessage(channelLinks.error.value)
+})
+
+const loadChannelLinks = (): void => {
+  if (!productId.value) {
+    return
+  }
+
+  channelLinksRequested.value = true
+  void channelLinks.load()
+}
+
+/**
+ * Повтор после сбоя. Сброс обязателен: без него ресурс остаётся в статусе ошибки, и на время
+ * повторного запроса пользователь видел бы тот же блок ошибки без признака загрузки.
+ */
+const retryChannelLinks = (): void => {
+  channelLinks.reset()
+  loadChannelLinks()
+}
+
+const resetChannelLinks = (): void => {
+  channelLinksRequested.value = false
+  channelLinks.reset()
+}
+
+/** Загружает содержимое каналов ровно один раз за визит страницы. */
+const ensureChannelLinksLoaded = (): void => {
+  if (channelLinksRequested.value) {
+    return
+  }
+
+  loadChannelLinks()
+}
+
 watch(activeTab, (tab: ProductTab) => {
   if (tab === 'cost') {
     costTabVisited.value = true
+  }
+  if (tab === 'channels') {
+    ensureChannelLinksLoaded()
   }
 }, { immediate: true })
 
@@ -165,7 +228,14 @@ watch(() => route.query.tab, (tab) => {
 watch(() => route.params.id, () => {
   resetActiveTabFromQuery()
   costTabVisited.value = false
+  resetChannelLinks()
   void loadProduct()
+
+  // Тот же таб, другой товар: watcher на activeTab не сработает, поэтому содержимое каналов
+  // запрашивается явно.
+  if (activeTab.value === 'channels') {
+    ensureChannelLinksLoaded()
+  }
 })
 
 onMounted(() => {
@@ -281,7 +351,12 @@ onMounted(() => {
           value="channels"
           class="mt-0 border-0 bg-transparent p-0"
         >
-          <ProductChannelsTab :links="product.channelLinks ?? []" />
+          <ProductChannelsTab
+            :links="channelLinkItems"
+            :loading="channelLinksLoading"
+            :error="channelLinksError"
+            @retry="retryChannelLinks"
+          />
         </TabsContent>
 
         <TabsContent

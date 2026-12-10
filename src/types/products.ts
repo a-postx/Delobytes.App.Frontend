@@ -169,7 +169,17 @@ export interface GetProductResponse {
   barcodes?: ProductBarcode[]
   packingUnit?: PackingUnit
   photos?: ProductPhoto[]
+  /**
+   * Идентичность привязок к каналам: канал, внешний артикул, активность. Содержимое карточки
+   * канала (баркоды, фото, габариты) в карточке товара не загружается — его читает вкладка
+   * «Каналы продаж» отдельным запросом. `null` в этих полях означает «не загружено».
+   */
   channelLinks?: ProductChannelLink[]
+}
+
+/** Ответ `GET /api/catalogs/products/{id}/channel-links` — содержимое привязок к каналам. */
+export interface GetProductChannelLinksResponse {
+  items: ProductChannelLink[]
 }
 
 export interface CreateProductRequest {

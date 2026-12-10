@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import ErrorState from '@/components/feedback/ErrorState.vue'
 import {
   Table,
   TableBody,
@@ -47,6 +48,7 @@ import type {
 } from '@/types/bom'
 import { COMPONENT_CATEGORY_LABELS } from '@/types/bom'
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { extractErrorMessage } from '@/composables/useApi'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { useBomChanges } from '@/composables/useBomChanges'
@@ -92,6 +94,11 @@ const serverLines = ref<BomLineItem[]>([])
 const rows = ref<EditableBomRow[]>([])
 const allComponents = ref<ComponentItem[]>([])
 const isLoadingBom = ref<boolean>(true)
+/**
+ * Сбой первой загрузки состава. Пока он есть, редактор не показывает пустой состав: пустая
+ * таблица читается как «состав не задан» и приглашает сохранить заведомо неверные данные.
+ */
+const bomLoadError = ref<string | null>(null)
 
 const unitLabels: Record<Unit, string> = {
   [Unit.Piece]: 'шт.',
@@ -537,17 +544,24 @@ const deltaText = (value: number): string => {
   return `${rounded > 0 ? '+' : ''}${formatMoney(rounded)}`
 }
 
-onMounted(async () => {
+const loadComposition = async (): Promise<void> => {
   isLoadingBom.value = true
+  bomLoadError.value = null
   try {
     await Promise.all([loadBom(), loadComponents()])
-  } catch {
-    toast.error('Не удалось загрузить состав товара')
+  } catch (error: unknown) {
+    // Встроенный блок ошибки вместо toast: у пользователя должна быть кнопка повтора, а не
+    // исчезающий тост над пустой таблицей, которая читается как «состав не задан».
+    bomLoadError.value = extractErrorMessage(error, 'Не удалось загрузить состав товара')
   } finally {
     isLoadingBom.value = false
   }
   await loadCost()
   await loadVersions()
+}
+
+onMounted(() => {
+  void loadComposition()
 })
 
 const selectClass = 'flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/[var(--focus-ring-alpha)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
@@ -602,8 +616,17 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
       v-if="!isCostSourcePending && !isDirectCostMode"
       class="flex flex-col gap-4"
     >
+      <ErrorState
+        v-if="bomLoadError"
+        variant="compact"
+        title="Не удалось загрузить состав товара"
+        :description="bomLoadError"
+        retry-label="Повторить"
+        @retry="loadComposition"
+      />
+
       <div
-        v-if="isLoadingBom"
+        v-else-if="isLoadingBom"
         class="flex flex-col gap-3"
       >
         <Skeleton
