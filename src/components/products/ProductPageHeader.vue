@@ -31,10 +31,10 @@ const channelCount = computed<number>(() => channelLinks.value.length)
         {{ product?.name || 'Редактирование товара' }}
       </h1>
 
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-        <span class="inline-flex items-center gap-1.5">
-          <span>Код</span>
-          <span class="font-mono text-foreground/80">{{ product?.code || '—' }}</span>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="inline-flex items-center gap-2">
+          <span class="text-sm text-muted-foreground">Код</span>
+          <span class="font-mono text-sm text-muted-foreground">{{ product?.code || '—' }}</span>
           <CopyButton
             v-if="product?.code"
             :value="product.code"
@@ -45,20 +45,23 @@ const channelCount = computed<number>(() => channelLinks.value.length)
 
         <span
           v-if="product?.sku"
-          class="inline-flex items-center gap-1.5"
+          class="inline-flex items-center gap-2"
         >
-          <span>SKU</span>
-          <span class="font-mono text-foreground/80">{{ product.sku }}</span>
+          <span class="text-sm text-muted-foreground">SKU</span>
+          <span class="font-mono text-sm text-muted-foreground">{{ product.sku }}</span>
         </span>
 
         <div
           v-if="channelCount > 0"
           class="flex flex-wrap items-center gap-2"
         >
-          <span>Каналы</span>
+          <span class="text-sm text-muted-foreground">Каналы</span>
           <ProductChannelBadges :links="channelLinks" />
         </div>
-        <span v-else>Каналов нет</span>
+        <span
+          v-else
+          class="text-sm text-muted-foreground"
+        >Каналов нет</span>
       </div>
     </div>
   </div>
