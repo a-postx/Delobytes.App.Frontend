@@ -262,10 +262,10 @@ onMounted(() => {
       v-if="isLoading"
       class="flex flex-col gap-6"
     >
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-4">
         <Skeleton class="size-12 rounded-lg" />
-        <div class="flex flex-1 flex-col gap-2">
-          <Skeleton class="h-8 w-64 rounded-md" />
+        <div class="flex flex-1 flex-col gap-1.5">
+          <Skeleton class="h-7 w-64 rounded-md" />
           <Skeleton class="h-5 w-48 rounded-md" />
         </div>
       </div>
