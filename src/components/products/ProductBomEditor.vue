@@ -500,6 +500,16 @@ const draftDelta: ComputedRef<PreviewProductBomCostDelta | null> = computed<Prev
 )
 
 /**
+ * Полоса «стало» появляется только тогда, когда ей есть что показать: идёт пересчёт или уже есть
+ * расчёт черновика. В остальных случаях под плиткой пусто — пояснять пользователю, почему расчёта
+ * нет, не нужно, строки состава перед ним.
+ */
+const showDraftCostStrip: ComputedRef<boolean> = computed<boolean>(
+  () => hasUnsavedChanges.value
+    && (isPreviewLoading.value || (draftCost.value !== null && draftDelta.value !== null)),
+)
+
+/**
  * «Было» при несохранённых правках берём из базы сравнения, посчитанной на сервере в том же
  * снимке, что и дельта. `cost` загружен при открытии и мог устареть, если состав меняли параллельно,
  * тогда разница «было → стало» не сходилась бы.
@@ -1022,7 +1032,7 @@ onMounted(() => {
             <span class="text-xs text-muted-foreground">Материалы</span>
             <span class="text-base font-semibold tabular-nums">{{ formatMoney(savedCost.materialCost) }}</span>
             <div
-              v-if="hasUnsavedChanges"
+              v-if="showDraftCostStrip"
               class="mt-1 pt-2 border-t border-border/60"
             >
               <span
@@ -1049,10 +1059,6 @@ onMounted(() => {
                   {{ deltaText(draftDelta.materialDelta) }}
                 </Badge>
               </div>
-              <span
-                v-else
-                class="text-xs text-muted-foreground"
-              >Расчёт недоступен — проверьте строки состава</span>
             </div>
           </div>
           <!-- Логистика -->
@@ -1060,7 +1066,7 @@ onMounted(() => {
             <span class="text-xs text-muted-foreground">Логистика</span>
             <span class="text-base font-semibold tabular-nums">{{ formatMoney(savedCost.logisticsCost) }}</span>
             <div
-              v-if="hasUnsavedChanges"
+              v-if="showDraftCostStrip"
               class="mt-1 pt-2 border-t border-border/60"
             >
               <span
@@ -1087,10 +1093,6 @@ onMounted(() => {
                   {{ deltaText(draftDelta.logisticsDelta) }}
                 </Badge>
               </div>
-              <span
-                v-else
-                class="text-xs text-muted-foreground"
-              >Расчёт недоступен — проверьте строки состава</span>
             </div>
           </div>
           <!-- Упаковка -->
@@ -1098,7 +1100,7 @@ onMounted(() => {
             <span class="text-xs text-muted-foreground">Упаковка</span>
             <span class="text-base font-semibold tabular-nums">{{ formatMoney(savedCost.packagingCost) }}</span>
             <div
-              v-if="hasUnsavedChanges"
+              v-if="showDraftCostStrip"
               class="mt-1 pt-2 border-t border-border/60"
             >
               <span
@@ -1125,10 +1127,6 @@ onMounted(() => {
                   {{ deltaText(draftDelta.packagingDelta) }}
                 </Badge>
               </div>
-              <span
-                v-else
-                class="text-xs text-muted-foreground"
-              >Расчёт недоступен — проверьте строки состава</span>
             </div>
           </div>
           <!-- Работа: дельта не показываем, состав на неё не влияет -->
@@ -1157,7 +1155,7 @@ onMounted(() => {
             <span class="text-xs text-muted-foreground">Итого</span>
             <span class="text-base font-bold tabular-nums text-primary">{{ formatMoney(savedCost.totalCost) }}</span>
             <div
-              v-if="hasUnsavedChanges"
+              v-if="showDraftCostStrip"
               class="mt-1 pt-2 border-t border-primary/20"
             >
               <span
@@ -1184,10 +1182,6 @@ onMounted(() => {
                   {{ deltaText(draftDelta.totalDelta) }}
                 </Badge>
               </div>
-              <span
-                v-else
-                class="text-xs text-muted-foreground"
-              >Расчёт недоступен — проверьте строки состава</span>
             </div>
           </div>
         </div>

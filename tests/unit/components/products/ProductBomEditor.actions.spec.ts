@@ -458,6 +458,18 @@ describe('ProductBomEditor — переход с единой цифры на с
     expect(wrapper.findAll('.animate-pulse')).toHaveLength(0)
   })
 
+  it('не комментирует отсутствие расчёта, пока строка состава не заполнена', async () => {
+    const { wrapper } = await mountEditor()
+
+    await switchToComposition(wrapper)
+    await buttonsWithText(wrapper, 'Добавить компонент')[0].trigger('click')
+    await flushPromises()
+
+    // Предпросмотр в этом состоянии не отправляется, но и подсказок под плитками быть не должно
+    expect(wrapper.text()).not.toContain('Расчёт недоступен')
+    expect(wrapper.text()).toContain('Итого')
+  })
+
   it('сохраняет набранный состав переключением источника, не отправляя PUT /bom', async () => {
     setBasis.mockResolvedValue({ productId: 'p1', basis: 'Components', directCostId: null, validFrom: '2026-12-10' })
     const { wrapper, draft } = await mountEditor()
