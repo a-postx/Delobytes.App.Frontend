@@ -445,15 +445,17 @@ describe('ProductBomEditor — переход с единой цифры на с
     await flushPromises()
   }
 
-  it('не выдаёт цифры действующей себестоимости за расчёт по составу', async () => {
+  it('показывает карточки с нулями, а не цифры другого режима и не скелетоны', async () => {
     const { wrapper } = await mountEditor()
 
     await switchToComposition(wrapper)
 
-    // После переключения ни итог цифры, ни зелёная готовность не относятся к составу
+    // Ни итог действующей цифры, ни зелёная готовность не относятся к составу
     expect(wrapper.text()).not.toContain('900')
     expect(wrapper.text()).not.toContain('Все данные для расчёта есть')
-    expect(wrapper.text()).toContain('Расчёт по составу появится')
+    // Карточки на месте и пусты: это состояние не «загрузка», скелетоны здесь неуместны
+    expect(wrapper.text()).toContain('Итого')
+    expect(wrapper.findAll('.animate-pulse')).toHaveLength(0)
   })
 
   it('сохраняет набранный состав переключением источника, не отправляя PUT /bom', async () => {

@@ -474,6 +474,19 @@ const {
 
 type CostTotals = Pick<ProductCostResponse, 'materialCost' | 'logisticsCost' | 'packagingCost' | 'laborCost' | 'totalCost'>
 
+/**
+ * Плитки в состоянии «источник переключён, но состав ещё не введён». Это не загрузка и не ожидание
+ * сервера, поэтому скелетоны здесь неуместны: пользователь видит те же карточки, что и всегда,
+ * просто с нулями — их и заполнит расчёт по мере ввода строк.
+ */
+const EMPTY_COST_TOTALS: CostTotals = {
+  materialCost: 0,
+  logisticsCost: 0,
+  packagingCost: 0,
+  laborCost: 0,
+  totalCost: 0,
+}
+
 const isDraftPreviewActive: ComputedRef<boolean> = computed<boolean>(
   () => hasUnsavedChanges.value && hasPreview.value,
 )
@@ -492,14 +505,17 @@ const draftDelta: ComputedRef<PreviewProductBomCostDelta | null> = computed<Prev
  * тогда разница «было → стало» не сходилась бы.
  *
  * Пока источник не переключён, сохранённый `cost` — это расчёт по цифре: его статьи нулевые, а итог
- * равен цифре. Подставлять его как «было» для состава нельзя, поэтому в этом состоянии плитки
- * остаются пустыми до первого ответа предпросмотра.
+ * равен цифре. Такой итог нельзя ни показать, ни прибавить к введённым строкам, поэтому до первого
+ * ответа предпросмотра карточки показывают нули, а не цифры другого режима.
  */
 const savedCost: ComputedRef<CostTotals | null> = computed<CostTotals | null>(() => {
   if (hasUnsavedChanges.value && previewBaseline.value) {
     return previewBaseline.value
   }
-  return isBasisSwitchPending.value ? null : cost.value
+  if (isBasisSwitchPending.value) {
+    return EMPTY_COST_TOTALS
+  }
+  return cost.value
 })
 
 interface CostReadinessRow {
@@ -523,11 +539,6 @@ const costState: ComputedRef<ProductCostResponse | null> = computed<ProductCostR
 
 const isCostComplete: ComputedRef<boolean> = computed<boolean>(
   () => costState.value?.isComplete === true,
-)
-
-/** Ни расчёта по черновику, ни сохранённого расчёта, который относился бы к составу, ещё нет. */
-const isCostAwaitingComposition: ComputedRef<boolean> = computed<boolean>(
-  () => isBasisSwitchPending.value && !isDraftPreviewActive.value,
 )
 
 const warningCount = (type: CostWarningType): number =>
@@ -950,23 +961,6 @@ onMounted(() => {
           :key="n"
           class="h-20 w-full rounded-lg"
         />
-      </div>
-
-      <!-- Источник переключается на состав, но сохранённый расчёт описывает цифру: его цифрам верить нельзя -->
-      <div
-        v-else-if="isCostAwaitingComposition"
-        class="flex flex-col gap-3"
-      >
-        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-          <Skeleton
-            v-for="n in 5"
-            :key="n"
-            class="h-20 w-full rounded-lg"
-          />
-        </div>
-        <p class="text-xs text-muted-foreground">
-          Расчёт по составу появится, как только состав будет заполнен, а переключение источника — сохранено.
-        </p>
       </div>
 
       <template v-else-if="cost">
