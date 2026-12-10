@@ -34,8 +34,9 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { toast } from 'vue-sonner'
-import { componentsApi, bomApi, productCostApi, Unit } from '@/services/api'
-import type { ComponentItem } from '@/services/api'
+import { bomApi, productCostApi } from '@/services/api'
+import type { ComponentItem, Unit } from '@/services/api'
+import { UNIT_LABELS } from '@/utils/units'
 import type {
   BomLineItem,
   ProductCostResponse,
@@ -59,6 +60,7 @@ import { pickLatestCompositionLines } from '@/utils/costBasis'
 import { formatIsoDateOnly } from '@/utils/format'
 import CostBasisSwitch from './CostBasisSwitch.vue'
 import DirectCostSummary from './DirectCostSummary.vue'
+import ComponentCombobox from './ComponentCombobox.vue'
 
 const props = defineProps<{ productId: string; productSku?: string }>()
 
@@ -92,7 +94,12 @@ interface EditableBomRow {
 
 const serverLines = ref<BomLineItem[]>([])
 const rows = ref<EditableBomRow[]>([])
-const allComponents = ref<ComponentItem[]>([])
+/**
+ * Компоненты, выбранные в этом визите. Справочник больше не загружается целиком — только страница
+ * результатов поиска, — поэтому выбранную карточку запоминаем здесь: из неё берутся название,
+ * единица и категория новой строки до сохранения состава.
+ */
+const pickedComponents = ref<Record<string, ComponentItem>>({})
 const isLoadingBom = ref<boolean>(true)
 /**
  * Сбой первой загрузки состава. Пока он есть, редактор не показывает пустой состав: пустая
@@ -100,32 +107,22 @@ const isLoadingBom = ref<boolean>(true)
  */
 const bomLoadError = ref<string | null>(null)
 
-const unitLabels: Record<Unit, string> = {
-  [Unit.Piece]: 'шт.',
-  [Unit.Kg]: 'кг',
-  [Unit.Meter]: 'м',
-  [Unit.Liter]: 'л',
-  [Unit.Ml]: 'мл',
-  [Unit.Gram]: 'г',
-}
-
 const categoryBadgeVariant: Record<ComponentCategory, 'secondary' | 'warning' | 'success'> = {
   Material: 'secondary',
   Logistics: 'warning',
   Packaging: 'success',
 }
 
-const activeComponents = computed<ComponentItem[]>(() => allComponents.value.filter(c => c.isActive))
-
 /**
- * Карточка компонента для строки BOM. Справочник отдаёт актуальную категорию, поэтому сначала
- * ищем там; серверная строка состава нужна как fallback для компонентов, деактивированных
- * и выпавших из справочника.
+ * Карточка компонента для строки BOM. Выбранный в этом визите компонент известен из ответа
+ * комбобокса, а сохранённая строка несёт имя, единицу и категорию с сервера — этого достаточно,
+ * чтобы не держать в памяти весь справочник. Неизвестен только компонент, которого нет ни в одном
+ * из двух источников (например, удалённый из справочника): строка покажет прочерк.
  */
 const componentDisplay = (componentId: string): { name: string; unit: Unit; category: ComponentCategory | null } | null => {
-  const fromCatalog = allComponents.value.find(c => c.id === componentId)
-  if (fromCatalog) {
-    return { name: fromCatalog.name, unit: fromCatalog.unit, category: fromCatalog.category }
+  const picked = pickedComponents.value[componentId]
+  if (picked) {
+    return { name: picked.name, unit: picked.unit, category: picked.category }
   }
   const fromServer = serverLines.value.find(l => l.componentId === componentId)?.component
   if (fromServer) {
@@ -134,10 +131,31 @@ const componentDisplay = (componentId: string): { name: string; unit: Unit; cate
   return null
 }
 
-/** Компоненты, уже выбранные в других строках — исключаются из выбора, чтобы не было дублей. */
-const availableComponentsFor = (row: EditableBomRow): ComponentItem[] => {
-  const usedElsewhere = new Set(rows.value.filter(r => r.key !== row.key).map(r => r.componentId))
-  return activeComponents.value.filter(c => !usedElsewhere.has(c.id) || c.id === row.componentId)
+/** Компоненты, занятые другими строками: их не предлагаем, чтобы не завести дубль. */
+const usedComponentIds = (row: EditableBomRow): string[] =>
+  rows.value
+    .filter(other => other.key !== row.key && other.componentId !== '')
+    .map(other => other.componentId)
+
+/** Подпись под названием компонента в выборе: единица измерения и категория. */
+const componentMeta = (componentId: string): string => {
+  const display = componentDisplay(componentId)
+  if (!display) {
+    return ''
+  }
+  return display.category
+    ? `${UNIT_LABELS[display.unit]} · ${COMPONENT_CATEGORY_LABELS[display.category]}`
+    : UNIT_LABELS[display.unit]
+}
+
+/** Запоминает карточку выбранного компонента: из неё строка берёт название, единицу и категорию. */
+const rememberComponent = (component: ComponentItem): void => {
+  pickedComponents.value = { ...pickedComponents.value, [component.id]: component }
+}
+
+/** Выбор компонента в строке: id уходит в строку, карточка — в память для отображения. */
+const setRowComponent = (row: EditableBomRow, componentId: string): void => {
+  row.componentId = componentId
 }
 
 /** Строки API → строки редактора. Общий маппинг для загрузки состава и отмены правок. */
@@ -154,17 +172,10 @@ const loadBom = async (): Promise<void> => {
   rows.value = toEditableRows(resp.items)
 }
 
-const loadComponents = async (): Promise<void> => {
-  const resp = await componentsApi.getAll()
-  allComponents.value = resp.items
-}
-
 const addRow = (): void => {
-  const used = new Set(rows.value.map(r => r.componentId))
-  const firstFree = activeComponents.value.find(c => !used.has(c.id))
   rows.value.push({
     key: `new-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    componentId: firstFree?.id ?? '',
+    componentId: '',
     quantity: 1,
   })
 }
@@ -279,8 +290,7 @@ const handleSaveBom = async (): Promise<boolean> => {
   try {
     await bomApi.upsert(props.productId, { lines: draftLines.value })
     toast.success('Состав товара сохранён')
-    await loadBom()
-    await loadCost()
+    await Promise.all([loadBom(), loadCost()])
     resetPreview()
     return true
   } catch {
@@ -547,8 +557,11 @@ const deltaText = (value: number): string => {
 const loadComposition = async (): Promise<void> => {
   isLoadingBom.value = true
   bomLoadError.value = null
+  // Два независимых чтения — состав и расчёт. Расчёт делает сервер и от загруженного в браузере
+  // состава не зависит, поэтому ждать его здесь незачем. История единой цифры сюда не входит:
+  // она нужна только карточке цифры, и запрос уходит из watch ниже.
   try {
-    await Promise.all([loadBom(), loadComponents()])
+    await Promise.all([loadBom(), loadCost()])
   } catch (error: unknown) {
     // Встроенный блок ошибки вместо toast: у пользователя должна быть кнопка повтора, а не
     // исчезающий тост над пустой таблицей, которая читается как «состав не задан».
@@ -556,15 +569,33 @@ const loadComposition = async (): Promise<void> => {
   } finally {
     isLoadingBom.value = false
   }
-  await loadCost()
+}
+
+/**
+ * История единой цифры нужна только её карточке: «действует с», «было до сегодня». В режиме
+ * состава эти данные не показываются, поэтому запрос уходит при первом открытии карточки цифры,
+ * а не при каждом открытии таба. После записи источника список обновляет reloadCostBasis.
+ */
+const areVersionsRequested = ref<boolean>(false)
+
+const ensureVersions = async (): Promise<void> => {
+  if (areVersionsRequested.value) {
+    return
+  }
+  areVersionsRequested.value = true
   await loadVersions()
 }
+
+watch(isDirectCostMode, (value: boolean) => {
+  if (value) {
+    void ensureVersions()
+  }
+}, { immediate: true })
+
 
 onMounted(() => {
   void loadComposition()
 })
-
-const selectClass = 'flex h-9 w-full rounded-md border border-input bg-background px-2 py-1 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/[var(--focus-ring-alpha)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50'
 </script>
 
 <template>
@@ -687,25 +718,15 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
                 {{ idx + 1 }}
               </TableCell>
               <TableCell>
-                <select
+                <ComponentCombobox
                   v-if="canWrite"
-                  v-model="row.componentId"
-                  :class="selectClass"
-                >
-                  <option
-                    value=""
-                    disabled
-                  >
-                    Выберите компонент
-                  </option>
-                  <option
-                    v-for="comp in availableComponentsFor(row)"
-                    :key="comp.id"
-                    :value="comp.id"
-                  >
-                    {{ comp.name }}
-                  </option>
-                </select>
+                  :model-value="row.componentId"
+                  :selected-name="componentDisplay(row.componentId)?.name ?? ''"
+                  :selected-meta="componentMeta(row.componentId)"
+                  :exclude-ids="usedComponentIds(row)"
+                  @update:model-value="setRowComponent(row, $event)"
+                  @select="rememberComponent"
+                />
                 <span
                   v-else
                   class="text-sm"
@@ -738,7 +759,7 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
                 >{{ row.quantity }}</span>
               </TableCell>
               <TableCell class="text-right text-sm text-muted-foreground">
-                {{ componentDisplay(row.componentId)?.unit ? unitLabels[componentDisplay(row.componentId)!.unit] : '—' }}
+                {{ componentDisplay(row.componentId)?.unit ? UNIT_LABELS[componentDisplay(row.componentId)!.unit] : '—' }}
               </TableCell>
               <TableCell
                 v-if="canWrite"
@@ -767,19 +788,12 @@ const selectClass = 'flex h-9 w-full rounded-md border border-input bg-backgroun
           variant="outline"
           size="sm"
           class="gap-2"
-          :disabled="activeComponents.length === 0"
           @click="addRow"
         >
           <Plus class="size-4" />
           Добавить компонент
         </Button>
       </div>
-      <p
-        v-if="canWrite && activeComponents.length === 0"
-        class="text-xs text-muted-foreground"
-      >
-        Сначала добавьте компоненты в справочник «Компоненты»
-      </p>
     </div>
 
     <div

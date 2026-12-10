@@ -59,34 +59,35 @@ describe('ProductBomEditor BOM validation', () => {
     expect(validateRows(rows)).toBeNull()
   })
 
-  describe('available components per row (excludes duplicates)', () => {
-    const allComponents = [
-      { id: 'c1', name: 'Ткань', isActive: true },
-      { id: 'c2', name: 'Нить', isActive: true },
-      { id: 'c3', name: 'Коробка', isActive: true },
-    ]
-
-    const availableComponentsFor = (
+  // Повторяет usedComponentIds из ProductBomEditor: комбобокс получает список занятых id и сам
+  // убирает их из выдачи, поэтому дубль нельзя выбрать ни поиском, ни прокруткой списка.
+  describe('components taken by other rows (duplicate guard)', () => {
+    const usedComponentIds = (
       row: EditableBomRow,
       rows: EditableBomRow[],
-    ): typeof allComponents => {
-      const usedElsewhere = new Set(rows.filter(r => r.key !== row.key).map(r => r.componentId))
-      return allComponents.filter(c => !usedElsewhere.has(c.id) || c.id === row.componentId)
-    }
+    ): string[] => rows
+      .filter(other => other.key !== row.key && other.componentId !== '')
+      .map(other => other.componentId)
 
-    it('excludes components already picked in other rows', () => {
+    it('returns the components picked in other rows', () => {
       const rows = [
         { key: 'a', componentId: 'c1', quantity: 1 },
         { key: 'b', componentId: '', quantity: 1 },
       ]
-      const options = availableComponentsFor(rows[1], rows)
-      expect(options.map(c => c.id)).toEqual(['c2', 'c3'])
+      expect(usedComponentIds(rows[1], rows)).toEqual(['c1'])
     })
 
-    it('keeps the row own current component selectable', () => {
+    it('does not treat the row own component as taken', () => {
       const rows = [{ key: 'a', componentId: 'c1', quantity: 1 }]
-      const options = availableComponentsFor(rows[0], rows)
-      expect(options.map(c => c.id)).toContain('c1')
+      expect(usedComponentIds(rows[0], rows)).toEqual([])
+    })
+
+    it('skips rows without a component yet', () => {
+      const rows = [
+        { key: 'a', componentId: '', quantity: 1 },
+        { key: 'b', componentId: '', quantity: 1 },
+      ]
+      expect(usedComponentIds(rows[0], rows)).toEqual([])
     })
   })
 

@@ -49,12 +49,44 @@ import ProductBomEditor from '@/components/products/ProductBomEditor.vue'
 const bomGet = vi.mocked(bomApi.getByProduct)
 const componentsGet = vi.mocked(componentsApi.getAll)
 const costGet = vi.mocked(productCostApi.getCost)
+const versionsGet = vi.mocked(productCostApi.getDirectCostVersions)
 const toastFn = vi.mocked(toast)
 
+/**
+ * Строки состава приходят вместе с карточкой компонента (имя, единица, категория) — редактору
+ * этого достаточно, чтобы показать строку без загрузки всего справочника компонентов.
+ */
 const SERVER_LINES = [
-  { id: 'l1', productId: 'p1', componentId: 'c1', quantity: 2, validFrom: '2024-01-01', validTo: null, createdAt: '2024-01-01' },
-  { id: 'l2', productId: 'p1', componentId: 'c2', quantity: 5, validFrom: '2024-01-01', validTo: null, createdAt: '2024-01-01' },
-  { id: 'l3', productId: 'p1', componentId: 'c3', quantity: 1, validFrom: '2024-01-01', validTo: null, createdAt: '2024-01-01' },
+  {
+    id: 'l1',
+    productId: 'p1',
+    componentId: 'c1',
+    quantity: 2,
+    validFrom: '2024-01-01',
+    validTo: null,
+    createdAt: '2024-01-01',
+    component: { id: 'c1', name: 'Ткань', unit: 'Piece', category: 'Material' },
+  },
+  {
+    id: 'l2',
+    productId: 'p1',
+    componentId: 'c2',
+    quantity: 5,
+    validFrom: '2024-01-01',
+    validTo: null,
+    createdAt: '2024-01-01',
+    component: { id: 'c2', name: 'Нить', unit: 'Meter', category: 'Material' },
+  },
+  {
+    id: 'l3',
+    productId: 'p1',
+    componentId: 'c3',
+    quantity: 1,
+    validFrom: '2024-01-01',
+    validTo: null,
+    createdAt: '2024-01-01',
+    component: { id: 'c3', name: 'Коробка', unit: 'Piece', category: 'Packaging' },
+  },
 ]
 
 const COMPONENTS = [
@@ -131,6 +163,17 @@ describe('ProductBomEditor — регистрация в реестре черн
 
     expect(draft.isDirty.value).toBe(true)
     expect(draft.dirtySections.value[0].label).toBe('Состав и себестоимость')
+  })
+
+  it('не грузит весь справочник компонентов: имена приходят вместе со строками состава', async () => {
+    // Пустая выдача справочника: если бы имена приходили из него, таблица осталась бы без названий
+    componentsGet.mockResolvedValue({ items: [] })
+
+    const { wrapper } = await mountEditor()
+
+    expect(wrapper.text()).toContain('Ткань')
+    expect(wrapper.text()).toContain('Нить')
+    expect(wrapper.text()).toContain('Коробка')
   })
 
   it('discardAll возвращает строки к сохранённому составу', async () => {
@@ -241,6 +284,26 @@ describe('ProductBomEditor — источник до загрузки расчё
     vi.clearAllMocks()
     bomGet.mockResolvedValue({ items: SERVER_LINES })
     componentsGet.mockResolvedValue({ items: COMPONENTS })
+    versionsGet.mockResolvedValue({ items: [] })
+  })
+
+  it('не запрашивает историю единой цифры, пока действует состав', async () => {
+    costGet.mockResolvedValue({ ...COST, basis: 'Components', directCost: 0 })
+    versionsGet.mockClear()
+
+    await mountEditor()
+
+    // История нужна только карточке цифры: в режиме состава её негде показать
+    expect(versionsGet).not.toHaveBeenCalled()
+  })
+
+  it('запрашивает историю единой цифры, когда действует цифра', async () => {
+    costGet.mockResolvedValue({ ...COST, basis: 'DirectCost', directCost: 560 })
+    versionsGet.mockClear()
+
+    await mountEditor()
+
+    expect(versionsGet).toHaveBeenCalledTimes(1)
   })
 
   const basisButtons = (wrapper: ReturnType<typeof mount>) =>
