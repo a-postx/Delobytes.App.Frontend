@@ -138,7 +138,7 @@ const onFocus = (event: FocusEvent): void => {
 
     <div class="flex flex-col gap-2.5">
       <div class="flex flex-col gap-1 rounded-lg border border-border bg-card p-3">
-        <span class="text-xs text-muted-foreground">Было до сегодня</span>
+        <span class="text-xs text-muted-foreground">Предыдущее значение</span>
         <span class="text-base font-semibold tabular-nums">
           {{ previousAmount === null ? '—' : formatMoney(previousAmount) }}
         </span>

@@ -77,7 +77,7 @@ describe('DirectCostSummary', () => {
 
     expect((wrapper.find('input').element as HTMLInputElement).value).toBe('232,00')
     expect(wrapper.text()).toContain('Действует с 14.05.2026')
-    expect(wrapper.text()).toContain('Было до сегодня')
+    expect(wrapper.text()).toContain('Предыдущее значение')
     expect(wrapper.text()).toContain('226.00 ₽')
   })
 
