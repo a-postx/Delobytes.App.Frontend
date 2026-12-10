@@ -123,7 +123,8 @@ describe('useBomCostPreview', () => {
     expect(previewMock).toHaveBeenCalledTimes(1)
     expect(previewMock).toHaveBeenCalledWith(
       'p1',
-      { lines: [{ componentId: 'c1', quantity: 2 }], asOf: '2024-06-01' },
+      // Базис указан явно: черновик считается по составу, даже если переключение ещё не сохранено
+      { lines: [{ componentId: 'c1', quantity: 2 }], asOf: '2024-06-01', basis: 'Components' },
       expect.any(AbortSignal),
     )
     expect(result.hasPreview.value).toBe(true)

@@ -282,6 +282,13 @@ const resetDraftChanges = (): void => {
 // ---------- Сохранение ----------
 
 const handleSaveBom = async (): Promise<boolean> => {
+  // Состав, который вступает в силу только вместе с переключением источника, записывает само
+  // переключение: PUT /basis принимает линии и закрывает цифру той же транзакцией, а отдельный
+  // PUT /bom сервер отвергнет, пока цифра ещё действует.
+  if (isBasisSwitchPending.value) {
+    return validateDraft() && draftLines.value.length > 0
+  }
+
   if (!validateDraft()) {
     return false
   }
@@ -292,8 +299,9 @@ const handleSaveBom = async (): Promise<boolean> => {
     await Promise.all([loadBom(), loadCost()])
     resetPreview()
     return true
-  } catch {
-    toast.error('Не удалось сохранить состав товара')
+  } catch (error: unknown) {
+    // Текст сервера важнее общего: 409 объясняет, что сначала нужно переключить источник расчёта.
+    toast.error(extractErrorMessage(error, 'Не удалось сохранить состав товара'))
     return false
   }
 }
@@ -354,10 +362,24 @@ const loadVersions = async (): Promise<void> => {
 }
 
 /**
- * Состав для возврата к покомпонентному расчёту. Открытых строк у товара с цифрой
- * нет — они закрыты датой переключения, поэтому последняя версия берётся из истории.
+ * Состав для возврата к покомпонентному расчёту. Если пользователь уже правит состав в редакторе,
+ * переключение должно записать именно эти строки: иначе на сервер уйдёт прежний состав из истории,
+ * а набранное пропадёт после перезагрузки. Открытых строк у товара с цифрой нет — они закрыты датой
+ * переключения, поэтому без правок в редакторе последняя версия берётся из истории.
  */
 const loadCompositionForReturn = async (): Promise<SetProductCostBasisItem[]> => {
+  const draft: SetProductCostBasisItem[] = draftLines.value
+    .filter(line => line.componentId !== '' && Number(line.quantity) > 0)
+    .map(line => ({ componentId: line.componentId, quantity: Number(line.quantity) }))
+
+  const draftIsUsable: boolean = draft.length > 0 && draft.length === rows.value.length
+
+  if (hasUnsavedChanges.value) {
+    // Неполный черновик не переключаем: иначе в состав попала бы часть строк, а остальные
+    // молча потерялись бы. Пустой список заставит переключение отказаться от записи.
+    return draftIsUsable ? draft : []
+  }
+
   try {
     const response = await bomApi.getHistory(props.productId)
     return pickLatestCompositionLines(response.items)
@@ -416,12 +438,22 @@ const previousCostFrom = computed<string | null>(() => previousVersion.value?.va
 
 const currentVersionFrom = computed<string | null>(() => versionInForce.value?.validFrom ?? null)
 
+/**
+ * Пользователь уже выбрал расчёт по составу, но переключение ещё не записано: на дату действует
+ * цифра. В этом состоянии сохранённый расчёт описывает не тот источник, который видит пользователь,
+ * поэтому его цифры (нули по статьям и итог цифры) показывать нельзя.
+ */
+const isBasisSwitchPending: ComputedRef<boolean> = computed<boolean>(
+  () => cost.value?.basis === 'DirectCost' && draftBasis.value === 'Components',
+)
+
 // ---------- Живой предпросмотр ----------
 
 /**
  * Передаём черновик только при реальных правках: иначе каждая загрузка состава с сервера
- * запускала бы лишний расчёт с тем же составом. В режиме одной цифры предпросмотр
- * невозможен: бэкенд отвечает 409, потому что состав в расчёте не участвует.
+ * запускала бы лишний расчёт с тем же составом. В режиме одной цифры расчёт по составу не нужен.
+ * Пока переключение на состав не сохранено, предпросмотр всё равно выполняется: запрос несёт
+ * явный базис «по составу», иначе сервер отказывал бы, пока на дату действует цифра.
  */
 const previewDraftLines = computed<PreviewProductBomCostLine[] | null>(() =>
   !isDirectCostMode.value && hasUnsavedChanges.value ? draftLines.value : null,
@@ -458,10 +490,17 @@ const draftDelta: ComputedRef<PreviewProductBomCostDelta | null> = computed<Prev
  * «Было» при несохранённых правках берём из базы сравнения, посчитанной на сервере в том же
  * снимке, что и дельта. `cost` загружен при открытии и мог устареть, если состав меняли параллельно,
  * тогда разница «было → стало» не сходилась бы.
+ *
+ * Пока источник не переключён, сохранённый `cost` — это расчёт по цифре: его статьи нулевые, а итог
+ * равен цифре. Подставлять его как «было» для состава нельзя, поэтому в этом состоянии плитки
+ * остаются пустыми до первого ответа предпросмотра.
  */
-const savedCost: ComputedRef<CostTotals | null> = computed<CostTotals | null>(
-  () => (hasUnsavedChanges.value && previewBaseline.value ? previewBaseline.value : cost.value),
-)
+const savedCost: ComputedRef<CostTotals | null> = computed<CostTotals | null>(() => {
+  if (hasUnsavedChanges.value && previewBaseline.value) {
+    return previewBaseline.value
+  }
+  return isBasisSwitchPending.value ? null : cost.value
+})
 
 interface CostReadinessRow {
   key: string
@@ -472,14 +511,23 @@ interface CostReadinessRow {
 
 /**
  * Полнота берётся из черновика, если он активен: пользователь должен видеть, что получится
- * после сохранения, а не состояние сохранённого состава.
+ * после сохранения, а не состояние сохранённого состава. Пока источник не переключён, сохранённый
+ * расчёт описывает цифру — его полнота ничего не говорит о составе, поэтому состояния нет вовсе.
  */
-const costState: ComputedRef<ProductCostResponse | null> = computed<ProductCostResponse | null>(
-  () => (isDraftPreviewActive.value && draftCost.value ? draftCost.value : cost.value),
-)
+const costState: ComputedRef<ProductCostResponse | null> = computed<ProductCostResponse | null>(() => {
+  if (isDraftPreviewActive.value) {
+    return draftCost.value ?? cost.value
+  }
+  return isBasisSwitchPending.value ? null : cost.value
+})
 
 const isCostComplete: ComputedRef<boolean> = computed<boolean>(
   () => costState.value?.isComplete === true,
+)
+
+/** Ни расчёта по черновику, ни сохранённого расчёта, который относился бы к составу, ещё нет. */
+const isCostAwaitingComposition: ComputedRef<boolean> = computed<boolean>(
+  () => isBasisSwitchPending.value && !isDraftPreviewActive.value,
 )
 
 const warningCount = (type: CostWarningType): number =>
@@ -904,6 +952,23 @@ onMounted(() => {
         />
       </div>
 
+      <!-- Источник переключается на состав, но сохранённый расчёт описывает цифру: его цифрам верить нельзя -->
+      <div
+        v-else-if="isCostAwaitingComposition"
+        class="flex flex-col gap-3"
+      >
+        <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <Skeleton
+            v-for="n in 5"
+            :key="n"
+            class="h-20 w-full rounded-lg"
+          />
+        </div>
+        <p class="text-xs text-muted-foreground">
+          Расчёт по составу появится, как только состав будет заполнен, а переключение источника — сохранено.
+        </p>
+      </div>
+
       <template v-else-if="cost">
         <!-- Себестоимость задана цифрой: разбивки по статьям нет, показываем сумму и прошлую версию -->
         <DirectCostSummary
@@ -920,7 +985,7 @@ onMounted(() => {
 
         <!-- Чек-лист условий расчёта: бейдж выше показывает состояние, здесь — что именно закрыть -->
         <div
-          v-if="!isDirectCostMode"
+          v-if="!isDirectCostMode && costState"
           :class="[
             'flex flex-col gap-1 rounded-lg border px-4 py-3 text-sm',
             isCostComplete ? 'border-border bg-background' : 'border-warning/30 bg-warning/5',

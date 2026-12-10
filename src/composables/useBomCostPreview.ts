@@ -117,7 +117,9 @@ export function useBomCostPreview(
     try {
       const response = await productCostApi.previewCost(
         productId.value,
-        { lines, asOf: asOfDate.value || undefined },
+        // Черновик всегда описывает состав: расчёт по составу нужен и тогда, когда переключение
+        // источника ещё не сохранено, а на дату пока действует единая цифра.
+        { lines, asOf: asOfDate.value || undefined, basis: 'Components' },
         controller.signal,
       )
 

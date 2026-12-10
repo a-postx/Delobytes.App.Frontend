@@ -36,7 +36,7 @@ vi.mock('@/services/api', async (importActual) => {
   return {
     // Unit берём настоящий: подписи единиц измерения в компоненте ключуются его значениями
     Unit: actual.Unit,
-    bomApi: { getByProduct: vi.fn(), upsert: vi.fn() },
+    bomApi: { getByProduct: vi.fn(), upsert: vi.fn(), getHistory: vi.fn() },
     componentsApi: { getAll: vi.fn() },
     productCostApi: { getCost: vi.fn(), previewCost: vi.fn(), getDirectCostVersions: vi.fn(), setBasis: vi.fn() },
   }
@@ -47,9 +47,11 @@ import { toast } from 'vue-sonner'
 import ProductBomEditor from '@/components/products/ProductBomEditor.vue'
 
 const bomGet = vi.mocked(bomApi.getByProduct)
+const bomHistoryGet = vi.mocked(bomApi.getHistory)
 const componentsGet = vi.mocked(componentsApi.getAll)
 const costGet = vi.mocked(productCostApi.getCost)
 const versionsGet = vi.mocked(productCostApi.getDirectCostVersions)
+const setBasis = vi.mocked(productCostApi.setBasis)
 const toastFn = vi.mocked(toast)
 
 /**
@@ -405,5 +407,93 @@ describe('ProductBomEditor — крестик в поле выбора комп�
     expect(
       tableRows(wrapper)[1].find('input[placeholder="Поиск компонента по названию"]').exists(),
     ).toBe(true)
+  })
+})
+
+/**
+ * Переход с единой цифры на расчёт по составу. Пока переключение не сохранено, на сервере действует
+ * цифра: сохранённый расчёт описывает её, а не состав, и записать состав отдельным запросом нельзя.
+ */
+describe('ProductBomEditor — переход с единой цифры на состав', () => {
+  const DIRECT_COST = {
+    ...COST,
+    basis: 'DirectCost',
+    directCost: 900,
+    materialCost: 0,
+    logisticsCost: 0,
+    packagingCost: 0,
+    laborCost: 0,
+    totalCost: 900,
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bomGet.mockResolvedValue({ items: SERVER_LINES })
+    componentsGet.mockResolvedValue({ items: COMPONENTS, totalCount: COMPONENTS.length })
+    versionsGet.mockResolvedValue({ items: [] })
+    bomHistoryGet.mockResolvedValue({ items: SERVER_LINES })
+    costGet.mockResolvedValue(DIRECT_COST)
+  })
+
+  const basisButtons = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll('[role="group"] button')
+
+  const switchToComposition = async (wrapper: ReturnType<typeof mount>): Promise<void> => {
+    const button = basisButtons(wrapper).find(candidate => candidate.text().includes('По составу'))
+    expect(button).toBeTruthy()
+    await button!.trigger('click')
+    await flushPromises()
+  }
+
+  it('не выдаёт цифры действующей себестоимости за расчёт по составу', async () => {
+    const { wrapper } = await mountEditor()
+
+    await switchToComposition(wrapper)
+
+    // После переключения ни итог цифры, ни зелёная готовность не относятся к составу
+    expect(wrapper.text()).not.toContain('900')
+    expect(wrapper.text()).not.toContain('Все данные для расчёта есть')
+    expect(wrapper.text()).toContain('Расчёт по составу появится')
+  })
+
+  it('сохраняет набранный состав переключением источника, не отправляя PUT /bom', async () => {
+    setBasis.mockResolvedValue({ productId: 'p1', basis: 'Components', directCostId: null, validFrom: '2026-12-10' })
+    const { wrapper, draft } = await mountEditor()
+
+    await switchToComposition(wrapper)
+    await tableRows(wrapper)[0].find('input[type="number"]').setValue('4')
+    await flushPromises()
+
+    const saved: boolean = await draft.saveAll()
+    await flushPromises()
+
+    expect(saved).toBe(true)
+    // Состав вступает в силу вместе с переключением: отдельный PUT /bom сервер отвергнет
+    expect(bomApi.upsert).not.toHaveBeenCalled()
+    expect(setBasis).toHaveBeenCalledWith('p1', {
+      basis: 'Components',
+      lines: [
+        { componentId: 'c1', quantity: 4 },
+        { componentId: 'c2', quantity: 5 },
+        { componentId: 'c3', quantity: 1 },
+      ],
+    })
+    // Линии берутся из редактора, а не из истории: иначе набранное пропало бы после перезагрузки
+    expect(bomHistoryGet).not.toHaveBeenCalled()
+  })
+
+  it('не переключает источник, если состав заполнен не полностью', async () => {
+    setBasis.mockResolvedValue({ productId: 'p1', basis: 'Components', directCostId: null, validFrom: '2026-12-10' })
+    const { wrapper, draft } = await mountEditor()
+
+    await switchToComposition(wrapper)
+    await buttonsWithText(wrapper, 'Добавить компонент')[0].trigger('click')
+    await flushPromises()
+
+    await draft.saveAll()
+    await flushPromises()
+
+    expect(setBasis).not.toHaveBeenCalled()
+    expect(vi.mocked(toast).error).toHaveBeenCalled()
   })
 })

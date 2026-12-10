@@ -179,6 +179,12 @@ export interface PreviewProductBomCostLine {
 export interface PreviewProductBomCostRequest {
   lines: PreviewProductBomCostLine[]
   asOf?: string
+  /**
+   * Источник, по которому считается черновик. `Components` нужен, когда пользователь уже выбрал
+   * расчёт по составу, но переключение ещё не сохранено: без него сервер откажет, пока на дату
+   * действует единая цифра, и редактор покажет нули по статьям вместо расчёта.
+   */
+  basis?: CostBasis
 }
 
 /**
