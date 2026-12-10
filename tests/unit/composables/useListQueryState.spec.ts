@@ -63,7 +63,7 @@ afterEach(() => {
 
 describe('useListQueryState', () => {
   it('reads every axis from the address', async () => {
-    await mountAt('/list?q=%20bag%20&status=archived&page=3&size=50&sort=code&dir=asc')
+    await mountAt('/list?search=%20bag%20&status=archived&page=3&size=50&sort=code&dir=asc')
 
     expect(state.search.value).toBe('bag')
     expect(state.searchInput.value).toBe('bag')
@@ -75,7 +75,7 @@ describe('useListQueryState', () => {
   })
 
   it('falls back to defaults for values the page does not accept', async () => {
-    await mountAt('/list?status=bogus&sort=price&dir=sideways&page=0&size=77&q=%20%20')
+    await mountAt('/list?status=bogus&sort=price&dir=sideways&page=0&size=77&search=%20%20')
 
     expect(state.status.value).toBe('active')
     expect(state.sort.value).toBe('updatedAt')
@@ -91,15 +91,15 @@ describe('useListQueryState', () => {
     state.searchInput.value = '  носки  '
     await waitForSearch()
 
-    expect(router.currentRoute.value.query.q).toBe('носки')
+    expect(router.currentRoute.value.query.search).toBe('носки')
     expect(router.currentRoute.value.query.page).toBeUndefined()
     expect(state.search.value).toBe('носки')
   })
 
   it('follows an external navigation without losing the typed value', async () => {
-    const router = await mountAt('/list?q=старое&page=2')
+    const router = await mountAt('/list?search=старое&page=2')
 
-    await router.replace({ query: { q: 'новое', page: '4' } })
+    await router.replace({ query: { search: 'новое', page: '4' } })
     await flushPromises()
 
     expect(state.search.value).toBe('новое')
@@ -169,12 +169,12 @@ describe('useListQueryState', () => {
   })
 
   it('keeps parameters owned by other blocks of the page', async () => {
-    const router = await mountAt('/list?tab=cost&q=bag')
+    const router = await mountAt('/list?tab=cost&ref=mail')
 
     state.setPage(2)
     await flushPromises()
 
-    expect(router.currentRoute.value.query).toMatchObject({ tab: 'cost', q: 'bag', page: '2' })
+    expect(router.currentRoute.value.query).toMatchObject({ tab: 'cost', ref: 'mail', page: '2' })
   })
 
   it('merges writes issued in the same tick instead of losing the first one', async () => {

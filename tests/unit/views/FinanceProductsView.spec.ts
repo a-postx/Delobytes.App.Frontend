@@ -234,7 +234,7 @@ describe('FinanceProductsView', () => {
   it('turns the URL state into one table request', async () => {
     await mountView(
       '/finance/products?period=custom&from=2025-12-01&to=2025-12-31&channel=ch-1'
-      + '&segment=loss&q=bag&sort=returnOnSoldCostPercent&dir=asc&page=2&size=50',
+      + '&segment=loss&search=bag&sort=returnOnSoldCostPercent&dir=asc&page=2&size=50',
     )
 
     expect(getTable).toHaveBeenCalledTimes(1)
@@ -426,7 +426,7 @@ describe('FinanceProductsView', () => {
     expect(segment.wrapper.text()).not.toContain('Без привязки к каталогу')
     segment.wrapper.unmount()
 
-    const searched = await mountView('/finance/products?period=lastMonth&q=bag')
+    const searched = await mountView('/finance/products?period=lastMonth&search=bag')
     expect(searched.wrapper.text()).not.toContain('Без привязки к каталогу')
     searched.wrapper.unmount()
   })

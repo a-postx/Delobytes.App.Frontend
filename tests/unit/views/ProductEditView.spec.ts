@@ -382,7 +382,7 @@ describe('ProductEditView: возврат к каталогу', () => {
   })
 
   it('возвращается по истории, сохраняя выборку списка', async () => {
-    window.history.replaceState({ back: '/catalogs/products?q=%D0%BD%D0%BE%D1%81%D0%BA%D0%B8' }, '')
+    window.history.replaceState({ back: '/catalogs/products?search=%D0%BD%D0%BE%D1%81%D0%BA%D0%B8' }, '')
 
     const wrapper = factory()
     await flushPromises()

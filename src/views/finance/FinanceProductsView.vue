@@ -75,7 +75,7 @@ const segment: ComputedRef<FinanceProductSegment> = computed<FinanceProductSegme
 })
 
 const search: ComputedRef<string | null> = computed<string | null>(() =>
-  normalizeSearch(queryValue(route.query.q) ?? ''),
+  normalizeSearch(queryValue(route.query.search) ?? ''),
 )
 
 const sort: ComputedRef<FinanceProductSortKey> = computed<FinanceProductSortKey>(() => {
@@ -126,7 +126,7 @@ watch(searchInput, (value: string) => {
       return
     }
 
-    updateQuery({ q: next ?? undefined, page: undefined })
+    updateQuery({ search: next ?? undefined, page: undefined })
   }, SEARCH_DEBOUNCE_MS)
 })
 
@@ -376,7 +376,7 @@ function closeProduct(): void {
 }
 
 function resetFilters(): void {
-  updateQuery({ q: undefined, segment: undefined, page: undefined })
+  updateQuery({ search: undefined, segment: undefined, page: undefined })
 }
 
 onUnmounted(() => {

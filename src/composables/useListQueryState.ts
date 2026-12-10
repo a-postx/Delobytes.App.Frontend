@@ -17,7 +17,7 @@ export interface ListQueryKeys {
 }
 
 export const LIST_QUERY_KEYS: ListQueryKeys = {
-  search: 'q',
+  search: 'search',
   status: 'status',
   page: 'page',
   size: 'size',

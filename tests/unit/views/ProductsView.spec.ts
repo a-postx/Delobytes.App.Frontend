@@ -349,7 +349,7 @@ describe('ProductsView address state', () => {
   })
 
   it('restores the selection from the address with a single request', async () => {
-    applyQuery({ q: 'носки', status: 'archived', page: '2', sort: 'sku', dir: 'asc' })
+    applyQuery({ search: 'носки', status: 'archived', page: '2', sort: 'sku', dir: 'asc' })
 
     const wrapper = factory()
     await flushPromises()
@@ -401,7 +401,7 @@ describe('ProductsView address state', () => {
     await flushPromises()
     expect(lastCall()[1]).toMatchObject({ page: 1, search: undefined })
 
-    applyQuery({ q: 'носки', page: '2' })
+    applyQuery({ search: 'носки', page: '2' })
     await flushPromises()
 
     expect(searchField(wrapper).element.value).toBe('носки')
@@ -567,7 +567,7 @@ describe('ProductsView search', () => {
     await vi.advanceTimersByTimeAsync(300)
     await flushPromises()
 
-    expect(routeState.query.q).toBe('носки')
+    expect(routeState.query.search).toBe('носки')
     expect(routeState.query.page).toBeUndefined()
   })
 
