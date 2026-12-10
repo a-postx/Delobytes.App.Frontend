@@ -21,8 +21,11 @@ interface Props {
   modelValue: string
   /** Название выбранного компонента: строка состава знает его даже без загруженного справочника. */
   selectedName?: string
-  /** Уточнение под названием: единица измерения и категория. */
-  selectedMeta?: string
+  /**
+   * Можно ли снять выбор крестиком. У сохранённой строки состава крестик дублирует её кнопку
+   * удаления, поэтому там он не нужен; у ещё не сохранённой строки удалять нечего — только снять выбор.
+   */
+  clearable?: boolean
   /** Компоненты, уже занятые другими строками состава: их не предлагаем. */
   excludeIds?: string[]
   disabled?: boolean
@@ -30,7 +33,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   selectedName: '',
-  selectedMeta: '',
+  clearable: true,
   excludeIds: () => [],
   disabled: false,
 })
@@ -201,21 +204,15 @@ const optionClass = 'flex items-center gap-3 px-3 py-2 text-sm rounded-md cursor
       class="relative flex min-h-[36px] w-full min-w-0 items-center overflow-hidden rounded-md border border-input bg-transparent shadow-sm focus-within:ring-1 focus-within:ring-ring"
       :class="disabled ? 'opacity-60' : ''"
     >
-      <!-- Карточка выбранного компонента -->
+      <!-- Карточка выбранного компонента: одна строка, чтобы поле не раздувало строку таблицы -->
       <template v-if="hasSelection">
-        <div class="flex min-w-0 flex-1 flex-col px-3 py-1.5">
+        <div class="flex min-w-0 flex-1 items-center px-3 py-1.5">
           <span class="truncate text-sm font-medium leading-tight">
             {{ selectedName || 'Компонент выбран' }}
           </span>
-          <span
-            v-if="selectedMeta"
-            class="truncate text-xs text-muted-foreground"
-          >
-            {{ selectedMeta }}
-          </span>
         </div>
         <button
-          v-if="!disabled"
+          v-if="clearable && !disabled"
           type="button"
           class="mr-2 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
           title="Очистить выбор"

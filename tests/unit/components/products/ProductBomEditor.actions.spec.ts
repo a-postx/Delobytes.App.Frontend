@@ -348,3 +348,62 @@ describe('ProductBomEditor — источник до загрузки расчё
     expect(pressedBasis(wrapper)).toContain('По составу')
   })
 })
+
+/**
+ * Крестик в поле выбора снимает выбор, но строку не удаляет. У сохранённой строки он дублировал бы
+ * кнопку удаления строки, поэтому показывается только у строки, добавленной в этом визите.
+ */
+describe('ProductBomEditor — крестик в поле выбора компонента', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    // Один сохранённый компонент: остальные остаются свободными для новой строки
+    bomGet.mockResolvedValue({ items: [SERVER_LINES[0]] })
+    componentsGet.mockResolvedValue({ items: COMPONENTS, totalCount: COMPONENTS.length })
+    costGet.mockResolvedValue(COST)
+    versionsGet.mockResolvedValue({ items: [] })
+    // reka-ui подсвечивает первый элемент списка и просит его в видимую область — в jsdom метода нет
+    Element.prototype.scrollIntoView = vi.fn()
+  })
+
+  const clearButtons = (wrapper: ReturnType<typeof mount>) =>
+    wrapper.findAll('[title="Очистить выбор"]')
+
+  const pickComponent = async (wrapper: ReturnType<typeof mount>, name: string): Promise<void> => {
+    const input = tableRows(wrapper)[1].get('input[placeholder="Поиск компонента по названию"]')
+    await input.trigger('focus')
+    await flushPromises()
+
+    const option = Array.from(document.querySelectorAll('[role="option"]'))
+      .find(element => element.textContent?.includes(name))
+    expect(option).toBeTruthy()
+    option!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await flushPromises()
+  }
+
+  it('не показывает крестик у сохранённой строки состава', async () => {
+    const { wrapper } = await mountEditor()
+
+    expect(tableRows(wrapper)).toHaveLength(1)
+    expect(clearButtons(wrapper)).toHaveLength(0)
+  })
+
+  it('показывает крестик у строки, добавленной в этом визите, и снимает им выбор', async () => {
+    const { wrapper } = await mountEditor()
+
+    await buttonsWithText(wrapper, 'Добавить компонент')[0].trigger('click')
+    await flushPromises()
+    await pickComponent(wrapper, 'Нить')
+
+    expect(clearButtons(wrapper)).toHaveLength(1)
+
+    await clearButtons(wrapper)[0].trigger('click')
+    await flushPromises()
+
+    // Строка остаётся на месте: крестик снимает выбор, а не удаляет строку
+    expect(tableRows(wrapper)).toHaveLength(2)
+    expect(clearButtons(wrapper)).toHaveLength(0)
+    expect(
+      tableRows(wrapper)[1].find('input[placeholder="Поиск компонента по названию"]').exists(),
+    ).toBe(true)
+  })
+})

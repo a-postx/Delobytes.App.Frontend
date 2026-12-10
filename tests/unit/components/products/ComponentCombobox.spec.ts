@@ -34,6 +34,7 @@ let mounted: ReturnType<typeof mount> | null = null
 interface MountOptions {
   modelValue?: string
   selectedName?: string
+  clearable?: boolean
   excludeIds?: string[]
 }
 
@@ -44,6 +45,7 @@ const mountCombobox = (options: MountOptions = {}) => {
     props: {
       modelValue: options.modelValue ?? '',
       selectedName: options.selectedName ?? '',
+      clearable: options.clearable ?? true,
       excludeIds: options.excludeIds ?? [],
     },
     global: {
@@ -175,6 +177,28 @@ describe('ComponentCombobox', () => {
     expect(document.body.textContent).toContain('Нить')
     // Справочник для этого не нужен: название пришло из строки состава
     expect(componentsGet).not.toHaveBeenCalled()
+  })
+
+  it('показывает только название выбранного компонента, одной строкой', async () => {
+    const wrapper = mountCombobox({ modelValue: 'c2', selectedName: 'Нить', clearable: false })
+    await flushPromises()
+
+    // Единица и категория остались только в выдаче списка: в поле они раздували строку таблицы
+    expect(wrapper.text().trim()).toBe('Нить')
+  })
+
+  it('скрывает крестик, когда снимать выбор не нужно', async () => {
+    const wrapper = mountCombobox({ modelValue: 'c2', selectedName: 'Нить', clearable: false })
+    await flushPromises()
+
+    expect(wrapper.find('[title="Очистить выбор"]').exists()).toBe(false)
+  })
+
+  it('показывает крестик, когда выбор можно снять', async () => {
+    const wrapper = mountCombobox({ modelValue: 'c2', selectedName: 'Нить' })
+    await flushPromises()
+
+    expect(wrapper.find('[title="Очистить выбор"]').exists()).toBe(true)
   })
 
   it('очищает выбор, не отправляя повторный select', async () => {

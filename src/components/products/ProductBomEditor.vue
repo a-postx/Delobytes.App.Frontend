@@ -90,6 +90,11 @@ interface EditableBomRow {
   key: string
   componentId: string
   quantity: number | string
+  /**
+   * Строка добавлена в этом визите и ещё не сохранена. У такой строки нет кнопки удаления смысла
+   * ради: пока состав не записан, её достаточно очистить крестиком внутри поля выбора.
+   */
+  isNew: boolean
 }
 
 const serverLines = ref<BomLineItem[]>([])
@@ -137,17 +142,6 @@ const usedComponentIds = (row: EditableBomRow): string[] =>
     .filter(other => other.key !== row.key && other.componentId !== '')
     .map(other => other.componentId)
 
-/** Подпись под названием компонента в выборе: единица измерения и категория. */
-const componentMeta = (componentId: string): string => {
-  const display = componentDisplay(componentId)
-  if (!display) {
-    return ''
-  }
-  return display.category
-    ? `${UNIT_LABELS[display.unit]} · ${COMPONENT_CATEGORY_LABELS[display.category]}`
-    : UNIT_LABELS[display.unit]
-}
-
 /** Запоминает карточку выбранного компонента: из неё строка берёт название, единицу и категорию. */
 const rememberComponent = (component: ComponentItem): void => {
   pickedComponents.value = { ...pickedComponents.value, [component.id]: component }
@@ -158,12 +152,16 @@ const setRowComponent = (row: EditableBomRow, componentId: string): void => {
   row.componentId = componentId
 }
 
-/** Строки API → строки редактора. Общий маппинг для загрузки состава и отмены правок. */
+/**
+ * Строки API → строки редактора. Общий маппинг для загрузки состава и отмены правок.
+ * Сохранённая строка помечается неудаляемой крестиком в поле выбора: у неё есть кнопка удаления строки.
+ */
 const toEditableRows = (lines: BomLineItem[]): EditableBomRow[] =>
   lines.map(line => ({
     key: line.id,
     componentId: line.componentId,
     quantity: line.quantity,
+    isNew: false,
   }))
 
 const loadBom = async (): Promise<void> => {
@@ -177,6 +175,7 @@ const addRow = (): void => {
     key: `new-${Date.now()}-${Math.random().toString(36).slice(2)}`,
     componentId: '',
     quantity: 1,
+    isNew: true,
   })
 }
 
@@ -722,7 +721,7 @@ onMounted(() => {
                   v-if="canWrite"
                   :model-value="row.componentId"
                   :selected-name="componentDisplay(row.componentId)?.name ?? ''"
-                  :selected-meta="componentMeta(row.componentId)"
+                  :clearable="row.isNew"
                   :exclude-ids="usedComponentIds(row)"
                   @update:model-value="setRowComponent(row, $event)"
                   @select="rememberComponent"
