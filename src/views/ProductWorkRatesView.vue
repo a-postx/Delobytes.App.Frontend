@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, onMounted, computed, watch, onUnmounted, h, type VNode } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Tag, Gauge, Pencil, Trash2, X, ChevronDown, ChevronRight, SearchX } from 'lucide-vue-next'
@@ -39,10 +39,16 @@ import {
   type VisibilityState,
 } from '@/components/ui/data-grid'
 import { StatusFilter } from '@/components/ui/status-filter'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from '@/components/ui/select'
 import ProductCombobox from '@/components/products/ProductCombobox.vue'
 import { toast } from 'vue-sonner'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { productWorkRatesApi, catalogProductsApi, workRatesApi } from '@/services/api'
+import { productWorkRatesApi, workRatesApi } from '@/services/api'
 import type {
   ProductWorkRateItem,
   ProductWorkRateStatusCounts,
@@ -52,12 +58,11 @@ import type {
   GetWorkRatesResponse,
   GetProductWorkRatesResponse,
 } from '@/services/api'
-import type { GetProductsResponse } from '@/types/products'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { useApiCall } from '@/composables/useApiCall'
-import { useAsyncResource, useResourceItems } from '@/composables/useAsyncResource'
+import { useAsyncResource } from '@/composables/useAsyncResource'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -90,6 +95,8 @@ interface GridRow {
   productName: string
   productSku: string
   workRateId: string
+  workRateName?: string
+  workRateDailyWage?: number
   assemblyRatePerDay: number
   validFrom: string
   status: ProductWorkRateItem['status']
@@ -221,41 +228,106 @@ const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null
 )
 
 /**
- * Каталог нужен только как признак «есть ли куда заводить норму». Полная выгрузка товаров
- * на открытии страницы не грузится: хватает одной строки со счётчиками. Пока проба не выполнена
- * или завершилась ошибкой, каталог считается непустым — иначе сетевой сбой выглядел бы как
- * «сначала добавьте товары», что неверно.
+ * Подписи строк приходят с сервера (`workRateName`/`workRateDailyWage`), поэтому на открытии
+ * страницы справочник ставок не грузится: пользователь пришёл смотреть нормы, а не менять ставки.
+ * Список нужен только диалогам, и запрашивается по факту их открытия — один раз за жизнь страницы.
+ * 50 — стандартная страница справочника; ставки короткие, дальше неё он не растёт.
  */
-const catalogProbeResource = useAsyncResource<GetProductsResponse>({
-  fetcher: () => catalogProductsApi.getAll(undefined, { page: 1, pageSize: 1, includeCounts: true }),
-  fallbackMessage: 'Не удалось проверить каталог товаров',
-})
-
-const hasEmptyCatalog: ComputedRef<boolean> = computed<boolean>(
-  () =>
-    catalogProbeResource.data.value !== null &&
-    (catalogProbeResource.data.value.statusCounts?.all ?? 0) === 0,
-)
-
-/**
- * Справочник нужен странице для подписей строк и выбора «Ставка работы», а пагинация на бэкенде
- * обязательна. Берём одну стандартную страницу (50 — он же дефолт `pageSize`): ставки — короткий
- * справочник. Если он перерастёт страницу, подпись строки деградирует до обрезанного id
- * (`workRateLabel`), а не молча покажет чужую ставку.
- */
-const WORK_RATES_LOOKUP_PAGE_SIZE = 50
+const ACTIVE_WORK_RATES_PAGE_SIZE = 50
 
 const workRatesResource = useAsyncResource<GetWorkRatesResponse>({
   fetcher: () => workRatesApi.getAll({
+    isActive: true,
     page: 1,
-    pageSize: WORK_RATES_LOOKUP_PAGE_SIZE,
+    pageSize: ACTIVE_WORK_RATES_PAGE_SIZE,
     sortBy: 'name',
     sortDir: 'asc',
   }),
   fallbackMessage: 'Не удалось загрузить ставки работ',
+  immediate: false,
 })
 
-const workRates: ComputedRef<WorkRateItem[]> = useResourceItems<WorkRateItem>(workRatesResource.data)
+const activeRates = computed<WorkRateItem[]>(() => workRatesResource.data.value?.items ?? [])
+const isRatesLoading = computed<boolean>(
+  () => workRatesResource.fetching.value && workRatesResource.data.value === null,
+)
+const ratesError = computed<ApiError | null>(() => workRatesResource.error.value)
+
+/** Ставка, к которой привязана открытая версия: её подпись известна из строки до загрузки списка. */
+const formRateFallback = ref<{ id: string; name: string; dailyWage: number } | null>(null)
+
+/**
+ * Намеренная подгрузка при открытии диалога, без ожидания: диалог показывается сразу, поле
+ * «Ставка работы» на это время disabled с текстом «Загрузка…». Повторное открытие ничего не
+ * перезапрашивает — `data` уже заполнена.
+ */
+const ensureActiveRates = (): void => {
+  if (workRatesResource.data.value !== null || workRatesResource.fetching.value) {
+    return
+  }
+  void workRatesResource.load()
+}
+
+const reloadActiveRates = (): void => {
+  void workRatesResource.load()
+}
+
+const rateLabel = (rate: WorkRateItem): string =>
+  `${rate.name} · ${formatMoney(rate.dailyWage)}/день`
+
+const rateById = (id: string): WorkRateItem | undefined =>
+  activeRates.value.find(rate => rate.id === id)
+
+/**
+ * Текст триггера Select. Пока список не пришёл, значение может быть известно из строки —
+ * тогда показываем его, а не «Загрузка…»: это и есть частый сценарий «из строки».
+ */
+const selectedRateLabel = computed<string>(() => {
+  const id = form.value.workRateId
+  if (id === '') {
+    return ''
+  }
+  const rate = rateById(id)
+  if (rate) {
+    return rateLabel(rate)
+  }
+  if (formRateFallback.value && formRateFallback.value.id === id) {
+    return `${formRateFallback.value.name} · ${formatMoney(formRateFallback.value.dailyWage)}/день`
+  }
+  return ''
+})
+
+const editRateLabel = computed<string>(() => {
+  const id = editForm.value.workRateId
+  if (id === '') {
+    return ''
+  }
+  const rate = rateById(id)
+  if (rate) {
+    return rateLabel(rate)
+  }
+  const target = editTarget.value
+  if (target && target.workRateId === id) {
+    const name = target.workRateName ?? `${id.slice(0, 8)}...`
+    return `${name} · ${formatMoney(target.workRateDailyWage ?? 0)}/день`
+  }
+  return ''
+})
+
+/** Пока список грузится, триггер не открывается: пустой поповер выглядел бы как «ставок нет». */
+const ratesUnavailable = computed<boolean>(
+  () => isRatesLoading.value || activeRates.value.length === 0,
+)
+
+const ratePlaceholder = computed<string>(() => {
+  if (isRatesLoading.value) {
+    return 'Загрузка…'
+  }
+  if (ratesError.value) {
+    return 'Не удалось загрузить'
+  }
+  return 'Нет активных ставок'
+})
 
 const conflictMessage = 'Запись была изменена другим пользователем. Закройте диалог и попробуйте снова.'
 
@@ -319,7 +391,9 @@ const loadRates = async (): Promise<void> => {
 }
 
 onMounted(async () => {
-  await Promise.all([loadRates(), workRatesResource.load(), catalogProbeResource.load()])
+  // На открытии страницы грузятся только сами нормы: справочник ставок нужен лишь диалогам
+  // (ensureActiveRates), а каталог товаров запрашивает сам диалог при открытии списка.
+  await loadRates()
   expandDeepLinkedProduct()
 })
 
@@ -424,16 +498,6 @@ onUnmounted(() => {
   }
 })
 
-const activeWorkRates = (): WorkRateItem[] => workRates.value.filter(rate => rate.isActive)
-
-const workRateLabel = (id: string): string => {
-  const rate = workRates.value.find(item => item.id === id)
-  if (!rate) {
-    return id.slice(0, 8) + '...'
-  }
-  return `${rate.name} (${formatMoney(rate.dailyWage)}/день)`
-}
-
 /**
  * Строки грида: одна родительская строка на товар, версии — её подстроки. Отдельная строка-переключатель
  * истории не нужна, поэтому раскрытие живёт в `expanded` и в модели строк TanStack.
@@ -447,6 +511,8 @@ const gridRows = computed<GridRow[]>(() => groups.value.map((group: WorkRateGrou
     productName: group.productName,
     productSku: group.productSku,
     workRateId: newest?.workRateId ?? '',
+    workRateName: newest?.workRateName,
+    workRateDailyWage: newest?.workRateDailyWage,
     assemblyRatePerDay: newest?.assemblyRatePerDay ?? 0,
     validFrom: newest?.validFrom ?? '',
     status: newest?.status ?? 'Active',
@@ -466,6 +532,8 @@ const subRowsOf = (row: GridRow): GridRow[] | undefined => {
     productName: version.productName,
     productSku: version.productSku,
     workRateId: version.workRateId,
+    workRateName: version.workRateName,
+    workRateDailyWage: version.workRateDailyWage,
     assemblyRatePerDay: version.assemblyRatePerDay,
     validFrom: version.validFrom,
     status: version.status,
@@ -512,7 +580,13 @@ const renderProductName = (row: GridRow): VNode => {
   )
 }
 
-const rateLabelOf = (row: GridRow): string => (row.workRateId ? workRateLabel(row.workRateId) : '—')
+const rateLabelOf = (row: GridRow): string => {
+  if (!row.workRateId) {
+    return '—'
+  }
+  const name = row.workRateName ?? `${row.workRateId.slice(0, 8)}...`
+  return `${name} (${formatMoney(row.workRateDailyWage ?? 0)}/день)`
+}
 
 const actionsFor = (row: GridRow): VNode | null => {
   if (!canWrite.value || row.isVersionRow) {
@@ -672,15 +746,17 @@ const deletionSummary = computed<string>(() => {
 })
 
 const resetCreateForm = (): void => {
+  formRateFallback.value = null
   form.value = {
     productId: '',
-    workRateId: activeWorkRates()[0]?.id ?? '',
+    workRateId: activeRates.value[0]?.id ?? '',
     assemblyRatePerDay: 0,
     validFrom: nextFreeDate(items.value, undefined, today()),
   }
 }
 
 const openCreate = (): void => {
+  ensureActiveRates()
   resetCreateForm()
   isProductLocked.value = false
   lockedProductName.value = ''
@@ -689,6 +765,12 @@ const openCreate = (): void => {
 
 /** Новая версия по строке: товар и текущая ставка подставляются, дата — первая свободная. */
 const openNewRate = (item: ProductWorkRateItem): void => {
+  ensureActiveRates()
+  formRateFallback.value = {
+    id: item.workRateId,
+    name: item.workRateName ?? `${item.workRateId.slice(0, 8)}...`,
+    dailyWage: item.workRateDailyWage ?? 0,
+  }
   form.value = {
     productId: item.productId,
     workRateId: item.workRateId,
@@ -702,6 +784,7 @@ const openNewRate = (item: ProductWorkRateItem): void => {
 
 /** Завод нормы товару без действующей версии: дата тоже подставляется, чтобы не ловить 409. */
 const openCreateForProduct = (productId: string, label: string): void => {
+  ensureActiveRates()
   resetCreateForm()
   form.value = {
     ...form.value,
@@ -714,6 +797,7 @@ const openCreateForProduct = (productId: string, label: string): void => {
 }
 
 const openEdit = (item: ProductWorkRateItem): void => {
+  ensureActiveRates()
   editTarget.value = item
   editForm.value = {
     workRateId: item.workRateId,
@@ -722,6 +806,16 @@ const openEdit = (item: ProductWorkRateItem): void => {
   }
   editDialogOpen.value = true
 }
+
+/**
+ * Первая активная ставка подставляется, когда справочник пришёл уже после открытия диалога —
+ * но только если пользователь ещё ничего не выбрал.
+ */
+watch(activeRates, (rates: WorkRateItem[]) => {
+  if (createDialogOpen.value && form.value.workRateId === '' && rates.length > 0) {
+    form.value.workRateId = rates[0].id
+  }
+})
 
 const openDelete = (item: ProductWorkRateItem): void => {
   deleteTarget.value = item
@@ -815,18 +909,16 @@ const handleDelete = async (): Promise<void> => {
 const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[480px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto overflow-x-hidden'
 const fieldClass = 'flex min-w-0 flex-col gap-1'
 const inputClass = 'mt-1'
-const selectClass = 'mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-1 focus:ring-ring/[var(--focus-ring-alpha)]'
 
 /**
  * Заголовок и описание пустого состояния нужны и пропсам грида, и его слоту `#empty`:
  * кастомный слот полностью замещает дефолтный, вместе с иконкой и текстами.
+ * Текст нейтрален: есть ли товары в каталоге, страница не проверяет — это объясняет
+ * поиск товара в диалоге создания, когда пользователь до него дойдёт.
  */
-const emptyText = computed<string>(() => {
-  if (hasEmptyCatalog.value) {
-    return 'Сначала добавьте товары в систему'
-  }
-  return statusFilter.value === 'inactive' ? 'Нет товаров с историей норм' : 'Нормы выработки не добавлены'
-})
+const emptyText = computed<string>(() =>
+  statusFilter.value === 'inactive' ? 'Нет товаров с историей норм' : 'Норм выработки пока нет',
+)
 
 </script>
 
@@ -845,7 +937,6 @@ const emptyText = computed<string>(() => {
       </div>
       <Button
         v-if="canWrite"
-        :disabled="hasEmptyCatalog"
         class="gap-2"
         @click="openCreate"
       >
@@ -960,7 +1051,7 @@ const emptyText = computed<string>(() => {
             {{ emptyText }}
           </p>
           <Button
-            v-if="canWrite && statusFilter !== 'inactive' && !hasEmptyCatalog"
+            v-if="canWrite && statusFilter !== 'inactive'"
             variant="outline"
             size="sm"
             class="gap-2"
@@ -968,6 +1059,15 @@ const emptyText = computed<string>(() => {
           >
             <Plus class="size-4" /> Добавить первую
           </Button>
+          <p class="text-xs text-muted-foreground">
+            Если товаров ещё нет, начните с
+            <RouterLink
+              to="/catalogs/products"
+              class="text-primary hover:underline"
+            >
+              каталога товаров
+            </RouterLink>.
+          </p>
         </div>
       </template>
     </DataGrid>
@@ -1012,26 +1112,47 @@ const emptyText = computed<string>(() => {
 
             <div :class="fieldClass">
               <Label>Ставка работы *</Label>
-              <select
+              <Select
                 v-model="form.workRateId"
-                :class="selectClass"
+                :disabled="ratesUnavailable"
               >
-                <option
-                  v-if="activeWorkRates().length === 0"
-                  value=""
+                <SelectTrigger
+                  class="mt-1"
+                  aria-label="Ставка работы"
                 >
-                  Нет активных ставок
-                </option>
-                <option
-                  v-for="r in activeWorkRates()"
-                  :key="r.id"
-                  :value="r.id"
-                >
-                  {{ r.name }} ({{ formatMoney(r.dailyWage) }}/день)
-                </option>
-              </select>
+                  <span
+                    data-slot="select-value"
+                    class="min-w-0 truncate text-sm"
+                    :class="selectedRateLabel ? '' : 'text-muted-foreground'"
+                  >
+                    {{ selectedRateLabel || ratePlaceholder }}
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="r in activeRates"
+                    :key="r.id"
+                    :value="r.id"
+                  >
+                    {{ r.name }} · {{ formatMoney(r.dailyWage) }}/день
+                  </SelectItem>
+                </SelectContent>
+              </Select>
               <p
-                v-if="activeWorkRates().length === 0"
+                v-if="ratesError"
+                class="text-xs text-destructive"
+              >
+                Не удалось загрузить ставки.
+                <button
+                  type="button"
+                  class="underline underline-offset-2 hover:text-foreground"
+                  @click="reloadActiveRates"
+                >
+                  Повторить
+                </button>
+              </p>
+              <p
+                v-else-if="!isRatesLoading && activeRates.length === 0"
                 class="text-xs text-destructive"
               >
                 Сначала добавьте ставку работы в справочнике «Нормы выработки».
@@ -1122,25 +1243,40 @@ const emptyText = computed<string>(() => {
 
             <div :class="fieldClass">
               <Label for="edit-work-rate">Ставка работы *</Label>
-              <select
-                id="edit-work-rate"
+              <Select
                 v-model="editForm.workRateId"
-                :class="selectClass"
+                :disabled="isRatesLoading"
               >
-                <option
-                  v-if="editTarget && !activeWorkRates().some(r => r.id === editTarget!.workRateId)"
-                  :value="editTarget.workRateId"
+                <SelectTrigger
+                  id="edit-work-rate"
+                  class="mt-1"
+                  aria-label="Ставка работы"
                 >
-                  {{ workRateLabel(editTarget.workRateId) }} (неактивна)
-                </option>
-                <option
-                  v-for="r in activeWorkRates()"
-                  :key="r.id"
-                  :value="r.id"
-                >
-                  {{ r.name }} ({{ formatMoney(r.dailyWage) }}/день)
-                </option>
-              </select>
+                  <span
+                    data-slot="select-value"
+                    class="min-w-0 truncate text-sm"
+                    :class="editRateLabel ? '' : 'text-muted-foreground'"
+                  >
+                    {{ editRateLabel || ratePlaceholder }}
+                  </span>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-if="editTarget && !rateById(editTarget.workRateId)"
+                    :value="editTarget.workRateId"
+                  >
+                    {{ editTarget.workRateName ?? `${editTarget.workRateId.slice(0, 8)}...` }}
+                    · {{ formatMoney(editTarget.workRateDailyWage ?? 0) }}/день (неактивна)
+                  </SelectItem>
+                  <SelectItem
+                    v-for="r in activeRates"
+                    :key="r.id"
+                    :value="r.id"
+                  >
+                    {{ r.name }} · {{ formatMoney(r.dailyWage) }}/день
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div :class="fieldClass">
@@ -1225,3 +1361,5 @@ const emptyText = computed<string>(() => {
     </AlertDialogRoot>
   </div>
 </template>
+
+

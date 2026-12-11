@@ -262,6 +262,13 @@ export interface ProductWorkRateItem {
   productName: string
   productSku: string
   workRateId: string
+  /**
+   * Название ставки работы, разрешённое на сервере. Список норм не грузит справочник ставок,
+   * поэтому подпись строки и диалога берётся отсюда.
+   */
+  workRateName?: string
+  /** Дневная ставка действующей версии ставки; 0, если действующей версии нет. */
+  workRateDailyWage?: number
   assemblyRatePerDay: number
   validFrom: string
   status: ProductWorkRateStatus

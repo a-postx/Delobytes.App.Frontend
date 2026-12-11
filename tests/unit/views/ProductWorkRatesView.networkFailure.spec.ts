@@ -47,12 +47,11 @@ vi.mock('vue-router', async (importOriginal) => {
   }
 })
 
-import { productWorkRatesApi, catalogProductsApi, workRatesApi } from '@/services/api'
+import { productWorkRatesApi, workRatesApi } from '@/services/api'
 import AppErrorBoundary from '@/components/feedback/AppErrorBoundary.vue'
 import ProductWorkRatesView from '@/views/ProductWorkRatesView.vue'
 
 const getRates = productWorkRatesApi.getAll as ReturnType<typeof vi.fn>
-const getCatalogProbe = catalogProductsApi.getAll as ReturnType<typeof vi.fn>
 const getWorkRates = workRatesApi.getAll as ReturnType<typeof vi.fn>
 
 const PassthroughStub = defineComponent({ template: '<div><slot /></div>' })
@@ -99,10 +98,11 @@ const stubs = {
 }
 
 /**
- * R5.3: productWorkRatesApi.getAll отклоняется отдельно от catalogProductsApi.getAll и workRatesApi.getAll.
- * До исправления единый Promise.all в onMounted связывал все три загрузки: отказ одной рушил
- * другие две. Тест проверяет, что теперь они независимы: неудачный getAll норм
- * не должен мешать загрузке ставок работы и пробы каталога, и обратно.
+ * R5.3: productWorkRatesApi.getAll отклоняется отдельно от остальных загрузок страницы.
+ * До исправления единый Promise.all в onMounted связывал загрузки: отказ одной рушил
+ * другую. Теперь на монтировании грузятся только сами нормы: справочник ставок нужен
+ * лишь диалогам, а каталог товаров страница не запрашивает вовсе — его подгружает
+ * ProductCombobox при открытии списка.
  */
 const mountInsideBoundary = () =>
   mount(AppErrorBoundary, {
@@ -113,7 +113,6 @@ const mountInsideBoundary = () =>
 describe('ProductWorkRatesView — деградация при недоступном backend', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getCatalogProbe.mockResolvedValue({ items: [], statusCounts: { active: 1, inactive: 0, all: 1 } })
     getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', dailyWage: 2000, isActive: true, createdAt: '2024-01-01T00:00:00Z' }] })
   })
 
@@ -127,15 +126,14 @@ describe('ProductWorkRatesView — деградация при недоступ�
     expect(wrapper.text()).toContain('Нормы выработки')
   })
 
-  it('обе остальные загрузки доходят до конца независимо от отклонённого productWorkRatesApi.getAll', async () => {
+  it('отказ норм не запускает загрузку справочника ставок', async () => {
     getRates.mockRejectedValue({ message: 'Network Error' })
 
     mountInsideBoundary()
     await flushPromises()
 
     expect(getRates).toHaveBeenCalledTimes(1)
-    expect(getCatalogProbe).toHaveBeenCalledTimes(1)
-    expect(getWorkRates).toHaveBeenCalledTimes(1)
+    expect(getWorkRates).not.toHaveBeenCalled()
   })
 
   it('показывает встроенный блок ошибки с retry вместо тихого отказа', async () => {
@@ -171,15 +169,5 @@ describe('ProductWorkRatesView — деградация при недоступ�
     expect(getRates).toHaveBeenCalledTimes(2)
     expect(wrapper.text()).not.toContain('Нет связи с сервером')
   })
-
-  it('не падает, если вместо норм выработки рушится загрузка справочника товаров', async () => {
-    getRates.mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 25, statusCounts: { active: 0, inactive: 0, all: 0 } })
-    getCatalogProbe.mockRejectedValue({ message: 'Network Error' })
-
-    const wrapper = mountInsideBoundary()
-    await flushPromises()
-
-    expect(wrapper.text()).not.toContain('Не удалось отобразить раздел')
-    expect(getWorkRates).toHaveBeenCalledTimes(1)
-  })
 })
+

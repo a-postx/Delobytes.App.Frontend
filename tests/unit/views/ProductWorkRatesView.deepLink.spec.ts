@@ -48,11 +48,10 @@ vi.mock('vue-router', async (importOriginal) => {
   }
 })
 
-import { productWorkRatesApi, catalogProductsApi, workRatesApi } from '@/services/api'
+import { productWorkRatesApi, workRatesApi } from '@/services/api'
 import ProductWorkRatesView from '@/views/ProductWorkRatesView.vue'
 
 const getRates = productWorkRatesApi.getAll as ReturnType<typeof vi.fn>
-const getCatalogProbe = catalogProductsApi.getAll as ReturnType<typeof vi.fn>
 const getWorkRates = workRatesApi.getAll as ReturnType<typeof vi.fn>
 
 const PassthroughStub = defineComponent({ template: '<div><slot /></div>' })
@@ -130,7 +129,6 @@ describe('ProductWorkRatesView — вход из карточки себесто
       pageSize: 25,
       statusCounts: { active: 1, inactive: 0, all: 1 },
     })
-    getCatalogProbe.mockResolvedValue({ items: [], statusCounts: { active: 1, inactive: 0, all: 1 } })
     getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', dailyWage: 2000, isActive: true, createdAt: '2024-01-01' }] })
   })
 

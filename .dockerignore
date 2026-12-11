@@ -1,0 +1,19 @@
+# Зависимости и артефакты предыдущей сборки: в builder-стадии создаются заново.
+node_modules
+dist
+dist-ssr
+coverage
+
+# История репозитория и локальная конфигурация CI: в образ не нужны.
+.git
+.github
+
+# Локальные служебные каталоги, метаданные IDE и логи.
+.gigatool
+.vscode
+.idea
+.DS_Store
+*.log
+
+# .env.production и .env.development намеренно не исключены: значения VITE_*
+# зашиваются в бандл на этапе vite build.
