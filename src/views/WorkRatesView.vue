@@ -178,9 +178,9 @@ const isVersionDateInPast = computed<boolean>(() => {
 const formatDate = (d: string): string =>
   new Date(d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
-const wageOf = (item: WorkRateItem): number => item.activeVersion?.dailyWage ?? item.dailyWage
+const wageOf = (item: WorkRateItem): number => item.activeVersion?.dailyWage ?? 0
 
-const validFromOf = (item: WorkRateItem): string => item.activeVersion?.validFrom ?? item.validFrom
+const validFromOf = (item: WorkRateItem): string => item.activeVersion?.validFrom ?? ''
 
 const columns = computed<ColumnDef<WorkRateItem, unknown>[]>(() => {
   const definitions: ColumnDef<WorkRateItem, unknown>[] = [

@@ -300,8 +300,6 @@ describe('Catalogs API - Stage 7 & 8', () => {
           {
             id: '1',
             name: 'Standard Rate',
-            dailyWage: 2000,
-            validFrom: '2024-01-01',
             activeVersion: {
               id: 'v1',
               dailyWage: 2000,
@@ -319,7 +317,6 @@ describe('Catalogs API - Stage 7 & 8', () => {
 
       expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/work-rates')
       expect(result).toEqual(mockResponse)
-      expect(result.items[0].dailyWage).toBe(2000)
       expect(result.items[0].activeVersion?.dailyWage).toBe(2000)
     })
 
@@ -327,8 +324,6 @@ describe('Catalogs API - Stage 7 & 8', () => {
       const newRate: WorkRateItem = {
         id: '2',
         name: 'Premium Rate',
-        dailyWage: 3000,
-        validFrom: '2024-02-01',
         activeVersion: {
           id: 'v2',
           dailyWage: 3000,
@@ -350,7 +345,7 @@ describe('Catalogs API - Stage 7 & 8', () => {
 
       expect(axiosInstance.post).toHaveBeenCalledWith('/api/catalogs/work-rates', payload)
       expect(result).toEqual(newRate)
-      expect(result.dailyWage).toBe(3000)
+      expect(result.activeVersion?.dailyWage).toBe(3000)
     })
 
     it('should update a work rate', async () => {

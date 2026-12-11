@@ -181,10 +181,6 @@ export interface WorkRateVersionDto {
 export interface WorkRateItem {
   id: string
   name: string
-  /** Сохранено для обратной совместимости: берётся из activeVersion, 0 при её отсутствии. */
-  dailyWage: number
-  /** Сохранено для обратной совместимости: берётся из activeVersion, пусто при её отсутствии. */
-  validFrom: string
   /** Текущая активная версия ставки или null, если активной версии нет. */
   activeVersion: WorkRateVersionDto | null
   isActive: boolean

@@ -273,7 +273,7 @@ const reloadActiveRates = (): void => {
 }
 
 const rateLabel = (rate: WorkRateItem): string =>
-  `${rate.name} · ${formatMoney(rate.dailyWage)}/день`
+  `${rate.name} · ${formatMoney(rate.activeVersion?.dailyWage ?? 0)}/день`
 
 const rateById = (id: string): WorkRateItem | undefined =>
   activeRates.value.find(rate => rate.id === id)
@@ -1142,7 +1142,7 @@ const emptyText = computed<string>(() =>
                     :key="r.id"
                     :value="r.id"
                   >
-                    {{ r.name }} · {{ formatMoney(r.dailyWage) }}/день
+                    {{ r.name }} · {{ formatMoney(r.activeVersion?.dailyWage ?? 0) }}/день
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -1281,7 +1281,7 @@ const emptyText = computed<string>(() =>
                     :key="r.id"
                     :value="r.id"
                   >
-                    {{ r.name }} · {{ formatMoney(r.dailyWage) }}/день
+                    {{ r.name }} · {{ formatMoney(r.activeVersion?.dailyWage ?? 0) }}/день
                   </SelectItem>
                 </SelectContent>
               </Select>

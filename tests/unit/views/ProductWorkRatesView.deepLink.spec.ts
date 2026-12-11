@@ -129,7 +129,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
       pageSize: 25,
       statusCounts: { active: 1, inactive: 0, all: 1 },
     })
-    getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', dailyWage: 2000, isActive: true, createdAt: '2024-01-01' }] })
+    getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' }, isActive: true, createdAt: '2024-01-01' }] })
   })
 
   it('ищет товар по SKU и снимает фильтр статуса из query', async () => {

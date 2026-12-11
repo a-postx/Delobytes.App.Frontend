@@ -67,8 +67,8 @@ describe('ProductWorkRatesView form validation', () => {
 
   describe('active work rate filtering for the select', () => {
     const mockWorkRates = [
-      { id: '1', name: 'Сборщик', dailyWage: 2500, isActive: true, createdAt: '2024-01-01' },
-      { id: '2', name: 'Упаковщик', dailyWage: 1800, isActive: false, createdAt: '2024-01-01' },
+      { id: '1', name: 'Сборщик', activeVersion: null, isActive: true, createdAt: '2024-01-01' },
+      { id: '2', name: 'Упаковщик', activeVersion: null, isActive: false, createdAt: '2024-01-01' },
     ]
 
     const activeWorkRates = (): typeof mockWorkRates => mockWorkRates.filter(rate => rate.isActive)
@@ -84,13 +84,19 @@ describe('ProductWorkRatesView form validation', () => {
   })
 
   describe('work rate label formatting', () => {
-    const mockWorkRates = [{ id: '1', name: 'Сборщик', dailyWage: 2500, isActive: true, createdAt: '2024-01-01' }]
+    const mockWorkRates = [{
+      id: '1',
+      name: 'Сборщик',
+      activeVersion: { id: 'v1', dailyWage: 2500, validFrom: '2024-01-01' },
+      isActive: true,
+      createdAt: '2024-01-01',
+    }]
     const formatMoney = (v: number): string => v.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB', maximumFractionDigits: 2 })
 
     const workRateLabel = (id: string): string => {
       const rate = mockWorkRates.find(r => r.id === id)
       if (!rate) return id.slice(0, 8) + '...'
-      return `${rate.name} (${formatMoney(rate.dailyWage)}/день)`
+      return `${rate.name} (${formatMoney(rate.activeVersion?.dailyWage ?? 0)}/день)`
     }
 
     it('formats a known work rate with name and daily wage', () => {

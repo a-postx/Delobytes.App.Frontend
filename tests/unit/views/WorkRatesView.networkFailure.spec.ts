@@ -96,7 +96,7 @@ describe('WorkRatesView — деградация при недоступном b
   it('восстанавливается после повторного запроса без перезагрузки страницы', async () => {
     getAll.mockRejectedValueOnce({ message: 'Network Error' })
     getAll.mockResolvedValueOnce({
-      items: [{ id: '1', name: 'Сборка', dailyWage: 2000, isActive: true, createdAt: '2024-01-01T00:00:00Z' }],
+      items: [{ id: '1', name: 'Сборка', activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' }, isActive: true, createdAt: '2024-01-01T00:00:00Z' }],
     })
 
     const wrapper = mountInsideBoundary()

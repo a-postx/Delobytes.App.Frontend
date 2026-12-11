@@ -113,14 +113,12 @@ describe('WorkRatesView', () => {
     expect(useTenantMoney).toHaveBeenCalled()
   })
 
-  it('renders dailyWage and validFrom from activeVersion when present', async () => {
+  it('renders dailyWage and validFrom from activeVersion', async () => {
     vi.mocked(workRatesApi.getAll).mockResolvedValue({
       items: [
         {
           id: '1',
           name: 'Standard Rate',
-          dailyWage: 1800,
-          validFrom: '2023-01-01',
           activeVersion: { id: 'v1', dailyWage: 2200, validFrom: '2024-03-01' },
           isActive: true,
           createdAt: '2024-01-01',
@@ -150,17 +148,14 @@ describe('WorkRatesView', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('01.03.2024')
-    expect(wrapper.text()).not.toContain('01.01.2023')
   })
 
-  it('falls back to top-level dailyWage and validFrom when activeVersion is null', async () => {
+  it('shows a dash for the start date when the rate has no active version', async () => {
     vi.mocked(workRatesApi.getAll).mockResolvedValue({
       items: [
         {
           id: '1',
-          name: 'Legacy Rate',
-          dailyWage: 1500,
-          validFrom: '2022-05-01',
+          name: 'Rate without wage',
           activeVersion: null,
           isActive: true,
           createdAt: '2024-01-01',
@@ -189,7 +184,7 @@ describe('WorkRatesView', () => {
     })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('01.05.2022')
+    expect(wrapper.text()).toContain('—')
   })
 
   it('shows edit action for every item and new-version action only for active items', async () => {
@@ -198,8 +193,6 @@ describe('WorkRatesView', () => {
         {
           id: '1',
           name: 'Active Rate',
-          dailyWage: 2000,
-          validFrom: '2024-01-01',
           activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' },
           isActive: true,
           createdAt: '2024-01-01',
@@ -207,8 +200,6 @@ describe('WorkRatesView', () => {
         {
           id: '2',
           name: 'Inactive Rate',
-          dailyWage: 1800,
-          validFrom: '2023-01-01',
           activeVersion: null,
           isActive: false,
           createdAt: '2023-01-01',
@@ -260,8 +251,6 @@ describe('WorkRatesView', () => {
         {
           id: '1',
           name: 'Standard Rate',
-          dailyWage: 2000,
-          validFrom: '2024-01-01',
           activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' },
           isActive: true,
           createdAt: '2024-01-01',
@@ -331,8 +320,6 @@ describe('WorkRatesView', () => {
         {
           id: '1',
           name: 'Standard Rate',
-          dailyWage: 2000,
-          validFrom: '2024-01-01',
           activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' },
           isActive: true,
           createdAt: '2024-01-01',

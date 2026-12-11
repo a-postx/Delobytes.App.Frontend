@@ -48,9 +48,9 @@ describe('WorkRatesView logic', () => {
 
   describe('status filter logic', () => {
     const mockItems = [
-      { id: '1', name: 'Standard Rate', dailyWage: 2000, validFrom: '2024-01-01', isActive: true, createdAt: '2024-01-01' },
-      { id: '2', name: 'Inactive Rate', dailyWage: 1500, validFrom: '2024-01-01', isActive: false, createdAt: '2024-01-02' },
-      { id: '3', name: 'Premium Rate', dailyWage: 3000, validFrom: '2024-02-01', isActive: true, createdAt: '2024-02-01' }
+      { id: '1', name: 'Standard Rate', activeVersion: null, isActive: true, createdAt: '2024-01-01' },
+      { id: '2', name: 'Inactive Rate', activeVersion: null, isActive: false, createdAt: '2024-01-02' },
+      { id: '3', name: 'Premium Rate', activeVersion: null, isActive: true, createdAt: '2024-02-01' }
     ]
 
     it('should filter active items', () => {
@@ -195,8 +195,6 @@ describe('WorkRatesView logic', () => {
       const restoreTarget = {
         id: '1',
         name: 'Inactive Rate',
-        dailyWage: 2000,
-        validFrom: '2024-01-01',
         activeVersion: null as { id: string; dailyWage: number; validFrom: string } | null,
         isActive: false,
         createdAt: '2024-01-01'
@@ -209,36 +207,6 @@ describe('WorkRatesView logic', () => {
 
       expect(updatePayload.isActive).toBe(true)
       expect(restoreTarget.isActive).toBe(false)
-    })
-  })
-
-  describe('activeVersion fallback for table display', () => {
-    const mockItem = {
-      id: '1',
-      name: 'Standard Rate',
-      dailyWage: 1800,
-      validFrom: '2023-01-01',
-      activeVersion: { id: 'v1', dailyWage: 2200, validFrom: '2024-03-01' } as { id: string; dailyWage: number; validFrom: string } | null,
-      isActive: true,
-      createdAt: '2024-01-01'
-    }
-
-    it('should prefer activeVersion.dailyWage over top-level dailyWage', () => {
-      const wage = mockItem.activeVersion?.dailyWage ?? mockItem.dailyWage
-      expect(wage).toBe(2200)
-    })
-
-    it('should prefer activeVersion.validFrom over top-level validFrom', () => {
-      const validFrom = mockItem.activeVersion?.validFrom ?? mockItem.validFrom
-      expect(validFrom).toBe('2024-03-01')
-    })
-
-    it('should fall back to top-level fields when activeVersion is null', () => {
-      const itemWithoutVersion = { ...mockItem, activeVersion: null }
-      const wage = itemWithoutVersion.activeVersion?.dailyWage ?? itemWithoutVersion.dailyWage
-      const validFrom = itemWithoutVersion.activeVersion?.validFrom ?? itemWithoutVersion.validFrom
-      expect(wage).toBe(1800)
-      expect(validFrom).toBe('2023-01-01')
     })
   })
 

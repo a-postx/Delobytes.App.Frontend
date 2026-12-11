@@ -104,8 +104,6 @@ const ACTIVE_RATES = [
   {
     id: 'wr-1',
     name: 'Сборщик',
-    dailyWage: 2500,
-    validFrom: '2026-01-01',
     activeVersion: { id: 'v1', dailyWage: 2500, validFrom: '2026-01-01' },
     isActive: true,
     createdAt: '2026-01-01T00:00:00Z',
@@ -113,8 +111,6 @@ const ACTIVE_RATES = [
   {
     id: 'wr-2',
     name: 'Упаковщик',
-    dailyWage: 2100,
-    validFrom: '2026-01-01',
     activeVersion: { id: 'v2', dailyWage: 2100, validFrom: '2026-01-01' },
     isActive: true,
     createdAt: '2026-01-01T00:00:00Z',

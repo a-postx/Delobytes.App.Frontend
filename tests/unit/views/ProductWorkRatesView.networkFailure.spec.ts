@@ -113,7 +113,7 @@ const mountInsideBoundary = () =>
 describe('ProductWorkRatesView — деградация при недоступном backend', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', dailyWage: 2000, isActive: true, createdAt: '2024-01-01T00:00:00Z' }] })
+    getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' }, isActive: true, createdAt: '2024-01-01T00:00:00Z' }] })
   })
 
   it('не схлопывается в AppErrorBoundary, когда падает только загрузка норм выработки', async () => {
