@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { ref, onMounted, computed, watch, onUnmounted, h, type VNode } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Tag, Gauge, Pencil, Trash2, X, ChevronDown, ChevronRight, SearchX } from 'lucide-vue-next'
@@ -907,6 +907,14 @@ const handleDelete = async (): Promise<void> => {
  * горизонтальную полосу. По ширине контент диалога обязан ужиматься, а не прокручиваться.
  */
 const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[480px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto overflow-x-hidden'
+/**
+ * Поповер Select портируется в body и по умолчанию идёт с z-50, то есть оказывается под
+ * панелью диалога (z-[100]) и под модальным затемнением: список открывается, но его не видно.
+ * Модальный диалог к тому же глушит pointer-events у всего, что вне его панели, поэтому
+ * всплывающему слою нужно вернуть их явно. Тот же приём уже используется в TaxProfileCard
+ * и ProductImportsView.
+ */
+const selectContentClass = 'z-[110] pointer-events-auto'
 const fieldClass = 'flex min-w-0 flex-col gap-1'
 const inputClass = 'mt-1'
 
@@ -1128,7 +1136,7 @@ const emptyText = computed<string>(() =>
                     {{ selectedRateLabel || ratePlaceholder }}
                   </span>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent :class="selectContentClass">
                   <SelectItem
                     v-for="r in activeRates"
                     :key="r.id"
@@ -1260,7 +1268,7 @@ const emptyText = computed<string>(() =>
                     {{ editRateLabel || ratePlaceholder }}
                   </span>
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent :class="selectContentClass">
                   <SelectItem
                     v-if="editTarget && !rateById(editTarget.workRateId)"
                     :value="editTarget.workRateId"
