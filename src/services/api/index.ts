@@ -32,6 +32,7 @@ export {
   workRatesApi,
   productWorkRatesApi,
   isComponentSortKey,
+  isWorkRateSortKey,
 } from './endpoints/catalogs'
 export { bomApi, productCostApi } from './endpoints/bom'
 export { salesOrdersApi } from './endpoints/sales'
@@ -102,6 +103,9 @@ export type {
   CreateComponentPriceRequest,
   WorkRateItem,
   WorkRateVersionDto,
+  WorkRateSortKey,
+  WorkRateStatusCounts,
+  GetWorkRatesParams,
   GetWorkRatesResponse,
   CreateWorkRateRequest,
   UpdateWorkRateRequest,

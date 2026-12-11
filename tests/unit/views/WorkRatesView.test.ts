@@ -149,8 +149,8 @@ describe('WorkRatesView', () => {
     })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('2024-03-01')
-    expect(wrapper.text()).not.toContain('2023-01-01')
+    expect(wrapper.text()).toContain('01.03.2024')
+    expect(wrapper.text()).not.toContain('01.01.2023')
   })
 
   it('falls back to top-level dailyWage and validFrom when activeVersion is null', async () => {
@@ -189,7 +189,7 @@ describe('WorkRatesView', () => {
     })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('2022-05-01')
+    expect(wrapper.text()).toContain('01.05.2022')
   })
 
   it('shows edit action for every item and new-version action only for active items', async () => {

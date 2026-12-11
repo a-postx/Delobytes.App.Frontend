@@ -98,7 +98,7 @@ export interface GetComponentsParams {
   isActive?: boolean
   /** Регистронезависимая подстрока по названию. Пустое значение бэкенд игнорирует. */
   search?: string
-  /** Номер страницы, начиная с 1. Без него бэкенд отдаёт весь список. */
+  /** Номер страницы, начиная с 1. Без него бэкенд отдаёт первую страницу. */
   page?: number
   pageSize?: number
   sortBy?: ComponentSortKey
@@ -108,7 +108,7 @@ export interface GetComponentsParams {
 }
 
 export interface GetComponentsResponse {
-  /** Строки запрошенной страницы, а без `page` — весь список. */
+  /** Строки запрошенной страницы; бэкенд никогда не отдаёт весь каталог одним ответом. */
   items: ComponentItem[]
   /** Число строк после фильтрации, без учёта разбиения на страницы. */
   totalCount?: number
@@ -191,8 +191,47 @@ export interface WorkRateItem {
   createdAt: string
 }
 
+/** Счётчики фильтра считаются на сервере по всему отфильтрованному набору, а не по странице. */
+export interface WorkRateStatusCounts {
+  active: number
+  inactive: number
+  all: number
+}
+
+/**
+ * Ключи сортировки совпадают с id колонок грида и с белым списком бэкенда.
+ * Неизвестное значение бэкенд молча заменяет на сортировку по названию.
+ */
+export type WorkRateSortKey = 'name' | 'validFrom' | 'createdAt'
+
+const WORK_RATE_SORT_KEYS: readonly string[] = ['name', 'validFrom', 'createdAt']
+
+export function isWorkRateSortKey(value: unknown): value is WorkRateSortKey {
+  return typeof value === 'string' && WORK_RATE_SORT_KEYS.includes(value)
+}
+
+export interface GetWorkRatesParams {
+  /** Статус ставки; отсутствие ключа означает «все ставки», а не «активные». */
+  isActive?: boolean
+  /** Регистронезависимая подстрока по названию. Пустое значение бэкенд игнорирует. */
+  search?: string
+  /** Номер страницы, начиная с 1. Без него бэкенд отдаёт первую страницу. */
+  page?: number
+  pageSize?: number
+  sortBy?: WorkRateSortKey
+  sortDir?: 'asc' | 'desc'
+  /** Добавляет `statusCounts`, посчитанные по всему отфильтрованному набору. */
+  includeCounts?: boolean
+}
+
 export interface GetWorkRatesResponse {
+  /** Строки запрошенной страницы; бэкенд никогда не отдаёт весь справочник одним ответом. */
   items: WorkRateItem[]
+  /** Число строк после фильтрации, без учёта разбиения на страницы. */
+  totalCount?: number
+  page?: number
+  pageSize?: number
+  statusCounts?: WorkRateStatusCounts
 }
 
 export interface CreateWorkRateRequest {
@@ -241,7 +280,7 @@ export interface ProductWorkRateStatusCounts {
 
 export interface GetProductWorkRatesResponse {
   /**
-   * Строки запрошенной страницы, а при отсутствии `page` — весь список.
+   * Строки запрошенной страницы; без `page` приходит первая страница.
    * Длина не равна `totalCount`, когда у товара больше одной версии.
    */
   items: ProductWorkRateItem[]
@@ -257,7 +296,7 @@ export interface GetProductWorkRatesParams {
   /** Регистронезависимая подстрока по названию и SKU товара. Пустое значение бэкенд игнорирует. */
   search?: string
   status?: ProductWorkRateGroupFilter
-  /** 1-based. Отсутствие значения сохраняет легаси-режим: весь список без Skip/Take. */
+  /** 1-based. Отсутствие значения означает первую страницу, а не весь список. */
   page?: number
   pageSize?: number
   sortBy?: 'productName' | 'updatedAt' | 'validFrom'
@@ -325,38 +364,35 @@ export const suppliersApi = {
 
 export const componentsApi = {
   /**
-   * `params` необязателен, поэтому старые вызовы без аргументов (например, из BOM-редактора,
-   * которому нужен полный список) продолжают получать весь каталог. Ключи с `undefined` не
-   * попадают в query: axios сериализовал бы их пустой строкой, и бэкенд прочитал бы это как
-   * реальный фильтр.
+   * Пагинация обязательна на бэкенде: без `page` приходит первая страница, а не весь каталог.
+   * Кому нужен полный справочник (BOM-редактор), тот листает страницы по `totalCount`.
+   * Ключи с `undefined` не попадают в query: axios сериализовал бы их пустой строкой, и бэкенд
+   * прочитал бы это как реальный фильтр.
    */
   getAll: async (params?: GetComponentsParams): Promise<GetComponentsResponse> => {
-    if (!params) {
-      const response = await axiosInstance.get<GetComponentsResponse>('/api/catalogs/components')
-      return response.data
-    }
-
     const query: Record<string, string | number | boolean> = {}
-    if (params.isActive !== undefined) {
-      query.isActive = params.isActive
-    }
-    if (params.search !== undefined) {
-      query.search = params.search
-    }
-    if (params.page !== undefined) {
-      query.page = params.page
-    }
-    if (params.pageSize !== undefined) {
-      query.pageSize = params.pageSize
-    }
-    if (params.sortBy !== undefined) {
-      query.sortBy = params.sortBy
-    }
-    if (params.sortDir !== undefined) {
-      query.sortDir = params.sortDir
-    }
-    if (params.includeCounts !== undefined) {
-      query.includeCounts = params.includeCounts
+    if (params) {
+      if (params.isActive !== undefined) {
+        query.isActive = params.isActive
+      }
+      if (params.search !== undefined) {
+        query.search = params.search
+      }
+      if (params.page !== undefined) {
+        query.page = params.page
+      }
+      if (params.pageSize !== undefined) {
+        query.pageSize = params.pageSize
+      }
+      if (params.sortBy !== undefined) {
+        query.sortBy = params.sortBy
+      }
+      if (params.sortDir !== undefined) {
+        query.sortDir = params.sortDir
+      }
+      if (params.includeCounts !== undefined) {
+        query.includeCounts = params.includeCounts
+      }
     }
 
     const response = await axiosInstance.get<GetComponentsResponse>('/api/catalogs/components', {
@@ -388,8 +424,40 @@ export const componentsApi = {
 }
 
 export const workRatesApi = {
-  getAll: async (): Promise<GetWorkRatesResponse> => {
-    const response = await axiosInstance.get<GetWorkRatesResponse>('/api/catalogs/work-rates')
+  /**
+   * Пагинация обязательна на бэкенде: без `page` приходит первая страница. Ключи с `undefined`
+   * не попадают в query: axios сериализовал бы их пустой строкой, и бэкенд прочитал бы это как
+   * реальный фильтр.
+   */
+  getAll: async (params?: GetWorkRatesParams): Promise<GetWorkRatesResponse> => {
+    const query: Record<string, string | number | boolean> = {}
+    if (params) {
+      if (params.isActive !== undefined) {
+        query.isActive = params.isActive
+      }
+      if (params.search !== undefined) {
+        query.search = params.search
+      }
+      if (params.page !== undefined) {
+        query.page = params.page
+      }
+      if (params.pageSize !== undefined) {
+        query.pageSize = params.pageSize
+      }
+      if (params.sortBy !== undefined) {
+        query.sortBy = params.sortBy
+      }
+      if (params.sortDir !== undefined) {
+        query.sortDir = params.sortDir
+      }
+      if (params.includeCounts !== undefined) {
+        query.includeCounts = params.includeCounts
+      }
+    }
+
+    const response = Object.keys(query).length > 0
+      ? await axiosInstance.get<GetWorkRatesResponse>('/api/catalogs/work-rates', { params: query })
+      : await axiosInstance.get<GetWorkRatesResponse>('/api/catalogs/work-rates')
     return requireItems<GetWorkRatesResponse>(response.data, 'ставки работ')
   },
 
@@ -442,8 +510,8 @@ export const productWorkRatesApi = {
       }
     }
     const url = '/api/catalogs/product-work-rates'
-    // Пустой набор параметров уходит одним аргументом: axios сериализовал бы `{}` в пустой query,
-    // и запрос перестал бы быть неотличим от легаси-вызова без фильтров.
+    // Пустой набор параметров уходит без query: axios сериализовал бы `{}` в пустую строку,
+    // и адрес разошёлся бы с вызовом без параметров. Пагинация на бэкенде всё равно применяется.
     const response = Object.keys(query).length > 0
       ? await axiosInstance.get<GetProductWorkRatesResponse>(url, { params: query })
       : await axiosInstance.get<GetProductWorkRatesResponse>(url)

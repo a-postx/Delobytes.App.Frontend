@@ -237,8 +237,21 @@ const hasEmptyCatalog: ComputedRef<boolean> = computed<boolean>(
     (catalogProbeResource.data.value.statusCounts?.all ?? 0) === 0,
 )
 
+/**
+ * Справочник нужен странице для подписей строк и выбора «Ставка работы», а пагинация на бэкенде
+ * обязательна. Берём одну стандартную страницу (50 — он же дефолт `pageSize`): ставки — короткий
+ * справочник. Если он перерастёт страницу, подпись строки деградирует до обрезанного id
+ * (`workRateLabel`), а не молча покажет чужую ставку.
+ */
+const WORK_RATES_LOOKUP_PAGE_SIZE = 50
+
 const workRatesResource = useAsyncResource<GetWorkRatesResponse>({
-  fetcher: () => workRatesApi.getAll(),
+  fetcher: () => workRatesApi.getAll({
+    page: 1,
+    pageSize: WORK_RATES_LOOKUP_PAGE_SIZE,
+    sortBy: 'name',
+    sortDir: 'asc',
+  }),
   fallbackMessage: 'Не удалось загрузить ставки работ',
 })
 

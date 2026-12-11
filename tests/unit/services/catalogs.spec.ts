@@ -147,7 +147,7 @@ describe('Catalogs API - Stage 7 & 8', () => {
 
       const result = await componentsApi.getAll()
 
-      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/components')
+      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/components', { params: {} })
       expect(result).toEqual(mockResponse)
       expect(result.items[0].activePrice?.pricePerUnit).toBe(100)
     })

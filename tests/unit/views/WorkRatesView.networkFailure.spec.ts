@@ -10,6 +10,9 @@ vi.mock('@/services/api', () => ({
     delete: vi.fn(),
     addVersion: vi.fn(),
   },
+  // Страница импортирует этот type guard напрямую: без него запрос падает ещё до вызова API.
+  isWorkRateSortKey: (value: unknown): boolean =>
+    value === 'name' || value === 'validFrom' || value === 'createdAt',
 }))
 
 vi.mock('vue-sonner', () => ({
