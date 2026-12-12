@@ -53,6 +53,8 @@ import {
 } from '@/services/api/endpoints/tenantTaxProfiles'
 import type {
   CreateTenantTaxProfileRequest,
+  CreateTenantTaxProfileResponse,
+  GetTenantTaxProfilesResponse,
   TenantTaxProfileItem,
 } from '@/services/api/endpoints/tenantTaxProfiles'
 import { VatType } from '@/types'
@@ -68,6 +70,9 @@ const VAT_TYPE_OPTIONS: { value: VatType; label: string }[] = [
 ]
 
 const items: Ref<TenantTaxProfileItem[]> = ref([])
+const activeId: Ref<string | null> = ref(null)
+const nextValidFrom: Ref<string | null> = ref(null)
+const deletableId: Ref<string | null> = ref(null)
 const isLoading: Ref<boolean> = ref(true)
 const isSaving: Ref<boolean> = ref(false)
 const isDeleting: Ref<boolean> = ref(false)
@@ -76,15 +81,6 @@ const createDialogOpen: Ref<boolean> = ref(false)
 const deleteDialogOpen: Ref<boolean> = ref(false)
 
 const deleteTarget: Ref<TenantTaxProfileItem | null> = ref(null)
-
-/** Форматирует дату в YYYY-MM-DD по локальным компонентам (без прохода через UTC через toISOString). */
-const formatIsoDate = (date: Date): string => {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-
-  return `${year}-${month}-${day}`
-}
 
 const { todayIso: getTenantTodayIso } = useTenantToday()
 
@@ -104,46 +100,11 @@ const form = ref<{
   validFrom: today(),
 })
 
-/** Бэкенд отдаёт версии по убыванию даты, но порядок ответа — не контракт. */
-const sortedItems: ComputedRef<TenantTaxProfileItem[]> = computed(() =>
-  [...items.value].sort((left, right) => right.validFrom.localeCompare(left.validFrom))
-)
-
-const latestProfile: ComputedRef<TenantTaxProfileItem | null> = computed(
-  () => sortedItems.value[0] ?? null
-)
-
 /**
- * Бэкенд не отдаёт activeProfileId: «текущая» версия выводится из списка —
- * это версия с максимальным ValidFrom, то есть последняя назначенная ставка.
+ * Подсказка для строк, которые бэкенд сейчас не даёт удалить. Само решение (только последняя
+ * версия и только пока она не вступила в силу) приходит в `deletableId`: карточка его не выводит.
  */
-const activeProfileId: ComputedRef<string | null> = computed(
-  () => latestProfile.value?.id ?? null
-)
-
-/** Сегодня в ISO-формате (YYYY-MM-DD) в календаре тенанта — для сравнения с ValidFrom как со строками. */
-const todayIso: ComputedRef<string> = computed(() => today())
-
-/**
- * Удалять можно только последнюю версию, которая ещё не вступила в силу: как только
- * наступил её ValidFrom, она могла попасть в уже посчитанные отчёты, и удаление задним
- * числом эти отчёты обесценит. Бэкенд проверяет то же самое по дате тенанта — здесь
- * сравнение предварительное, окончательное решение всегда у бэкенда.
- */
-const isDeletable = (item: TenantTaxProfileItem): boolean =>
-  item.id === activeProfileId.value && item.validFrom > todayIso.value
-
-const deleteDisabledReason = (item: TenantTaxProfileItem): string => {
-  if (item.id !== activeProfileId.value) {
-    return 'Удалить можно только последнюю версию'
-  }
-
-  if (item.validFrom <= todayIso.value) {
-    return 'Ставка уже вступила в силу и может быть использована в отчётах — удалить её больше нельзя'
-  }
-
-  return 'Удалить ставку'
-}
+const deleteDisabledReason = 'Удалить можно только последнюю версию, ещё не вступившую в силу'
 
 const vatLabel = (vat: VatType): string =>
   VAT_TYPE_OPTIONS.find((option) => option.value === vat)?.label ?? '—'
@@ -169,37 +130,14 @@ const formatValidFrom = (value: string): string => {
   return date ? date.toLocaleDateString('ru-RU') : value
 }
 
-/** Минимальная допустимая дата: строго позже последней версии. */
-const minValidFrom: ComputedRef<string> = computed(() => {
-  const latest: Date | null = latestProfile.value
-    ? parseIsoDate(latestProfile.value.validFrom)
-    : null
-
-  if (!latest) {
-    return ''
-  }
-
-  latest.setDate(latest.getDate() + 1)
-
-  return formatIsoDate(latest)
-})
-
-const dateBlocked: ComputedRef<boolean> = computed(() => {
-  if (!latestProfile.value) {
-    return false
-  }
-
-  return form.value.validFrom <= latestProfile.value.validFrom
-})
-
 const {
   executeSafe: fetchProfiles,
   error: fetchError,
-} = useApiCall<{ items: TenantTaxProfileItem[] }>({
+} = useApiCall<GetTenantTaxProfilesResponse>({
   fallbackMessage: 'Не удалось загрузить налоговые настройки',
 })
 
-const { execute: createProfile } = useApiCall({
+const { execute: createProfile } = useApiCall<CreateTenantTaxProfileResponse>({
   fallbackMessage: 'Не удалось добавить ставку',
 })
 
@@ -212,6 +150,9 @@ const loadItems = async (): Promise<void> => {
 
   if (result) {
     items.value = result.items
+    activeId.value = result.activeId
+    nextValidFrom.value = result.nextValidFrom
+    deletableId.value = result.deletableId
   }
 }
 
@@ -241,13 +182,13 @@ const openCreate = (): void => {
     regime: TaxRegime.UsnIncome,
     ratePercent: '',
     vat: VatType.None,
-    validFrom: minValidFrom.value || today(),
+    validFrom: nextValidFrom.value || today(),
   }
   createDialogOpen.value = true
 }
 
 const openDelete = (item: TenantTaxProfileItem): void => {
-  if (!isDeletable(item)) {
+  if (item.id !== deletableId.value) {
     return
   }
 
@@ -295,11 +236,6 @@ const handleCreate = async (): Promise<void> => {
     return
   }
 
-  if (dateBlocked.value) {
-    toast.error('Дата начала должна быть позже последней существующей версии')
-    return
-  }
-
   const rate: number | null = parseRate(form.value.ratePercent)
 
   if (rate === null) {
@@ -317,7 +253,16 @@ const handleCreate = async (): Promise<void> => {
   isSaving.value = true
 
   try {
-    await createProfile(() => tenantTaxProfilesApi.create(payload))
+    const result: CreateTenantTaxProfileResponse | null = await createProfile(
+      () => tenantTaxProfilesApi.create(payload),
+    )
+
+    // Дата не позже последней версии: решение принимает бэкенд, здесь только текст для человека.
+    if (result?.conflict) {
+      toast.error('Дата начала должна быть позже последней существующей версии')
+      return
+    }
+
     toast.success('Ставка добавлена')
     createDialogOpen.value = false
     await loadItems()
@@ -396,7 +341,7 @@ const selectContentClass = 'z-[110] pointer-events-auto'
         </div>
 
         <div
-          v-if="sortedItems.length === 0"
+          v-if="items.length === 0"
           class="rounded-lg border border-dashed border-border bg-card px-4 py-8 text-center"
         >
           <p class="text-sm text-muted-foreground">
@@ -409,7 +354,7 @@ const selectContentClass = 'z-[110] pointer-events-auto'
           class="flex flex-col gap-2"
         >
           <li
-            v-for="item in sortedItems"
+            v-for="item in items"
             :key="item.id"
             class="flex items-start justify-between gap-3 rounded-lg border border-border px-4 py-3"
           >
@@ -417,7 +362,7 @@ const selectContentClass = 'z-[110] pointer-events-auto'
               <div class="flex items-center gap-2">
                 <span class="text-sm font-medium">{{ regimeLabel(item.regime) }}</span>
                 <Badge
-                  v-if="item.id === activeProfileId"
+                  v-if="item.id === activeId"
                   variant="secondary"
                 >
                   Текущий
@@ -432,8 +377,8 @@ const selectContentClass = 'z-[110] pointer-events-auto'
               v-if="canEditTenantSettings"
               variant="ghost"
               size="sm"
-              :disabled="!isDeletable(item)"
-              :title="deleteDisabledReason(item)"
+              :disabled="item.id !== deletableId"
+              :title="deleteDisabledReason"
               @click="openDelete(item)"
             >
               <Trash2 class="size-4" />
@@ -525,13 +470,13 @@ const selectContentClass = 'z-[110] pointer-events-auto'
                 v-model="form.validFrom"
                 :class="inputClass"
                 type="date"
-                :min="minValidFrom"
+                :min="nextValidFrom ?? ''"
               />
               <p
-                v-if="minValidFrom"
+                v-if="nextValidFrom"
                 class="text-xs text-muted-foreground"
               >
-                Доступны даты начиная с {{ formatValidFrom(minValidFrom) }}: более ранняя дата изменила бы уже закрытые периоды.
+                Доступны даты начиная с {{ formatValidFrom(nextValidFrom ?? '') }}: более ранняя дата изменила бы уже закрытые периоды.
               </p>
             </div>
           </div>

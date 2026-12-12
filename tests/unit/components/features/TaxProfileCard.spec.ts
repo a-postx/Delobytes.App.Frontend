@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
-import { computed, defineComponent, nextTick, ref } from 'vue'
+import { computed, defineComponent, nextTick } from 'vue'
 import TaxProfileCard from '@/components/features/TaxProfileCard.vue'
 import { tenantTaxProfilesApi } from '@/services/api/endpoints/tenantTaxProfiles'
-import type { TenantTaxProfileItem } from '@/services/api/endpoints/tenantTaxProfiles'
+import type {
+  GetTenantTaxProfilesResponse,
+  TenantTaxProfileItem,
+} from '@/services/api/endpoints/tenantTaxProfiles'
 import { usePermissions } from '@/composables/usePermissions'
 import { toast } from 'vue-sonner'
 
@@ -148,43 +151,30 @@ const PROFILE_NEW: TenantTaxProfileItem = {
   createdAt: '2026-01-01T00:00:00+00:00',
 }
 
-/**
- * Удаление зависит от сравнения ValidFrom с сегодняшней датой, поэтому фикстуры для
- * тестов удаления вычисляются относительно текущего момента, а не фиксируются
- * календарными датами: иначе тест стал бы зависеть от того, когда его запускают.
- */
-const isoDateOffset = (days: number): string => {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
-  return date.toISOString().slice(0, 10)
-}
-
-const PROFILE_FUTURE: TenantTaxProfileItem = {
+const PROFILE_SCHEDULED: TenantTaxProfileItem = {
   id: '33333333-3333-3333-3333-333333333333',
   regime: 'UsnIncome',
   ratePercent: 8,
   vat: 'Seven',
-  validFrom: isoDateOffset(5),
-  createdAt: new Date().toISOString(),
+  validFrom: '2026-09-01',
+  createdAt: '2026-06-01T00:00:00+00:00',
 }
 
-const PROFILE_EFFECTIVE_TODAY: TenantTaxProfileItem = {
-  id: '44444444-4444-4444-4444-444444444444',
-  regime: 'UsnIncome',
-  ratePercent: 6,
-  vat: 'None',
-  validFrom: isoDateOffset(0),
-  createdAt: new Date().toISOString(),
-}
-
-const PROFILE_EFFECTIVE_PAST: TenantTaxProfileItem = {
-  id: '55555555-5555-5555-5555-555555555555',
-  regime: 'UsnIncome',
-  ratePercent: 6,
-  vat: 'None',
-  validFrom: '2020-01-01',
-  createdAt: '2020-01-01T00:00:00+00:00',
-}
+/**
+ * Форма ответа бэкенда: карточка только рендерит уже принятые решения (какая версия
+ * действует сегодня, какую можно удалить, с какой даты начинается новая версия).
+ */
+const profilesResponse = (
+  items: TenantTaxProfileItem[],
+  overrides: Partial<GetTenantTaxProfilesResponse> = {},
+): GetTenantTaxProfilesResponse => ({
+  items,
+  activeId: null,
+  latestId: null,
+  nextValidFrom: null,
+  deletableId: null,
+  ...overrides,
+})
 
 const mockCanEdit = (canEdit: boolean): void => {
   vi.mocked(usePermissions).mockReturnValue({
@@ -209,11 +199,17 @@ const findDialogButton = (wrapper: VueWrapper, text: string) =>
     .findAll('button')
     .find((button) => button.text() === text)
 
+const findConfirmButton = (wrapper: VueWrapper) =>
+  wrapper
+    .find('[data-stub="alert-dialog"]')
+    .findAll('button')
+    .find((button) => button.text() === 'Удалить')
+
 describe('TaxProfileCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockCanEdit(true)
-    vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [] })
+    vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(profilesResponse([]))
     vi.mocked(tenantTaxProfilesApi.create).mockResolvedValue({ id: 'new-id', conflict: false })
     vi.mocked(tenantTaxProfilesApi.remove).mockResolvedValue(undefined)
   })
@@ -232,9 +228,9 @@ describe('TaxProfileCard', () => {
     })
 
     it('renders every version with regime, rate, VAT and start date', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({
-        items: [PROFILE_NEW, PROFILE_OLD],
-      })
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_NEW, PROFILE_OLD], { latestId: PROFILE_NEW.id }),
+      )
 
       const wrapper = await mountCard()
       const text: string = wrapper.text()
@@ -248,30 +244,35 @@ describe('TaxProfileCard', () => {
       expect(text).toContain('01.01.2025')
     })
 
-    it('marks the latest version as the current one', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({
-        items: [PROFILE_NEW, PROFILE_OLD],
-      })
+    it('marks the version the backend reports as active, not the newest one', async () => {
+      // Ключевой контракт: «текущая» версия приходит с бэкенда. Здесь активна старая версия,
+      // а назначенная (PROFILE_NEW) — будущая, и бейджа у неё быть не должно.
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_NEW, PROFILE_OLD], {
+          activeId: PROFILE_OLD.id,
+          latestId: PROFILE_NEW.id,
+        }),
+      )
 
       const wrapper = await mountCard()
       const rows = wrapper.findAll('li')
 
       expect(rows).toHaveLength(2)
-      expect(rows[0].text()).toContain('Текущий')
-      expect(rows[1].text()).not.toContain('Текущий')
+      expect(rows[0].text()).not.toContain('Текущий')
+      expect(rows[1].text()).toContain('Текущий')
     })
 
-    it('sorts the versions by date even if the API returns them unordered', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({
-        items: [PROFILE_OLD, PROFILE_NEW],
-      })
+    it('renders the versions in the order the API returned them', async () => {
+      // Порядок — часть контракта ответа: карточка больше не сортирует список сама.
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_OLD, PROFILE_NEW], { latestId: PROFILE_NEW.id }),
+      )
 
       const wrapper = await mountCard()
       const rows = wrapper.findAll('li')
 
-      expect(rows[0].text()).toContain('01.01.2026')
-      expect(rows[0].text()).toContain('Текущий')
-      expect(rows[1].text()).toContain('01.01.2025')
+      expect(rows[0].text()).toContain('01.01.2025')
+      expect(rows[1].text()).toContain('01.01.2026')
     })
 
     it('shows an explanatory empty state when there are no profiles', async () => {
@@ -293,7 +294,9 @@ describe('TaxProfileCard', () => {
 
     it('hides the delete buttons for a non-administrator', async () => {
       mockCanEdit(false)
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_NEW] })
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_NEW], { deletableId: PROFILE_NEW.id }),
+      )
 
       const wrapper = await mountCard()
 
@@ -321,6 +324,21 @@ describe('TaxProfileCard', () => {
       expect(dialog.text()).toContain('Введите налоговый режим')
       expect(dialog.find('input[type="date"]').element.value).toBe(
         new Date().toISOString().slice(0, 10)
+      )
+    })
+
+    it('defaults the start date to the first date the backend accepts', async () => {
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_NEW], { nextValidFrom: '2026-01-02' }),
+      )
+
+      const wrapper = await mountCard()
+
+      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
+      await nextTick()
+
+      expect(wrapper.find('[data-stub="dialog"]').find('input[type="date"]').element.value).toBe(
+        '2026-01-02'
       )
     })
 
@@ -421,46 +439,10 @@ describe('TaxProfileCard', () => {
       expect(toast.success).toHaveBeenCalledWith('Ставка добавлена')
       expect(tenantTaxProfilesApi.getAll).toHaveBeenCalledTimes(2)
     })
-  })
 
-  describe('date restriction', () => {
-    it('blocks a date equal to the latest version', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_NEW] })
-
-      const wrapper = await mountCard()
-
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
-
-      const dialog = wrapper.find('[data-stub="dialog"]')
-      await dialog.find('input[type="date"]').setValue('2026-01-01')
-      await findDialogButton(wrapper, 'Сохранить')!.trigger('click')
-      await flushPromises()
-
-      expect(tenantTaxProfilesApi.create).not.toHaveBeenCalled()
-      expect(toast.error).toHaveBeenCalledWith(
-        'Дата начала должна быть позже последней существующей версии'
-      )
-    })
-
-    it('blocks a date earlier than the latest version', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_NEW] })
-
-      const wrapper = await mountCard()
-
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
-
-      const dialog = wrapper.find('[data-stub="dialog"]')
-      await dialog.find('input[type="date"]').setValue('2025-06-01')
-      await findDialogButton(wrapper, 'Сохранить')!.trigger('click')
-      await flushPromises()
-
-      expect(tenantTaxProfilesApi.create).not.toHaveBeenCalled()
-    })
-
-    it('allows a date strictly after the latest version', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_NEW] })
+    it('reports the conflict the backend returns for a date that is not later than the latest version', async () => {
+      // Решение о дате принимает бэкенд: 200 с conflict=true, а не клиентская проверка.
+      vi.mocked(tenantTaxProfilesApi.create).mockResolvedValue({ id: '', conflict: true })
 
       const wrapper = await mountCard()
 
@@ -469,17 +451,23 @@ describe('TaxProfileCard', () => {
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       await dialog.find('input[type="number"]').setValue('6')
-      await dialog.find('input[type="date"]').setValue('2026-02-01')
+      await dialog.find('input[type="date"]').setValue('2025-06-01')
       await findDialogButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 
-      expect(tenantTaxProfilesApi.create).toHaveBeenCalledWith(
-        expect.objectContaining({ validFrom: '2026-02-01' })
+      expect(toast.error).toHaveBeenCalledWith(
+        'Дата начала должна быть позже последней существующей версии'
       )
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(tenantTaxProfilesApi.getAll).toHaveBeenCalledTimes(1)
     })
+  })
 
-    it('sets the minimum selectable date to the day after the latest version', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_NEW] })
+  describe('date restriction', () => {
+    it('sets the minimum selectable date from the backend', async () => {
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_NEW], { nextValidFrom: '2026-01-02' }),
+      )
 
       const wrapper = await mountCard()
 
@@ -489,6 +477,7 @@ describe('TaxProfileCard', () => {
       const dateInput = wrapper.find('[data-stub="dialog"]').find('input[type="date"]')
 
       expect(dateInput.attributes('min')).toBe('2026-01-02')
+      expect(wrapper.find('[data-stub="dialog"]').text()).toContain('Доступны даты начиная с')
     })
 
     it('does not suggest a minimum date when there are no versions yet', async () => {
@@ -504,10 +493,14 @@ describe('TaxProfileCard', () => {
   })
 
   describe('deleting a version', () => {
-    it('allows deleting only the latest version that has not taken effect yet', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({
-        items: [PROFILE_FUTURE, PROFILE_OLD],
-      })
+    it('enables deleting only the version the backend reports as deletable', async () => {
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_SCHEDULED, PROFILE_OLD], {
+          activeId: PROFILE_OLD.id,
+          latestId: PROFILE_SCHEDULED.id,
+          deletableId: PROFILE_SCHEDULED.id,
+        }),
+      )
 
       const wrapper = await mountCard()
       const rows = wrapper.findAll('li')
@@ -517,42 +510,26 @@ describe('TaxProfileCard', () => {
       expect(buttons[1][0].attributes('disabled')).toBeDefined()
     })
 
-    it('disables deleting the latest version once it has taken effect today', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({
-        items: [PROFILE_EFFECTIVE_TODAY],
-      })
+    it('disables deleting every version when the backend reports nothing deletable', async () => {
+      // Последняя версия уже вступила в силу — удалять её нельзя, и решает это бэкенд.
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_NEW], { activeId: PROFILE_NEW.id, latestId: PROFILE_NEW.id }),
+      )
 
       const wrapper = await mountCard()
       const button = wrapper.findAll('li')[0].findAll('button')[0]
 
       expect(button.attributes('disabled')).toBeDefined()
-      expect(button.attributes('title')).toContain('уже вступила в силу')
-    })
-
-    it('disables deleting the latest version once it has taken effect in the past', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({
-        items: [PROFILE_EFFECTIVE_PAST],
-      })
-
-      const wrapper = await mountCard()
-      const button = wrapper.findAll('li')[0].findAll('button')[0]
-
-      expect(button.attributes('disabled')).toBeDefined()
-    })
-
-    it('explains with a distinct message why a non-latest version cannot be deleted', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({
-        items: [PROFILE_FUTURE, PROFILE_OLD],
-      })
-
-      const wrapper = await mountCard()
-      const notLatestButton = wrapper.findAll('li')[1].findAll('button')[0]
-
-      expect(notLatestButton.attributes('title')).toBe('Удалить можно только последнюю версию')
+      expect(button.attributes('title')).toContain('ещё не вступившую в силу')
     })
 
     it('requires confirmation before deleting', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_FUTURE] })
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_SCHEDULED], {
+          latestId: PROFILE_SCHEDULED.id,
+          deletableId: PROFILE_SCHEDULED.id,
+        }),
+      )
 
       const wrapper = await mountCard()
 
@@ -564,28 +541,33 @@ describe('TaxProfileCard', () => {
     })
 
     it('removes the version after confirmation and reloads', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_FUTURE] })
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_SCHEDULED], {
+          latestId: PROFILE_SCHEDULED.id,
+          deletableId: PROFILE_SCHEDULED.id,
+        }),
+      )
 
       const wrapper = await mountCard()
 
       await wrapper.findAll('li')[0].find('button').trigger('click')
       await nextTick()
 
-      const confirm = wrapper
-        .find('[data-stub="alert-dialog"]')
-        .findAll('button')
-        .find((button) => button.text() === 'Удалить')
-
-      await confirm!.trigger('click')
+      await findConfirmButton(wrapper)!.trigger('click')
       await flushPromises()
 
-      expect(tenantTaxProfilesApi.remove).toHaveBeenCalledWith(PROFILE_FUTURE.id)
+      expect(tenantTaxProfilesApi.remove).toHaveBeenCalledWith(PROFILE_SCHEDULED.id)
       expect(toast.success).toHaveBeenCalledWith('Ставка удалена')
       expect(tenantTaxProfilesApi.getAll).toHaveBeenCalledTimes(2)
     })
 
     it('reports the backend refusal to delete a non-latest version', async () => {
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_FUTURE] })
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_SCHEDULED], {
+          latestId: PROFILE_SCHEDULED.id,
+          deletableId: PROFILE_SCHEDULED.id,
+        }),
+      )
       vi.mocked(tenantTaxProfilesApi.remove).mockRejectedValue(new Error('not latest'))
 
       const wrapper = await mountCard()
@@ -593,12 +575,7 @@ describe('TaxProfileCard', () => {
       await wrapper.findAll('li')[0].find('button').trigger('click')
       await nextTick()
 
-      const confirm = wrapper
-        .find('[data-stub="alert-dialog"]')
-        .findAll('button')
-        .find((button) => button.text() === 'Удалить')
-
-      await confirm!.trigger('click')
+      await findConfirmButton(wrapper)!.trigger('click')
       await flushPromises()
 
       expect(toast.success).not.toHaveBeenCalled()
@@ -607,7 +584,12 @@ describe('TaxProfileCard', () => {
     it('reports the backend refusal when the version has already become effective', async () => {
       // Гонка: диалог открыт, пока ставка ещё не наступила, но к моменту подтверждения
       // дата уже настала — бэкенд отказывает, фронтенд не должен считать это успехом.
-      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue({ items: [PROFILE_FUTURE] })
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_SCHEDULED], {
+          latestId: PROFILE_SCHEDULED.id,
+          deletableId: PROFILE_SCHEDULED.id,
+        }),
+      )
       vi.mocked(tenantTaxProfilesApi.remove).mockRejectedValue(new Error('already effective'))
 
       const wrapper = await mountCard()
@@ -615,12 +597,7 @@ describe('TaxProfileCard', () => {
       await wrapper.findAll('li')[0].find('button').trigger('click')
       await nextTick()
 
-      const confirm = wrapper
-        .find('[data-stub="alert-dialog"]')
-        .findAll('button')
-        .find((button) => button.text() === 'Удалить')
-
-      await confirm!.trigger('click')
+      await findConfirmButton(wrapper)!.trigger('click')
       await flushPromises()
 
       expect(toast.success).not.toHaveBeenCalled()

@@ -124,7 +124,7 @@ const mountInsideBoundary = () =>
 describe('TenantSettingsView — деградация при недоступном backend', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    getProfiles.mockResolvedValue({ items: [] })
+    getProfiles.mockResolvedValue({ items: [], activeId: null, latestId: null, nextValidFrom: null, deletableId: null })
     getLegalEntity.mockResolvedValue({ tenantId: 'tenant-1', legalName: null, inn: null })
   })
 
@@ -150,7 +150,7 @@ describe('TenantSettingsView — деградация при недоступн�
   })
 
   it('не подменяет пустым списком недоступные данные: пустое состояние только без ошибки', async () => {
-    getProfiles.mockResolvedValue({ items: [] })
+    getProfiles.mockResolvedValue({ items: [], activeId: null, latestId: null, nextValidFrom: null, deletableId: null })
 
     const wrapper = mountInsideBoundary()
     await flushPromises()
@@ -194,6 +194,10 @@ describe('TenantSettingsView — деградация при недоступн�
           createdAt: '2024-01-01T00:00:00Z',
         },
       ],
+      activeId: 'profile-1',
+      latestId: 'profile-1',
+      nextValidFrom: '2024-01-02',
+      deletableId: null,
     })
 
     const wrapper = mountInsideBoundary()

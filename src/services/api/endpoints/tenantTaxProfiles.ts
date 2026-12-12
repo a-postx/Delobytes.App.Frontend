@@ -24,7 +24,16 @@ export interface TenantTaxProfileItem {
 }
 
 export interface GetTenantTaxProfilesResponse {
+  /** Версии профиля в порядке отображения: от новой к старой. */
   items: TenantTaxProfileItem[]
+  /** Версия, действующая сегодня в часовом поясе тенанта; null — ни одна ещё не вступила в силу. */
+  activeId: string | null
+  /** Последняя назначенная версия (максимальный validFrom), включая будущую. */
+  latestId: string | null
+  /** Минимальная дата начала новой версии, YYYY-MM-DD; null — версий ещё нет. */
+  nextValidFrom: string | null
+  /** Версия, которую сейчас примет DELETE; null — удалять нечего. */
+  deletableId: string | null
 }
 
 /**
