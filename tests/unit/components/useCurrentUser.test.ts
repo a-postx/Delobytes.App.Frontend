@@ -112,4 +112,53 @@ describe('useCurrentUser', () => {
     const instance2 = useCurrentUser()
     expect(instance2.currentUser.value).toEqual(MOCK_USER)
   })
+
+  it('shares one request between concurrent callers', async () => {
+    let resolvePromise!: (value: CurrentUser) => void
+    const pending = new Promise<CurrentUser>((res) => { resolvePromise = res })
+    mockedGetCurrentUser.mockReturnValueOnce(pending)
+
+    // The sidebar and the page ask for the user in the same tick: one request must serve both.
+    const first: Promise<void> = useCurrentUser().fetchCurrentUser()
+    const second: Promise<void> = useCurrentUser().fetchCurrentUser()
+
+    expect(mockedGetCurrentUser).toHaveBeenCalledTimes(1)
+
+    resolvePromise(MOCK_USER)
+    await Promise.all([first, second])
+
+    expect(mockedGetCurrentUser).toHaveBeenCalledTimes(1)
+    expect(useCurrentUser().currentUser.value).toEqual(MOCK_USER)
+  })
+
+  it('ignores the response of a request invalidated by clearCurrentUser', async () => {
+    let resolvePromise!: (value: CurrentUser) => void
+    const pending = new Promise<CurrentUser>((res) => { resolvePromise = res })
+    mockedGetCurrentUser.mockReturnValueOnce(pending)
+
+    const { currentUser, fetchCurrentUser, clearCurrentUser } = useCurrentUser()
+
+    const fetchPromise: Promise<void> = fetchCurrentUser()
+    clearCurrentUser()
+
+    resolvePromise(MOCK_USER)
+    await fetchPromise
+
+    expect(currentUser.value).toBeNull()
+  })
+
+  it('starts a new request after clearCurrentUser', async () => {
+    mockedGetCurrentUser
+      .mockResolvedValueOnce(MOCK_USER)
+      .mockResolvedValueOnce({ ...MOCK_USER, tenantId: 'tenant-2' })
+
+    const { currentUser, fetchCurrentUser, clearCurrentUser } = useCurrentUser()
+
+    await fetchCurrentUser()
+    clearCurrentUser()
+    await fetchCurrentUser()
+
+    expect(mockedGetCurrentUser).toHaveBeenCalledTimes(2)
+    expect(currentUser.value?.tenantId).toBe('tenant-2')
+  })
 })
