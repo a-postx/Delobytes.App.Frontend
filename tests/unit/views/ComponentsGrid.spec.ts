@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, enableAutoUnmount } from '@vue/test-utils'
+import { afterEach } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import { Unit } from '@/services/api'
@@ -25,6 +26,7 @@ vi.mock('@/services/api', () => ({
     restore: vi.fn(),
   },
   suppliersApi: { getAll: vi.fn() },
+  COMPONENT_SORT_KEYS: ['name', 'supplier', 'validFrom', 'createdAt'],
   isComponentSortKey: (value: unknown): boolean =>
     typeof value === 'string' && ['name', 'supplier', 'validFrom', 'createdAt'].includes(value),
 }))
@@ -45,9 +47,18 @@ vi.mock('@/composables/useTenantMoney', () => ({
   }),
 }))
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
+})
 
 import { componentsApi, suppliersApi } from '@/services/api'
+import { applyRouteQuery, resetRoute, routeState } from '../helpers/listRoute'
 import ComponentsView from '@/views/ComponentsView.vue'
+
+/** Компонент живёт в общем адресе: неснятая копия продолжила бы писать в него. */
+enableAutoUnmount(afterEach)
 
 const getComponents = componentsApi.getAll as ReturnType<typeof vi.fn>
 const getSuppliers = suppliersApi.getAll as ReturnType<typeof vi.fn>
@@ -106,6 +117,7 @@ const searchField = (wrapper: VueWrapper) =>
  */
 describe('ComponentsView status tabs', () => {
   beforeEach(() => {
+    resetRoute()
     vi.clearAllMocks()
     canWrite.value = true
     getSuppliers.mockResolvedValue({ items: [] })
@@ -160,6 +172,7 @@ describe('ComponentsView status tabs', () => {
 
 describe('ComponentsView server-side paging and sorting', () => {
   beforeEach(() => {
+    resetRoute()
     vi.clearAllMocks()
     canWrite.value = true
     getSuppliers.mockResolvedValue({ items: [] })
@@ -174,6 +187,12 @@ describe('ComponentsView server-side paging and sorting', () => {
   })
 
   it('reloads with the next page number when the page changes', async () => {
+    // Сервер отвечает той страницей, которую попросили: иначе страница справедливо
+    // откатилась бы к номеру из ответа.
+    getComponents.mockImplementation((params?: GetComponentsParams) => Promise.resolve(
+      response([component()], { totalCount: 60, page: params?.page ?? 1 }),
+    ))
+
     const wrapper = factory()
     await flushPromises()
 
@@ -228,6 +247,7 @@ describe('ComponentsView server-side paging and sorting', () => {
 
 describe('ComponentsView column visibility', () => {
   beforeEach(() => {
+    resetRoute()
     vi.clearAllMocks()
     localStorage.clear()
     canWrite.value = true
@@ -282,6 +302,7 @@ describe('ComponentsView column visibility', () => {
 describe('ComponentsView server-side search', () => {
     beforeEach(() => {
       vi.useFakeTimers()
+      resetRoute()
       vi.clearAllMocks()
       canWrite.value = true
       getSuppliers.mockResolvedValue({ items: [] })
@@ -365,4 +386,57 @@ describe('ComponentsView server-side search', () => {
       expect(lastCall()).toMatchObject({ search: 'картон' })
       expect(lastCall()?.isActive).toBeUndefined()
     })
+})
+
+/**
+ * Адрес — единственный источник выборки: поиск, вкладка, страница и порядок живут в query,
+ * поэтому ссылку можно передать коллеге, а Back возвращает прежний набор.
+ */
+describe('ComponentsView list state in the address', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetRoute('/catalogs/components')
+    canWrite.value = true
+    getComponents.mockResolvedValue(response([component()]))
+  })
+
+  it('writes the trimmed search and the first page into the address', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = factory()
+      await flushPromises()
+
+      await searchField(wrapper).setValue('  картон  ')
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+
+      expect(routeState.query.search).toBe('картон')
+      expect(lastCall()).toMatchObject({ search: 'картон', page: 1 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('restores the selection from the address with a single request', async () => {
+    applyRouteQuery('/catalogs/components', {
+      search: 'картон',
+      status: 'all',
+      page: '2',
+      sort: 'createdAt',
+      dir: 'desc',
+    })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    expect(searchField(wrapper).element.value).toBe('картон')
+    expect(getComponents).toHaveBeenCalledTimes(1)
+    expect(lastCall()).toMatchObject({
+      search: 'картон',
+      page: 2,
+      sortBy: 'createdAt',
+      sortDir: 'desc',
+    })
+    expect(lastCall()?.isActive).toBeUndefined()
+  })
 })

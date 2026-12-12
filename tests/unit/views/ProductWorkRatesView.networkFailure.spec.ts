@@ -15,6 +15,9 @@ vi.mock('@/services/api', () => ({
   workRatesApi: {
     getAll: vi.fn(),
   },
+  PRODUCT_WORK_RATE_SORT_KEYS: ['productName', 'updatedAt', 'validFrom'],
+  isProductWorkRateSortKey: (value: unknown): boolean =>
+    value === 'productName' || value === 'updatedAt' || value === 'validFrom',
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -40,14 +43,12 @@ vi.mock('@/composables/useCurrentUser', () => ({
  */
 vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>()
-  return {
-    ...actual,
-    useRoute: () => ({ query: {} }),
-    useRouter: () => ({ replace: vi.fn() }),
-  }
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
 })
 
 import { productWorkRatesApi, workRatesApi } from '@/services/api'
+import { resetRoute } from '../helpers/listRoute'
 import AppErrorBoundary from '@/components/feedback/AppErrorBoundary.vue'
 import ProductWorkRatesView from '@/views/ProductWorkRatesView.vue'
 
@@ -112,6 +113,7 @@ const mountInsideBoundary = () =>
 
 describe('ProductWorkRatesView — деградация при недоступном backend', () => {
   beforeEach(() => {
+    resetRoute('/catalogs/product-work-rates')
     vi.clearAllMocks()
     getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' }, isActive: true, createdAt: '2024-01-01T00:00:00Z' }] })
   })

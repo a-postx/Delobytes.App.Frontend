@@ -34,6 +34,11 @@ export {
   isComponentSortKey,
   isWorkRateSortKey,
   isSupplierSortKey,
+  isProductWorkRateSortKey,
+  COMPONENT_SORT_KEYS,
+  WORK_RATE_SORT_KEYS,
+  SUPPLIER_SORT_KEYS,
+  PRODUCT_WORK_RATE_SORT_KEYS,
 } from './endpoints/catalogs'
 export { bomApi, productCostApi } from './endpoints/bom'
 export { salesOrdersApi } from './endpoints/sales'
@@ -118,6 +123,7 @@ export type {
   ProductWorkRateStatus,
   ProductWorkRateStatusCounts,
   ProductWorkRateGroupFilter,
+  ProductWorkRateSortKey,
   GetProductWorkRatesParams,
   GetProductWorkRatesResponse,
   CreateProductWorkRateRequest,

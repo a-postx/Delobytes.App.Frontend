@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, onUnmounted, h } from 'vue'
+import { ref, computed, watch, h } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Trash2, PackageOpen, Pencil, Undo2, Tag } from 'lucide-vue-next'
 import {
@@ -32,13 +32,20 @@ import { StatusFilter } from '@/components/ui/status-filter'
 import { SearchInput } from '@/components/ui/search-input'
 import {
   DataGrid,
+  DATA_GRID_PAGE_SIZES,
   type ColumnDef,
+  type DataGridPaginationState,
   type RowSelectionState,
   type SortingState,
   type VisibilityState,
 } from '@/components/ui/data-grid'
 import { toast } from 'vue-sonner'
-import { componentsApi, Unit, isComponentSortKey } from '@/services/api'
+import {
+  COMPONENT_SORT_KEYS,
+  componentsApi,
+  Unit,
+  isComponentSortKey,
+} from '@/services/api'
 import type {
   ComponentItem,
   ComponentSortKey,
@@ -46,7 +53,6 @@ import type {
   CreateComponentRequest,
   CreateComponentPriceRequest,
   UpdateComponentRequest,
-  GetComponentsResponse,
 } from '@/services/api'
 import type { ComponentCategory } from '@/types/bom'
 import { COMPONENT_CATEGORY_LABELS } from '@/types/bom'
@@ -54,7 +60,7 @@ import SupplierCombobox from '@/components/products/SupplierCombobox.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useApiCall } from '@/composables/useApiCall'
-import { useAsyncResource } from '@/composables/useAsyncResource'
+import { useServerListQuery } from '@/composables/useServerListQuery'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -65,33 +71,83 @@ import { X } from 'lucide-vue-next'
 const { canWrite } = useCurrentUser()
 const { formatMoney } = useTenantMoney()
 
-const componentsResource = useAsyncResource<GetComponentsResponse>({
-  fetcher: () => {
-    const sort = sorting.value[0]
-    return componentsApi.getAll({
-      isActive: statusFilter.value === 'all' ? undefined : statusFilter.value === 'active',
-      search: searchQuery.value.trim() || undefined,
-      page: pagination.value.pageIndex + 1,
-      pageSize: pagination.value.pageSize,
-      sortBy: toComponentSortKey(sort?.id),
-      sortDir: sort?.desc ? 'desc' : 'asc',
-      includeCounts: true,
-    })
-  },
+type StatusFilterValue = 'all' | 'active' | 'inactive'
+
+const STATUS_FILTERS: readonly StatusFilterValue[] = ['active', 'all', 'inactive']
+
+/**
+ * Поиск, вкладка, страница и порядок живут в адресе: Back, ссылка и перезагрузка возвращают
+ * ту же выборку, а сервер получает ровно те параметры, что видит пользователь.
+ */
+const list = useServerListQuery<StatusFilterValue, ComponentSortKey, ComponentItem, ComponentStatusCounts>({
+  statuses: STATUS_FILTERS,
+  defaultStatus: 'active',
+  sorts: COMPONENT_SORT_KEYS,
+  defaultSort: 'name',
+  defaultDirection: 'asc',
+  pageSizes: DATA_GRID_PAGE_SIZES,
+  defaultPageSize: 25,
+  fetchPage: ({
+    status,
+    search,
+    page,
+    pageSize,
+    sort,
+    direction,
+  }) => componentsApi.getAll({
+    isActive: status === 'all' ? undefined : status === 'active',
+    search: search ?? undefined,
+    page,
+    pageSize,
+    sortBy: sort,
+    sortDir: direction,
+    includeCounts: true,
+  }),
   fallbackMessage: 'Не удалось загрузить компоненты',
+  initialCounts: { active: 0, inactive: 0, all: 0 },
 })
 
-const items: ComputedRef<ComponentItem[]> = computed<ComponentItem[]>(
-  () => componentsResource.data.value?.items ?? [],
-)
-const isLoading = componentsResource.isInitialLoading
-const isRefetching = componentsResource.isRefetching
+const items: ComputedRef<ComponentItem[]> = list.items
+const totalCount = list.totalCount
+const statusCounts = list.statusCounts
+const isLoading = list.isInitialLoading
+const isRefetching = list.isRefetching
+const statusFilter = list.status
+const searchInput = list.searchInput
+const setStatus = list.setStatus
+const isSearchActive = computed<boolean>(() => list.search.value !== null)
 
 const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null>(() =>
-  componentsResource.error.value
-    ? describeFailure(componentsResource.error.value, 'Не удалось загрузить компоненты')
+  list.error.value
+    ? describeFailure(list.error.value, 'Не удалось загрузить компоненты')
     : null,
 )
+
+/**
+ * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
+ * и порядка у него нет, иначе Back показал бы не то, что записано в адресе.
+ */
+const paginationModel = computed<DataGridPaginationState>(() => ({
+  pageIndex: list.page.value - 1,
+  pageSize: list.pageSize.value,
+}))
+
+const sortingModel = computed<SortingState>(() => [
+  { id: list.sort.value, desc: list.direction.value === 'desc' },
+])
+
+const handlePaginationChange = (next: DataGridPaginationState): void => {
+  list.setPage(next.pageIndex + 1, next.pageSize)
+}
+
+/** Сортировать можно только по белому списку полей сервера, остальное — не запрос, а клик мимо. */
+const handleSortingChange = (next: SortingState): void => {
+  const first = next[0]
+  if (first === undefined || !isComponentSortKey(first.id)) {
+    return
+  }
+  list.setSort(first.id, first.desc ? 'desc' : 'asc')
+}
 
 const createDialogOpen = ref<boolean>(false)
 const editDialogOpen = ref<boolean>(false)
@@ -106,25 +162,8 @@ const restoreTarget = ref<ComponentItem | null>(null)
 const isSaving = ref<boolean>(false)
 const isDeleting = ref<boolean>(false)
 
-const statusFilter = ref<'all' | 'active' | 'inactive'>('active')
-const searchQuery = ref<string>('')
-
-/**
- * Поиск уходит на сервер, поэтому запрос отправляем только после паузы в наборе:
- * иначе каждая буква названия — отдельный запрос к каталогу.
- */
-const SEARCH_DEBOUNCE_MS = 300
-
-/**
- * Состояние грида принадлежит странице, потому что сортировку и нарезку на страницы
- * выполняет сервер: грид показывает ровно тот набор строк, который пришёл в ответе.
- */
-const pagination = ref<{ pageIndex: number; pageSize: number }>({ pageIndex: 0, pageSize: 25 })
-const sorting = ref<SortingState>([{ id: 'name', desc: false }])
 const columnVisibility = ref<VisibilityState>({})
 const rowSelection = ref<RowSelectionState>({})
-const totalCount = ref<number>(0)
-const statusCounts = ref<ComponentStatusCounts>({ active: 0, inactive: 0, all: 0 })
 
 const COLUMN_VISIBILITY_KEY = 'delobytes.components.columns'
 
@@ -239,13 +278,6 @@ const isPriceDateInPast = computed<boolean>(() => {
   if (!priceForm.value.validFrom) return false
   return priceForm.value.validFrom < today()
 })
-
-/**
- * id колонки грида → ключ сортировки API. Для неизвестного id возвращаем undefined: запрос уйдёт
- * без sortBy, и сервер применит свой порядок по умолчанию, а не отсортирует не по тому полю.
- */
-const toComponentSortKey = (columnId: string | undefined): ComponentSortKey | undefined =>
-  isComponentSortKey(columnId) ? columnId : undefined
 
 /** id колонок, которые принимает меню видимости; заданы явно, чтобы совпадать с whitelist. */
 const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
@@ -449,81 +481,6 @@ const renderActions = (item: ComponentItem): unknown => {
   ])
 }
 
-/**
- * Загружает одну страницу: фильтр по статусу, поиск, порядок и смещение считает сервер.
- * Счётчики вкладок приходят тем же ответом, поэтому отдельного запроса на «Все» больше нет.
- */
-const loadItems = async (): Promise<void> => {
-  const response: GetComponentsResponse | null = await componentsResource.load()
-  totalCount.value = response?.totalCount ?? response?.items.length ?? 0
-  if (response?.statusCounts) {
-    statusCounts.value = response.statusCounts
-  }
-}
-
-const refreshList = async (): Promise<void> => {
-  await loadItems()
-  if (items.value.length === 0 && pagination.value.pageIndex > 0) {
-    pagination.value = { ...pagination.value, pageIndex: pagination.value.pageIndex - 1 }
-    await loadItems()
-  }
-}
-
-watch(statusFilter, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadItems()
-})
-
-watch(
-  [() => pagination.value.pageIndex, () => pagination.value.pageSize],
-  ([pageIndex, pageSize], [previousPageIndex, previousPageSize]) => {
-    // Сброс страницы при новом поиске не должен сам грузить данные: за это отвечает debounce
-    // поиска, иначе на каждый введённый символ уходило бы два одинаковых запроса.
-    if (pageIndex === previousPageIndex && pageSize === previousPageSize) {
-      return
-    }
-    rowSelection.value = {}
-    void loadItems()
-  },
-)
-
-watch(sorting, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadItems()
-}, { deep: true })
-
-/**
- * Поиск меняет набор строк, поэтому выделение и страница сбрасываются сразу, а запрос уходит
- * после паузы в наборе. Смена вкладки и сортировки строку поиска не трогает: она не часть
- * их состояния.
- */
-watch(searchQuery, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-  }
-  searchDebounceTimer = setTimeout(() => {
-    searchDebounceTimer = null
-    void loadItems()
-  }, SEARCH_DEBOUNCE_MS)
-})
-
-onMounted(() => {
-  void loadItems()
-})
-
-onUnmounted(() => {
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-    searchDebounceTimer = null
-  }
-})
-
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
-
 const { execute: createComponent } = useApiCall({
   fallbackMessage: 'Не удалось создать компонент',
 })
@@ -617,7 +574,7 @@ const handleCreate = async (): Promise<void> => {
     await createComponent(() => componentsApi.create(payload))
     toast.success('Компонент добавлен')
     createDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -642,7 +599,7 @@ const handleUpdate = async (): Promise<void> => {
     await updateComponent(() => componentsApi.update(editTarget.value!.id, payload))
     toast.success('Компонент обновлён')
     editDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -679,7 +636,7 @@ const handleCreatePrice = async (): Promise<void> => {
     await addComponentPrice(() => componentsApi.createPrice(priceTarget.value!.id, payload))
     toast.success('Новая цена добавлена')
     priceDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -694,7 +651,7 @@ const handleDelete = async (): Promise<void> => {
     await deleteComponent(() => componentsApi.delete(deleteTarget.value!.id))
     toast.success('Компонент деактивирован')
     deleteDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -709,7 +666,7 @@ const handleRestore = async (): Promise<void> => {
     await restoreComponent(() => componentsApi.restore(restoreTarget.value!.id))
     toast.success('Компонент восстановлен')
     restoreDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -747,13 +704,14 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
 
     <div class="flex flex-wrap items-center gap-2">
       <SearchInput
-        v-model="searchQuery"
+        v-model="searchInput"
         placeholder="Поиск по названию"
         class="w-full sm:w-80"
       />
       <StatusFilter
-        v-model="statusFilter"
+        :model-value="statusFilter"
         :options="filterOptions"
+        @update:model-value="setStatus"
       />
     </div>
 
@@ -764,15 +722,15 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
       :title="failureCopy.title"
       :description="failureCopy.description"
       retry-label="Повторить"
-      @retry="loadItems"
+      @retry="list.refresh"
     />
 
     <DataGrid
       v-else
-      v-model:pagination="pagination"
-      v-model:sorting="sorting"
       v-model:column-visibility="columnVisibility"
       v-model:row-selection="rowSelection"
+      :pagination="paginationModel"
+      :sorting="sortingModel"
       :data="items"
       :columns="columns"
       :total-count="totalCount"
@@ -780,6 +738,8 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
       :aria-busy="isRefetching"
       :selectable="false"
       actions-column-id="actions"
+      @update:pagination="handlePaginationChange"
+      @update:sorting="handleSortingChange"
     >
       <template #empty>
         <div class="flex flex-col items-center justify-center gap-3 text-center">
@@ -788,10 +748,10 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
           </div>
           <div>
             <h3 class="font-semibold">
-              {{ searchQuery.trim() ? 'Ничего не найдено' : 'Компоненты не добавлены' }}
+              {{ isSearchActive ? 'Ничего не найдено' : 'Компоненты не добавлены' }}
             </h3>
             <p class="text-sm text-muted-foreground">
-              <template v-if="searchQuery.trim()">
+              <template v-if="isSearchActive">
                 Измените запрос или очистите поле поиска
               </template>
               <template v-else>
@@ -800,7 +760,7 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
             </p>
           </div>
           <div
-            v-if="canWrite && statusFilter !== 'inactive' && !searchQuery.trim()"
+            v-if="canWrite && statusFilter !== 'inactive' && !isSearchActive"
             class="flex flex-col sm:flex-row gap-2 mt-2"
           >
             <Button

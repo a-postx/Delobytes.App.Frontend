@@ -62,6 +62,12 @@ export interface ListQueryState<Status extends string, Sort extends string> {
   setStatus: (status: string) => void
   setPage: (page: number, pageSize?: number) => void
   setSort: (sort: string, direction: 'asc' | 'desc') => void
+  /**
+   * Записать или удалить параметры адреса, которыми владеет страница, а не список
+   * (например, контекст перехода). Пишутся тем же снимком, что и состояние списка,
+   * иначе две независимые записи затёрли бы друг друга.
+   */
+  writeQuery: (patch: Record<string, string | undefined>) => void
 }
 
 /**
@@ -268,5 +274,6 @@ export function useListQueryState<Status extends string, Sort extends string>(
     setStatus,
     setPage,
     setSort,
+    writeQuery,
   }
 }

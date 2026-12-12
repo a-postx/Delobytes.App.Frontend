@@ -15,6 +15,9 @@ vi.mock('@/services/api', () => ({
   workRatesApi: {
     getAll: vi.fn(),
   },
+  PRODUCT_WORK_RATE_SORT_KEYS: ['productName', 'updatedAt', 'validFrom'],
+  isProductWorkRateSortKey: (value: unknown): boolean =>
+    value === 'productName' || value === 'updatedAt' || value === 'validFrom',
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -34,21 +37,14 @@ vi.mock('@/composables/useCurrentUser', () => ({
   }),
 }))
 
-const routerMock = vi.hoisted(() => ({
-  query: {} as Record<string, string>,
-  replace: vi.fn(),
-}))
-
 vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>()
-  return {
-    ...actual,
-    useRoute: () => ({ query: routerMock.query }),
-    useRouter: () => ({ replace: routerMock.replace }),
-  }
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
 })
 
 import { productWorkRatesApi, workRatesApi } from '@/services/api'
+import { applyRouteQuery, resetRoute, routeState, routerReplace } from '../helpers/listRoute'
 import ProductWorkRatesView from '@/views/ProductWorkRatesView.vue'
 
 const getRates = productWorkRatesApi.getAll as ReturnType<typeof vi.fn>
@@ -121,7 +117,7 @@ const RATE = {
 describe('ProductWorkRatesView — вход из карточки себестоимости', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    routerMock.query = {}
+    resetRoute('/catalogs/product-work-rates')
     getRates.mockResolvedValue({
       items: [RATE],
       totalCount: 1,
@@ -133,7 +129,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
   })
 
   it('ищет товар по SKU и снимает фильтр статуса из query', async () => {
-    routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -148,7 +144,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
   })
 
   it('раскрывает историю, подсвечивает строку и показывает чип поиска', async () => {
-    routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -161,7 +157,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
   })
 
   it('не подставляет SKU в поле поиска: поле остаётся свободным', async () => {
-    routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -182,7 +178,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
   })
 
   it('крестик на чипе снимает контекстный фильтр и очищает адрес', async () => {
-    routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -193,22 +189,85 @@ describe('ProductWorkRatesView — вход из карточки себесто
     await flushPromises()
 
     // Статус, выбранный пользователем в фильтре, остаётся в адресе и в состоянии.
-    expect(routerMock.replace).toHaveBeenCalledWith({ query: { status: 'all' } })
+    expect(routerReplace).toHaveBeenCalledWith({ query: { status: 'all' } })
     expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
     expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined }))
     wrapper.unmount()
   })
 
   it('ввод в поле поиска заменяет контекстный фильтр', async () => {
-    routerMock.query = { productId: 'product-1', search: 'SKU-1', status: 'all' }
+    // Поиск пишется в адрес после паузы в наборе: контекст снимается вместе с этим запросом.
+    vi.useFakeTimers()
+    try {
+      applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
+
+      const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
+      await flushPromises()
+
+      await wrapper.find('[data-test="search"]').setValue('шкаф')
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+
+      expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
+      expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'шкаф' }))
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+/**
+ * Обычный поиск (без контекста перехода) тоже живёт в адресе: `search` в query — это поле
+ * поиска, а контекст из карточки себестоимости приходит отдельным ключом `sku`.
+ */
+describe('ProductWorkRatesView list state in the address', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetRoute('/catalogs/product-work-rates')
+    getRates.mockResolvedValue({
+      items: [RATE],
+      totalCount: 1,
+      page: 1,
+      pageSize: 25,
+      statusCounts: { active: 1, inactive: 0, all: 1 },
+    })
+  })
+
+  it('writes the trimmed search into the address', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
+      await flushPromises()
+
+      await wrapper.find('[data-test="search"]').setValue('  шкаф  ')
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+
+      expect(routeState.query.search).toBe('шкаф')
+      expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({
+        search: 'шкаф',
+        page: 1,
+      }))
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('restores the search from the address with a single request', async () => {
+    applyRouteQuery('/catalogs/product-work-rates', { search: 'шкаф', status: 'inactive', page: '2' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
 
-    await wrapper.find('[data-test="search"]').setValue('шкаф')
-    await flushPromises()
-
-    expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="search"]').element.value).toBe('шкаф')
+    expect(getRates).toHaveBeenCalledTimes(1)
+    expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({
+      search: 'шкаф',
+      status: 'Inactive',
+      page: 2,
+    }))
     wrapper.unmount()
   })
 })

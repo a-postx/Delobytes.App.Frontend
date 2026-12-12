@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, onUnmounted, h } from 'vue'
+import { ref, computed, watch, h } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Pencil, Trash2, Truck, Undo2 } from 'lucide-vue-next'
 import {
@@ -33,24 +33,25 @@ import { StatusFilter } from '@/components/ui/status-filter'
 import { SearchInput } from '@/components/ui/search-input'
 import {
   DataGrid,
+  DATA_GRID_PAGE_SIZES,
   type ColumnDef,
+  type DataGridPaginationState,
   type RowSelectionState,
   type SortingState,
   type VisibilityState,
 } from '@/components/ui/data-grid'
 import { toast } from 'vue-sonner'
-import { suppliersApi, isSupplierSortKey } from '@/services/api'
+import { SUPPLIER_SORT_KEYS, suppliersApi, isSupplierSortKey } from '@/services/api'
 import type {
   SupplierItem,
   SupplierSortKey,
   SupplierStatusCounts,
   CreateSupplierRequest,
   UpdateSupplierRequest,
-  GetSuppliersResponse,
 } from '@/services/api'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useApiCall } from '@/composables/useApiCall'
-import { useAsyncResource } from '@/composables/useAsyncResource'
+import { useServerListQuery } from '@/composables/useServerListQuery'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -60,23 +61,84 @@ const { canWrite } = useCurrentUser()
 
 type StatusFilterValue = 'all' | 'active' | 'inactive'
 
+const STATUS_FILTERS: readonly StatusFilterValue[] = ['active', 'all', 'inactive']
+
 /**
- * Состояние грида принадлежит странице: фильтр, порядок и нарезку на страницы выполняет сервер,
- * грид показывает ровно тот набор строк, который пришёл в ответе.
+ * Поиск, вкладка, страница и порядок живут в адресе: Back, ссылка и перезагрузка возвращают
+ * ту же выборку, а сервер получает ровно те параметры, что видит пользователь.
  */
-const pagination = ref<{ pageIndex: number; pageSize: number }>({ pageIndex: 0, pageSize: 25 })
-const sorting = ref<SortingState>([{ id: 'name', desc: false }])
+const list = useServerListQuery<StatusFilterValue, SupplierSortKey, SupplierItem, SupplierStatusCounts>({
+  statuses: STATUS_FILTERS,
+  defaultStatus: 'active',
+  sorts: SUPPLIER_SORT_KEYS,
+  defaultSort: 'name',
+  defaultDirection: 'asc',
+  pageSizes: DATA_GRID_PAGE_SIZES,
+  defaultPageSize: 25,
+  fetchPage: ({
+    status,
+    search,
+    page,
+    pageSize,
+    sort,
+    direction,
+  }) => suppliersApi.getAll({
+    isActive: status === 'all' ? undefined : status === 'active',
+    search: search ?? undefined,
+    page,
+    pageSize,
+    sortBy: sort,
+    sortDir: direction,
+    includeCounts: true,
+  }),
+  fallbackMessage: 'Не удалось загрузить поставщиков',
+  initialCounts: { active: 0, inactive: 0, all: 0 },
+})
+
+const items: ComputedRef<SupplierItem[]> = list.items
+const totalCount = list.totalCount
+const statusCounts = list.statusCounts
+const isLoading = list.isInitialLoading
+const isRefetching = list.isRefetching
+const statusFilter = list.status
+const searchInput = list.searchInput
+const setStatus = list.setStatus
+const isSearchActive = computed<boolean>(() => list.search.value !== null)
+
+const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null>(() =>
+  list.error.value
+    ? describeFailure(list.error.value, 'Не удалось загрузить поставщиков')
+    : null,
+)
+
+/**
+ * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
+ * и порядка у него нет, иначе Back показал бы не то, что записано в адресе.
+ */
+const paginationModel = computed<DataGridPaginationState>(() => ({
+  pageIndex: list.page.value - 1,
+  pageSize: list.pageSize.value,
+}))
+
+const sortingModel = computed<SortingState>(() => [
+  { id: list.sort.value, desc: list.direction.value === 'desc' },
+])
+
+const handlePaginationChange = (next: DataGridPaginationState): void => {
+  list.setPage(next.pageIndex + 1, next.pageSize)
+}
+
+/** Сортировать можно только по белому списку полей сервера, остальное — не запрос, а клик мимо. */
+const handleSortingChange = (next: SortingState): void => {
+  const first = next[0]
+  if (first === undefined || !isSupplierSortKey(first.id)) {
+    return
+  }
+  list.setSort(first.id, first.desc ? 'desc' : 'asc')
+}
+
 const columnVisibility = ref<VisibilityState>({})
 const rowSelection = ref<RowSelectionState>({})
-const totalCount = ref<number>(0)
-const statusCounts = ref<SupplierStatusCounts>({ active: 0, inactive: 0, all: 0 })
-
-const statusFilter = ref<StatusFilterValue>('active')
-const searchQuery = ref<string>('')
-
-const SEARCH_DEBOUNCE_MS = 300
-
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 
 const COLUMN_VISIBILITY_KEY = 'delobytes.suppliers.columns'
 
@@ -102,41 +164,6 @@ columnVisibility.value = readStoredColumnVisibility()
 watch(columnVisibility, (value: VisibilityState) => {
   localStorage.setItem(COLUMN_VISIBILITY_KEY, JSON.stringify(value))
 }, { deep: true })
-
-/**
- * id колонки грида → ключ сортировки API. Для неизвестного id возвращаем undefined: запрос уйдёт
- * без sortBy, и сервер применит порядок по умолчанию, а не отсортирует не по тому полю.
- */
-const toSupplierSortKey = (columnId: string | undefined): SupplierSortKey | undefined =>
-  isSupplierSortKey(columnId) ? columnId : undefined
-
-const suppliersResource = useAsyncResource<GetSuppliersResponse>({
-  fetcher: () => {
-    const sort = sorting.value[0]
-    return suppliersApi.getAll({
-      isActive: statusFilter.value === 'all' ? undefined : statusFilter.value === 'active',
-      search: searchQuery.value.trim() || undefined,
-      page: pagination.value.pageIndex + 1,
-      pageSize: pagination.value.pageSize,
-      sortBy: toSupplierSortKey(sort?.id),
-      sortDir: sort?.desc ? 'desc' : 'asc',
-      includeCounts: true,
-    })
-  },
-  fallbackMessage: 'Не удалось загрузить поставщиков',
-})
-
-const items: ComputedRef<SupplierItem[]> = computed<SupplierItem[]>(
-  () => suppliersResource.data.value?.items ?? [],
-)
-const isLoading = suppliersResource.isInitialLoading
-const isRefetching = suppliersResource.isRefetching
-
-const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null>(() =>
-  suppliersResource.error.value
-    ? describeFailure(suppliersResource.error.value, 'Не удалось загрузить поставщиков')
-    : null,
-)
 
 const filterOptions = computed(() => [
   { value: 'active', label: 'Активные', count: statusCounts.value.active },
@@ -302,82 +329,6 @@ const renderActions = (item: SupplierItem): unknown => {
   ])
 }
 
-/**
- * Загружает одну страницу: фильтр по статусу, поиск, порядок и смещение считает сервер.
- * Счётчики вкладок приходят тем же ответом, поэтому отдельного запроса на «Все» нет.
- */
-const loadItems = async (): Promise<void> => {
-  const response: GetSuppliersResponse | null = await suppliersResource.load()
-  totalCount.value = response?.totalCount ?? response?.items.length ?? 0
-  if (response?.statusCounts) {
-    statusCounts.value = response.statusCounts
-  }
-}
-
-/**
- * После удаления последней строки страницы сервер вернёт пустой набор: без шага назад грид
- * показал бы «ничего не найдено» при непустом справочнике.
- */
-const refreshList = async (): Promise<void> => {
-  await loadItems()
-  if (items.value.length === 0 && pagination.value.pageIndex > 0) {
-    pagination.value = { ...pagination.value, pageIndex: pagination.value.pageIndex - 1 }
-    await loadItems()
-  }
-}
-
-watch(statusFilter, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadItems()
-})
-
-watch(
-  [() => pagination.value.pageIndex, () => pagination.value.pageSize],
-  ([pageIndex, pageSize], [previousPageIndex, previousPageSize]) => {
-    // Сброс страницы при новом поиске не должен сам грузить данные: за это отвечает debounce
-    // поиска, иначе на каждый введённый символ уходило бы два одинаковых запроса.
-    if (pageIndex === previousPageIndex && pageSize === previousPageSize) {
-      return
-    }
-    rowSelection.value = {}
-    void loadItems()
-  },
-)
-
-watch(sorting, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadItems()
-}, { deep: true })
-
-/**
- * Поиск меняет набор строк, поэтому выделение и страница сбрасываются сразу, а запрос уходит
- * после паузы в наборе. Смена вкладки и сортировки строку поиска не трогает: она не часть
- * их состояния.
- */
-watch(searchQuery, () => {
-  rowSelection.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-  }
-  searchDebounceTimer = setTimeout(() => {
-    searchDebounceTimer = null
-    void loadItems()
-  }, SEARCH_DEBOUNCE_MS)
-})
-
-onMounted(() => {
-  void loadItems()
-})
-
-onUnmounted(() => {
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-    searchDebounceTimer = null
-  }
-})
 
 const { execute: createSupplier } = useApiCall({
   fallbackMessage: 'Не удалось создать поставщика',
@@ -442,7 +393,7 @@ const handleCreate = async (): Promise<void> => {
     await createSupplier(() => suppliersApi.create(payload))
     toast.success('Поставщик добавлен')
     createDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -469,7 +420,7 @@ const handleEdit = async (): Promise<void> => {
     await updateSupplier(() => suppliersApi.update(editTarget.value!.id, payload))
     toast.success('Поставщик обновлён')
     editDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -484,7 +435,7 @@ const handleDelete = async (): Promise<void> => {
     await deleteSupplier(() => suppliersApi.delete(deleteTarget.value!.id))
     toast.success('Поставщик деактивирован')
     deleteDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -507,7 +458,7 @@ const handleRestore = async (): Promise<void> => {
     await updateSupplier(() => suppliersApi.update(restoreTarget.value!.id, payload))
     toast.success('Поставщик восстановлен')
     restoreDialogOpen.value = false
-    await refreshList()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -544,13 +495,14 @@ const inputClass = 'mt-1'
 
     <div class="flex flex-wrap items-center gap-2">
       <SearchInput
-        v-model="searchQuery"
+        v-model="searchInput"
         placeholder="Поиск по названию или ИНН"
         class="w-full sm:w-80"
       />
       <StatusFilter
-        v-model="statusFilter"
+        :model-value="statusFilter"
         :options="filterOptions"
+        @update:model-value="setStatus"
       />
     </div>
 
@@ -561,15 +513,15 @@ const inputClass = 'mt-1'
       :title="failureCopy.title"
       :description="failureCopy.description"
       retry-label="Повторить"
-      @retry="loadItems"
+      @retry="list.refresh"
     />
 
     <DataGrid
       v-else
-      v-model:pagination="pagination"
-      v-model:sorting="sorting"
       v-model:column-visibility="columnVisibility"
       v-model:row-selection="rowSelection"
+      :pagination="paginationModel"
+      :sorting="sortingModel"
       :data="items"
       :columns="columns"
       :total-count="totalCount"
@@ -577,6 +529,8 @@ const inputClass = 'mt-1'
       :aria-busy="isRefetching"
       :selectable="false"
       actions-column-id="actions"
+      @update:pagination="handlePaginationChange"
+      @update:sorting="handleSortingChange"
     >
       <template #empty>
         <div class="flex flex-col items-center justify-center gap-3 text-center">
@@ -585,10 +539,10 @@ const inputClass = 'mt-1'
           </div>
           <div>
             <h3 class="font-semibold">
-              {{ searchQuery.trim() ? 'Ничего не найдено' : 'Поставщики не добавлены' }}
+              {{ isSearchActive ? 'Ничего не найдено' : 'Поставщики не добавлены' }}
             </h3>
             <p class="text-sm text-muted-foreground">
-              <template v-if="searchQuery.trim()">
+              <template v-if="isSearchActive">
                 Измените запрос или очистите поле поиска
               </template>
               <template v-else>
@@ -597,7 +551,7 @@ const inputClass = 'mt-1'
             </p>
           </div>
           <Button
-            v-if="canWrite && statusFilter !== 'inactive' && !searchQuery.trim()"
+            v-if="canWrite && statusFilter !== 'inactive' && !isSearchActive"
             variant="outline"
             class="gap-2 mt-2"
             @click="openCreate"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch, onUnmounted, h, type VNode } from 'vue'
+import { ref, computed, watch, h, type VNode } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Tag, Gauge, Pencil, Trash2, X, ChevronDown, ChevronRight, SearchX } from 'lucide-vue-next'
 import {
@@ -32,7 +32,9 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { SearchInput } from '@/components/ui/search-input'
 import {
   DataGrid,
+  DATA_GRID_PAGE_SIZES,
   type ColumnDef,
+  type DataGridPaginationState,
   type ExpandedState,
   type RowSelectionState,
   type SortingState,
@@ -47,22 +49,28 @@ import {
 } from '@/components/ui/select'
 import ProductCombobox from '@/components/products/ProductCombobox.vue'
 import { toast } from 'vue-sonner'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { productWorkRatesApi, workRatesApi } from '@/services/api'
+import { RouterLink, useRoute } from 'vue-router'
+import {
+  PRODUCT_WORK_RATE_SORT_KEYS,
+  isProductWorkRateSortKey,
+  productWorkRatesApi,
+  workRatesApi,
+} from '@/services/api'
 import type {
   ProductWorkRateItem,
+  ProductWorkRateSortKey,
   ProductWorkRateStatusCounts,
   CreateProductWorkRateRequest,
   UpdateProductWorkRateRequest,
   WorkRateItem,
   GetWorkRatesResponse,
-  GetProductWorkRatesResponse,
 } from '@/services/api'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { useApiCall } from '@/composables/useApiCall'
 import { useAsyncResource } from '@/composables/useAsyncResource'
+import { useServerListQuery } from '@/composables/useServerListQuery'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -109,9 +117,6 @@ interface GridRow {
   isVersionRow?: boolean
 }
 
-const totalCount = ref<number>(0)
-const statusCounts = ref<ProductWorkRateStatusCounts>({ active: 0, inactive: 0, all: 0 })
-
 const createDialogOpen = ref<boolean>(false)
 const editDialogOpen = ref<boolean>(false)
 const deleteDialogOpen = ref<boolean>(false)
@@ -130,52 +135,105 @@ const STATUS_FILTERS: readonly StatusFilterValue[] = ['all', 'active', 'inactive
 
 /**
  * Переход из карточки себестоимости несёт контекст товара: productId для подсветки строки,
- * search (SKU) для серверного поиска и статус all, чтобы снятая или вытесненная норма тоже нашлась.
+ * sku для серверного поиска и статус all, чтобы снятая или вытесненная норма тоже нашлась.
+ * Контекст живёт отдельным ключом адреса: `search` занят обычным полем поиска, и смешивать
+ * эти два значения нельзя — иначе текст из поля читался бы как контекст.
  */
 const route = useRoute()
-const router = useRouter()
 
 const queryString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
 const deepLinkProductId = computed<string>(() => queryString(route.query.productId))
 
-const initialStatusFilter = (): StatusFilterValue => {
-  const requested: string = queryString(route.query.status)
-  return (STATUS_FILTERS as readonly string[]).includes(requested)
-    ? requested as StatusFilterValue
-    : 'active'
-}
+const skuContext = computed<string>(() => queryString(route.query.sku).slice(0, 200))
 
-const statusFilter = ref<StatusFilterValue>(initialStatusFilter())
-
-/**
- * Поиск из адреса приходит двумя разными по смыслу значениями. С `productId` это контекст входа
- * из карточки себестоимости — он живёт отдельным чипом и не занимает поле поиска. Без `productId`
- * это обычный текстовый запрос, который и должен стоять в поле.
- */
-const querySearch = queryString(route.query.search).slice(0, 200)
-const skuContext = ref<string>(deepLinkProductId.value !== '' ? querySearch : '')
-const searchQuery = ref<string>(deepLinkProductId.value !== '' ? '' : querySearch)
-
-/**
- * Срез списка считает сервер, поэтому состояние пагинации живёт на странице, а не внутри грида:
- * грид отсутствует, остаётся только футер грида.
- */
-const pagination = ref<{ pageIndex: number; pageSize: number }>({ pageIndex: 0, pageSize: 25 })
-const sorting = ref<SortingState>([{ id: 'updatedAt', desc: true }])
-const columnVisibility = ref<VisibilityState>({})
-const rowSelection = ref<RowSelectionState>({})
-const expanded = ref<ExpandedState>({})
-
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
-
-const SEARCH_DEBOUNCE_MS = 300
-
-const statusByFilter: Record<'all' | 'active' | 'inactive', 'Active' | 'All' | 'Inactive'> = {
+const statusByFilter: Record<StatusFilterValue, 'Active' | 'All' | 'Inactive'> = {
   active: 'Active',
   all: 'All',
   inactive: 'Inactive',
 }
+
+/**
+ * Поиск, вкладка, страница и порядок живут в адресе: Back, ссылка и перезагрузка возвращают
+ * ту же выборку, а сервер получает ровно те параметры, что видит пользователь.
+ */
+const list = useServerListQuery<StatusFilterValue, ProductWorkRateSortKey, ProductWorkRateItem, ProductWorkRateStatusCounts>({
+  statuses: STATUS_FILTERS,
+  defaultStatus: 'active',
+  sorts: PRODUCT_WORK_RATE_SORT_KEYS,
+  defaultSort: 'updatedAt',
+  defaultDirection: 'desc',
+  pageSizes: DATA_GRID_PAGE_SIZES,
+  defaultPageSize: 25,
+  fetchPage: ({
+    status,
+    search,
+    page,
+    pageSize,
+    sort,
+    direction,
+  }) => productWorkRatesApi.getAll({
+    status: statusByFilter[status],
+    // Бэкенд принимает единственный `search`: ввод в поле заменяет контекст входа, а не складывается с ним.
+    search: search ?? (skuContext.value || undefined),
+    page,
+    pageSize,
+    sortBy: sort,
+    sortDir: direction,
+    includeCounts: true,
+  }),
+  fallbackMessage: 'Не удалось загрузить данные',
+  initialCounts: { active: 0, inactive: 0, all: 0 },
+  onLoaded: () => {
+    expandOnLoad()
+  },
+})
+
+const items: ComputedRef<ProductWorkRateItem[]> = list.items
+const totalCount = list.totalCount
+const statusCounts = list.statusCounts
+const isLoading = list.isInitialLoading
+const isRefetching = list.isRefetching
+const statusFilter = list.status
+const searchInput = list.searchInput
+const setStatus = list.setStatus
+
+/**
+ * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
+ * и порядка у него нет, иначе Back показал бы не то, что записано в адресе.
+ */
+const paginationModel = computed<DataGridPaginationState>(() => ({
+  pageIndex: list.page.value - 1,
+  pageSize: list.pageSize.value,
+}))
+
+const sortingModel = computed<SortingState>(() => [
+  { id: list.sort.value, desc: list.direction.value === 'desc' },
+])
+
+const handlePaginationChange = (next: DataGridPaginationState): void => {
+  list.setPage(next.pageIndex + 1, next.pageSize)
+}
+
+/** Сортировать можно только по белому списку полей сервера, остальное — не запрос, а клик мимо. */
+const handleSortingChange = (next: SortingState): void => {
+  const first = next[0]
+  if (first === undefined || !isProductWorkRateSortKey(first.id)) {
+    return
+  }
+  list.setSort(first.id, first.desc ? 'desc' : 'asc')
+}
+
+const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null>(() =>
+  list.error.value
+    ? describeFailure(list.error.value, 'Не удалось загрузить данные')
+    : null,
+)
+
+const columnVisibility = ref<VisibilityState>({})
+const rowSelection = ref<RowSelectionState>({})
+/** Раскрытые товары: история версий живёт подстрокой и не страничится отдельно. */
+const expanded = ref<ExpandedState>({})
 
 const { todayIso } = useTenantToday()
 
@@ -189,7 +247,7 @@ const groups = computed(() => groupWorkRates(items.value))
 const filterOptions = computed(() => filterOptionsFromCounts(statusCounts.value))
 
 const isSearchActive = computed<boolean>(
-  () => searchQuery.value.trim().length > 0 || skuContext.value !== '',
+  () => list.search.value !== null || skuContext.value !== '',
 )
 
 const isNewRateDateInPast = computed<boolean>(() => {
@@ -198,34 +256,6 @@ const isNewRateDateInPast = computed<boolean>(() => {
   }
   return form.value.validFrom < today()
 })
-
-const ratesResource = useAsyncResource<GetProductWorkRatesResponse>({
-  fetcher: () => {
-    const sort = sorting.value[0]
-    return productWorkRatesApi.getAll({
-      status: statusByFilter[statusFilter.value],
-      search: searchQuery.value.trim() || skuContext.value || undefined,
-      page: pagination.value.pageIndex + 1,
-      pageSize: pagination.value.pageSize,
-      sortBy: toWorkRateSortKey(sort?.id),
-      sortDir: sort?.desc ? 'desc' : 'asc',
-      includeCounts: true,
-    })
-  },
-  fallbackMessage: 'Не удалось загрузить данные',
-})
-
-const items: ComputedRef<ProductWorkRateItem[]> = computed<ProductWorkRateItem[]>(
-  () => ratesResource.data.value?.items ?? [],
-)
-const isLoading = ratesResource.isInitialLoading
-const isRefetching = ratesResource.isRefetching
-
-const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null>(() =>
-  ratesResource.error.value
-    ? describeFailure(ratesResource.error.value, 'Не удалось загрузить данные')
-    : null,
-)
 
 /**
  * Подписи строк приходят с сервера (`workRateName`/`workRateDailyWage`), поэтому на открытии
@@ -340,7 +370,7 @@ const { execute: createRate } = useApiCall({
     [ErrorCodes.Common.Conflict]: () => {
       toast.error(conflictMessage)
       createDialogOpen.value = false
-      void loadRates()
+      void list.reload()
     },
   },
 })
@@ -357,12 +387,12 @@ const { execute: updateRate } = useApiCall({
     [ErrorCodes.Catalog.ProductWorkRateNotFound]: () => {
       toast.error('Запись больше не активна и не может быть отредактирована')
       editDialogOpen.value = false
-      void loadRates()
+      void list.reload()
     },
     [ErrorCodes.Common.Conflict]: () => {
       toast.error(conflictMessage)
       editDialogOpen.value = false
-      void loadRates()
+      void list.reload()
     },
   },
 })
@@ -373,57 +403,41 @@ const { execute: deleteRate } = useApiCall({
     [ErrorCodes.Common.Conflict]: () => {
       toast.error(conflictMessage)
       deleteDialogOpen.value = false
-      void loadRates()
+      void list.reload()
     },
   },
 })
 
-const loadRates = async (): Promise<void> => {
-  const response: GetProductWorkRatesResponse | null = await ratesResource.load()
-  totalCount.value = response?.totalCount ?? response?.items.length ?? 0
-  if (response?.statusCounts) {
-    statusCounts.value = {
-      active: response.statusCounts.active,
-      inactive: response.statusCounts.inactive,
-      all: response.statusCounts.all,
+/** Раскрытие истории на вкладке «Неактивные» ждёт ответа: до него строк ещё нет. */
+let expandHistoryOnLoad = false
+/** Контекстную строку раскрываем один раз на входе, дальше раскрытие принадлежит пользователю. */
+let deepLinkExpanded = false
+
+function expandOnLoad(): void {
+  if (expandHistoryOnLoad) {
+    expandHistoryOnLoad = false
+    // Пользователь мог уйти с вкладки, пока страница грузилась: раскрываем только там, где это уместно.
+    if (list.status.value === 'inactive') {
+      expanded.value = expandedGroupsWithHistory(groups.value)
     }
+    return
   }
-}
 
-onMounted(async () => {
-  // На открытии страницы грузятся только сами нормы: справочник ставок нужен лишь диалогам
-  // (ensureActiveRates), а каталог товаров запрашивает сам диалог при открытии списка.
-  await loadRates()
-  expandDeepLinkedProduct()
-})
+  if (deepLinkExpanded) {
+    return
+  }
 
-/**
- * Раскрываем историю товара, к которому пришёл пользователь. Только на входе: дальше раскрытие
- * принадлежит пользователю, и перезагрузка списка не должна возвращать его к исходному состоянию.
- */
-function expandDeepLinkedProduct(): void {
   const productId: string = deepLinkProductId.value
   if (productId === '' || !groups.value.some(group => group.productId === productId)) {
     return
   }
+
+  deepLinkExpanded = true
   expanded.value = { [productId]: true }
 }
 
 const isDeepLinkedProduct = (productId: string): boolean =>
   deepLinkProductId.value !== '' && productId === deepLinkProductId.value
-
-/** Убирает из адреса параметры контекстного входа, сохраняя остальные (например, статус). */
-const removeContextParams = (): void => {
-  const query: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string') {
-      query[key] = value
-    }
-  }
-  delete query.productId
-  delete query.search
-  void router.replace({ query })
-}
 
 /**
  * Снятие чипа возвращает полный список. Статус не трогаем: он виден в фильтре, и сбрасывать
@@ -433,69 +447,43 @@ const clearSkuContext = (): void => {
   if (skuContext.value === '') {
     return
   }
-  skuContext.value = ''
+
   expanded.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  removeContextParams()
-  void loadRates()
+  list.writeQuery({ productId: undefined, sku: undefined })
+
+  // Контекст не входит в ключ выборки, поэтому после его снятия нужен явный запрос.
+  if (list.page.value !== 1) {
+    list.setPage(1)
+  } else {
+    void list.refresh()
+  }
 }
 
-watch(statusFilter, () => {
+/** Вкладка «Неактивные» показывает историю товаров, поэтому её раскрываем после ответа. */
+watch(list.status, (status) => {
   rowSelection.value = {}
   expanded.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadRates().then(() => {
-    if (statusFilter.value === 'inactive') {
-      expanded.value = expandedGroupsWithHistory(groups.value)
-    }
-  })
+  if (status === 'inactive') {
+    expandHistoryOnLoad = true
+  }
 })
 
-watch(
-  [() => pagination.value.pageIndex, () => pagination.value.pageSize],
-  ([pageIndex, pageSize], [previousPageIndex, previousPageSize]) => {
-    if (pageIndex === previousPageIndex && pageSize === previousPageSize) {
-      return
-    }
-    expanded.value = {}
-    void loadRates()
-  },
-)
+/** Смена выборки меняет набор строк под курсором: раскрытие относится к прежнему набору. */
+watch(list.stateKey, () => {
+  expanded.value = {}
+})
 
 /**
- * Порядок строк считает сервер, поэтому смена ключа — это новый запрос, а не перестановка
- * загруженного набора. Страница при этом сбрасывается: старая относилась к прежнему порядку.
+ * Ввод в поле поиска заменяет контекст входа: бэкенд принимает единственный `search`.
+ * Снимаем контекст, когда новый запрос уже записан в адрес, — тогда чип исчезает вместе
+ * с результатами, а не раньше их.
  */
-watch(sorting, () => {
+watch(list.search, (value: string | null) => {
+  if (value === null || skuContext.value === '') {
+    return
+  }
   expanded.value = {}
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  void loadRates()
-})
-
-watch(searchQuery, () => {
-  // Бэкенд принимает единственный `search`: два текстовых фильтра одновременно он выразить не может,
-  // поэтому ввод в поле заменяет контекст входа, а не складывается с ним.
-  if (skuContext.value !== '') {
-    skuContext.value = ''
-    expanded.value = {}
-    removeContextParams()
-  }
-  pagination.value = { ...pagination.value, pageIndex: 0 }
-  expanded.value = {}
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-  }
-  searchDebounceTimer = setTimeout(() => {
-    searchDebounceTimer = null
-    void loadRates()
-  }, SEARCH_DEBOUNCE_MS)
-})
-
-onUnmounted(() => {
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-    searchDebounceTimer = null
-  }
+  list.writeQuery({ productId: undefined, sku: undefined })
 })
 
 /**
@@ -542,17 +530,6 @@ const subRowsOf = (row: GridRow): GridRow[] | undefined => {
     history: [],
     isVersionRow: true,
   }))
-}
-
-/**
- * id колонки грида → ключ сортировки API. Для неизвестного id возвращаем undefined: запрос уйдёт
- * без sortBy, и сервер применит порядок по умолчанию, а не отсортирует не по тому полю.
- */
-const toWorkRateSortKey = (columnId: string | undefined): 'productName' | 'updatedAt' | 'validFrom' | undefined => {
-  if (columnId === 'productName' || columnId === 'updatedAt' || columnId === 'validFrom') {
-    return columnId
-  }
-  return undefined
 }
 
 const renderProductName = (row: GridRow): VNode => {
@@ -845,7 +822,7 @@ const handleCreate = async (): Promise<void> => {
     await createRate(() => productWorkRatesApi.create(payload))
     toast.success('Норма выработки добавлена')
     createDialogOpen.value = false
-    await loadRates()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -877,7 +854,7 @@ const handleUpdate = async (): Promise<void> => {
     await updateRate(() => productWorkRatesApi.update(editTarget.value!.id, payload))
     toast.success('Норма выработки обновлена')
     editDialogOpen.value = false
-    await loadRates()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -894,7 +871,7 @@ const handleDelete = async (): Promise<void> => {
     await deleteRate(() => productWorkRatesApi.delete(deleteTarget.value!.id))
     toast.success('Норма снята')
     deleteDialogOpen.value = false
-    await loadRates()
+    await list.reload()
   } catch {
     // Ошибка уже обработана в useApiCall
   } finally {
@@ -955,13 +932,14 @@ const emptyText = computed<string>(() =>
 
     <div class="flex flex-wrap items-center gap-2">
       <SearchInput
-        v-model="searchQuery"
+        v-model="searchInput"
         placeholder="Название или SKU"
         class="w-full sm:w-80"
       />
       <StatusFilter
-        v-model="statusFilter"
+        :model-value="statusFilter"
         :options="filterOptions"
+        @update:model-value="setStatus"
       />
     </div>
 
@@ -1016,7 +994,7 @@ const emptyText = computed<string>(() =>
       :title="failureCopy.title"
       :description="failureCopy.description"
       retry-label="Повторить"
-      @retry="loadRates"
+      @retry="list.refresh"
     />
 
     <!-- Empty: search returned nothing -->
@@ -1038,11 +1016,11 @@ const emptyText = computed<string>(() =>
     <!-- Grid: one row per product, versions as sub-rows -->
     <DataGrid
       v-else
-      v-model:pagination="pagination"
-      v-model:sorting="sorting"
       v-model:column-visibility="columnVisibility"
       v-model:row-selection="rowSelection"
       v-model:expanded="expanded"
+      :pagination="paginationModel"
+      :sorting="sortingModel"
       :data="gridRows"
       :columns="columns"
       :total-count="totalCount"
@@ -1051,6 +1029,8 @@ const emptyText = computed<string>(() =>
       :selectable="false"
       :get-sub-rows="subRowsOf"
       actions-column-id="actions"
+      @update:pagination="handlePaginationChange"
+      @update:sorting="handleSortingChange"
     >
       <template #empty>
         <div class="flex flex-col items-center justify-center gap-3 text-center">

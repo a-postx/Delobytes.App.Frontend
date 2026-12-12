@@ -1,16 +1,46 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mount, flushPromises, VueWrapper, enableAutoUnmount } from '@vue/test-utils'
 import { computed, ref, defineComponent } from 'vue'
 import ComponentsView from '@/views/ComponentsView.vue'
 import { componentsApi, suppliersApi } from '@/services/api'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantMoney } from '@/composables/useTenantMoney'
+import { resetRoute } from '../helpers/listRoute'
 import type { CurrentUser } from '@/types'
 
-vi.mock('@/services/api')
+vi.mock('@/services/api', () => ({
+  Unit: {
+    Piece: 'Piece',
+    Kg: 'Kg',
+    Meter: 'Meter',
+    Liter: 'Liter',
+    Ml: 'Ml',
+    Gram: 'Gram',
+  },
+  componentsApi: {
+    getAll: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    createPrice: vi.fn(),
+    delete: vi.fn(),
+    restore: vi.fn(),
+  },
+  suppliersApi: { getAll: vi.fn() },
+  COMPONENT_SORT_KEYS: ['name', 'supplier', 'validFrom', 'createdAt'],
+  isComponentSortKey: (value: unknown): boolean =>
+    typeof value === 'string' && ['name', 'supplier', 'validFrom', 'createdAt'].includes(value),
+}))
 vi.mock('@/composables/useCurrentUser')
 vi.mock('@/composables/useTenantMoney')
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
+})
+
+/** Компонент живёт в общем адресе: неснятая копия продолжила бы писать в него. */
+enableAutoUnmount(afterEach)
 
 const currentUser = ref<CurrentUser | null>(null)
 
@@ -39,6 +69,7 @@ const stubs = {
 
 describe('ComponentsView', () => {
   beforeEach(() => {
+    resetRoute('/catalogs/components')
     vi.clearAllMocks()
     currentUser.value = buildUser('RUB')
 

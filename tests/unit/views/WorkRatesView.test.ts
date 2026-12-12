@@ -1,15 +1,36 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
+import { afterEach } from 'vitest'
 import { computed, ref, defineComponent } from 'vue'
 import WorkRatesView from '@/views/WorkRatesView.vue'
 import { workRatesApi } from '@/services/api'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantMoney } from '@/composables/useTenantMoney'
+import { applyRouteQuery, resetRoute, routeState } from '../helpers/listRoute'
 import type { CurrentUser } from '@/types'
 
-vi.mock('@/services/api')
+vi.mock('@/services/api', () => ({
+  workRatesApi: {
+    getAll: vi.fn(),
+    create: vi.fn(),
+    update: vi.fn(),
+    createVersion: vi.fn(),
+    delete: vi.fn(),
+  },
+  WORK_RATE_SORT_KEYS: ['name', 'validFrom', 'createdAt'],
+  isWorkRateSortKey: (value: unknown): boolean =>
+    value === 'name' || value === 'validFrom' || value === 'createdAt',
+}))
 vi.mock('@/composables/useCurrentUser')
 vi.mock('@/composables/useTenantMoney')
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
+})
+
+/** Компонент живёт в общем адресе: неснятая копия продолжила бы писать в него. */
+enableAutoUnmount(afterEach)
 
 const currentUser = ref<CurrentUser | null>(null)
 
@@ -28,6 +49,7 @@ const buildUser = (currency: string): CurrentUser => ({
 describe('WorkRatesView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetRoute('/catalogs/work-rates')
     currentUser.value = buildUser('RUB')
 
     vi.mocked(useCurrentUser).mockReturnValue({
@@ -416,5 +438,50 @@ describe('WorkRatesView', () => {
     await flushPromises()
 
     expect(useTenantMoney).toHaveBeenCalled()
+  })
+})
+/**
+ * Адрес — единственный источник выборки: поиск, вкладка, страница и порядок живут в query,
+ * поэтому ссылку можно передать коллеге, а Back возвращает прежний набор.
+ */
+describe('WorkRatesView list state in the address', () => {
+  const stubs = {
+    Table: defineComponent({ template: '<div><slot /></div>' }),
+    TableBody: defineComponent({ template: '<div><slot /></div>' }),
+    TableCell: defineComponent({ template: '<div><slot /></div>' }),
+    TableHead: defineComponent({ template: '<div><slot /></div>' }),
+    TableHeader: defineComponent({ template: '<div><slot /></div>' }),
+    TableRow: defineComponent({ template: '<div><slot /></div>' }),
+    Button: defineComponent({ template: '<button @click="$emit(\'click\')"><slot /></button>' }),
+    Label: defineComponent({ template: '<label><slot /></label>' }),
+    Spinner: defineComponent({ template: '<span>Loading...</span>' }),
+    Skeleton: defineComponent({ template: '<div>Skeleton</div>' }),
+    StatusFilter: defineComponent({ template: '<div><slot /></div>' }),
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetRoute('/catalogs/work-rates')
+    vi.mocked(workRatesApi.getAll).mockResolvedValue({ items: [] })
+  })
+
+  it('writes the trimmed search into the address', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(WorkRatesView, { global: { stubs } })
+      await flushPromises()
+
+      await wrapper.find('[data-slot="search-input"] input').setValue('  сборка  ')
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+
+      expect(routeState.query.search).toBe('сборка')
+      expect(workRatesApi.getAll).toHaveBeenLastCalledWith(expect.objectContaining({
+        search: 'сборка',
+        page: 1,
+      }))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

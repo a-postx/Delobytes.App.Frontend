@@ -10,7 +10,8 @@ vi.mock('@/services/api', () => ({
     delete: vi.fn(),
     addVersion: vi.fn(),
   },
-  // Страница импортирует этот type guard напрямую: без него запрос падает ещё до вызова API.
+  // Страница импортирует белый список и type guard напрямую: без них запрос падает ещё до вызова API.
+  WORK_RATE_SORT_KEYS: ['name', 'validFrom', 'createdAt'],
   isWorkRateSortKey: (value: unknown): boolean =>
     value === 'name' || value === 'validFrom' || value === 'createdAt',
 }))
@@ -24,8 +25,14 @@ vi.mock('vue-sonner', () => ({
     dismiss: vi.fn(),
   },
 }))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
+})
 
 import { workRatesApi } from '@/services/api'
+import { resetRoute } from '../helpers/listRoute'
 import AppErrorBoundary from '@/components/feedback/AppErrorBoundary.vue'
 import WorkRatesView from '@/views/WorkRatesView.vue'
 
@@ -69,6 +76,7 @@ const mountInsideBoundary = () =>
 describe('WorkRatesView — деградация при недоступном backend', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetRoute('/catalogs/work-rates')
   })
 
   it('не схлопывается в AppErrorBoundary при отклонённом запросе', async () => {

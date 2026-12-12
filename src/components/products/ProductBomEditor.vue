@@ -75,7 +75,9 @@ const workRatesLink = computed<{ name: string; query: Record<string, string> }>(
   const query: Record<string, string> = { productId: props.productId, status: 'all' }
   const sku: string = (props.productSku ?? '').trim()
   if (sku !== '') {
-    query.search = sku
+    // Отдельный ключ, а не `search`: поиск норм теперь живёт в адресе и должен означать
+    // только текст в поле поиска, иначе контекст входа смешивался бы с ним.
+    query.sku = sku
   }
   return { name: 'product-work-rates', query }
 })

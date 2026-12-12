@@ -1,5 +1,5 @@
-import { describe, it, expect, afterEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { flushPromises, mount, enableAutoUnmount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { computed, ref } from 'vue'
 import type { GetSuppliersParams, GetSuppliersResponse, SupplierItem } from '@/services/api'
@@ -13,6 +13,7 @@ vi.mock('@/services/api', () => ({
     update: vi.fn(),
     delete: vi.fn(),
   },
+  SUPPLIER_SORT_KEYS: ['name', 'inn', 'createdAt'],
   isSupplierSortKey: (value: unknown): boolean =>
     typeof value === 'string' && ['name', 'inn', 'createdAt'].includes(value),
 }))
@@ -20,9 +21,18 @@ vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: () => ({ canWrite: computed(() => canWrite.value) }),
 }))
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
+})
 
 import { suppliersApi } from '@/services/api'
+import { applyRouteQuery, resetRoute, routeState } from '../helpers/listRoute'
 import SuppliersView from '@/views/SuppliersView.vue'
+
+/** Компонент живёт в общем адресе: неснятая копия продолжила бы писать в него. */
+enableAutoUnmount(afterEach)
 
 const getSuppliers = suppliersApi.getAll as ReturnType<typeof vi.fn>
 
@@ -74,6 +84,7 @@ const searchField = (wrapper: VueWrapper) =>
  */
 describe('SuppliersView status tabs', () => {
   beforeEach(() => {
+    resetRoute('/catalogs/suppliers')
     vi.clearAllMocks()
     canWrite.value = true
     getSuppliers.mockResolvedValue(response([supplier()]))
@@ -127,6 +138,7 @@ describe('SuppliersView status tabs', () => {
 
 describe('SuppliersView server-side paging and sorting', () => {
   beforeEach(() => {
+    resetRoute('/catalogs/suppliers')
     vi.clearAllMocks()
     canWrite.value = true
     getSuppliers.mockResolvedValue(response([supplier()], { totalCount: 60 }))
@@ -140,6 +152,12 @@ describe('SuppliersView server-side paging and sorting', () => {
   })
 
   it('reloads with the next page number when the page changes', async () => {
+    // Сервер отвечает той страницей, которую попросили: иначе страница справедливо
+    // откатилась бы к номеру из ответа.
+    getSuppliers.mockImplementation((params?: GetSuppliersParams) => Promise.resolve(
+      response([supplier()], { totalCount: 60, page: params?.page ?? 1 }),
+    ))
+
     const wrapper = factory()
     await flushPromises()
 
@@ -252,5 +270,58 @@ describe('SuppliersView server-side search', () => {
 
     expect(wrapper.text()).toContain('Ничего не найдено')
     expect(wrapper.text()).not.toContain('Добавить первого')
+  })
+})
+
+/**
+ * Адрес — единственный источник выборки: поиск, вкладка, страница и порядок живут в query,
+ * поэтому ссылку можно передать коллеге, а Back возвращает прежний набор.
+ */
+describe('SuppliersView list state in the address', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetRoute('/catalogs/suppliers')
+    canWrite.value = true
+    getSuppliers.mockResolvedValue(response([supplier()]))
+  })
+
+  it('writes the trimmed search and the first page into the address', async () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = factory()
+      await flushPromises()
+
+      await searchField(wrapper).setValue('  ромашка  ')
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+
+      expect(routeState.query.search).toBe('ромашка')
+      expect(lastCall()).toMatchObject({ search: 'ромашка', page: 1 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('restores the selection from the address with a single request', async () => {
+    applyRouteQuery('/catalogs/suppliers', {
+      search: 'ромашка',
+      status: 'inactive',
+      page: '2',
+      sort: 'inn',
+      dir: 'desc',
+    })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    expect(searchField(wrapper).element.value).toBe('ромашка')
+    expect(getSuppliers).toHaveBeenCalledTimes(1)
+    expect(lastCall()).toMatchObject({
+      search: 'ромашка',
+      isActive: false,
+      page: 2,
+      sortBy: 'inn',
+      sortDir: 'desc',
+    })
   })
 })

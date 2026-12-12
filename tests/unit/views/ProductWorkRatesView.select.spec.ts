@@ -16,6 +16,9 @@ vi.mock('@/services/api', () => ({
   workRatesApi: {
     getAll: vi.fn(),
   },
+  PRODUCT_WORK_RATE_SORT_KEYS: ['productName', 'updatedAt', 'validFrom'],
+  isProductWorkRateSortKey: (value: unknown): boolean =>
+    value === 'productName' || value === 'updatedAt' || value === 'validFrom',
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -37,14 +40,12 @@ vi.mock('@/composables/useCurrentUser', () => ({
 
 vi.mock('vue-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('vue-router')>()
-  return {
-    ...actual,
-    useRoute: () => ({ query: {} }),
-    useRouter: () => ({ replace: vi.fn() }),
-  }
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
 })
 
 import { productWorkRatesApi, catalogProductsApi, workRatesApi } from '@/services/api'
+import { resetRoute } from '../helpers/listRoute'
 import ProductWorkRatesView from '@/views/ProductWorkRatesView.vue'
 
 const getRates = productWorkRatesApi.getAll as ReturnType<typeof vi.fn>
@@ -139,6 +140,7 @@ const rateTrigger = (wrapper: VueWrapper) => wrapper.find('[aria-label="Став
 
 describe('ProductWorkRatesView — загрузка справочника ставок в диалоге', () => {
   beforeEach(() => {
+    resetRoute('/catalogs/product-work-rates')
     vi.clearAllMocks()
     getRates.mockResolvedValue(emptyRatesPage())
     getWorkRates.mockResolvedValue({ items: ACTIVE_RATES })
@@ -284,6 +286,7 @@ describe('ProductWorkRatesView — пустое состояние без зап
   }
 
   it('показывает подсказку со ссылкой в каталог и не запрашивает товары', async () => {
+    resetRoute('/catalogs/product-work-rates')
     vi.clearAllMocks()
     getRates.mockResolvedValue(emptyRatesPage())
 

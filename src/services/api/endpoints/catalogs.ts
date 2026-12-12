@@ -39,10 +39,10 @@ export interface SupplierStatusCounts {
  */
 export type SupplierSortKey = 'name' | 'inn' | 'createdAt'
 
-const SUPPLIER_SORT_KEYS: readonly string[] = ['name', 'inn', 'createdAt']
+export const SUPPLIER_SORT_KEYS: readonly SupplierSortKey[] = ['name', 'inn', 'createdAt']
 
 export function isSupplierSortKey(value: unknown): value is SupplierSortKey {
-  return typeof value === 'string' && SUPPLIER_SORT_KEYS.includes(value)
+  return typeof value === 'string' && (SUPPLIER_SORT_KEYS as readonly string[]).includes(value)
 }
 
 export interface GetSuppliersParams {
@@ -126,10 +126,10 @@ export interface ComponentStatusCounts {
  */
 export type ComponentSortKey = 'name' | 'supplier' | 'validFrom' | 'createdAt'
 
-const COMPONENT_SORT_KEYS: readonly string[] = ['name', 'supplier', 'validFrom', 'createdAt']
+export const COMPONENT_SORT_KEYS: readonly ComponentSortKey[] = ['name', 'supplier', 'validFrom', 'createdAt']
 
 export function isComponentSortKey(value: unknown): value is ComponentSortKey {
-  return typeof value === 'string' && COMPONENT_SORT_KEYS.includes(value)
+  return typeof value === 'string' && (COMPONENT_SORT_KEYS as readonly string[]).includes(value)
 }
 
 export interface GetComponentsParams {
@@ -239,10 +239,10 @@ export interface WorkRateStatusCounts {
  */
 export type WorkRateSortKey = 'name' | 'validFrom' | 'createdAt'
 
-const WORK_RATE_SORT_KEYS: readonly string[] = ['name', 'validFrom', 'createdAt']
+export const WORK_RATE_SORT_KEYS: readonly WorkRateSortKey[] = ['name', 'validFrom', 'createdAt']
 
 export function isWorkRateSortKey(value: unknown): value is WorkRateSortKey {
-  return typeof value === 'string' && WORK_RATE_SORT_KEYS.includes(value)
+  return typeof value === 'string' && (WORK_RATE_SORT_KEYS as readonly string[]).includes(value)
 }
 
 export interface GetWorkRatesParams {
@@ -334,6 +334,18 @@ export interface GetProductWorkRatesResponse {
 
 export type ProductWorkRateGroupFilter = 'Active' | 'All' | 'Inactive'
 
+/**
+ * Ключи сортировки совпадают с id колонок грида и с белым списком бэкенда.
+ * Неизвестное значение бэкенд молча заменяет на сортировку по дате изменения.
+ */
+export type ProductWorkRateSortKey = 'productName' | 'updatedAt' | 'validFrom'
+
+export const PRODUCT_WORK_RATE_SORT_KEYS: readonly ProductWorkRateSortKey[] = ['productName', 'updatedAt', 'validFrom']
+
+export function isProductWorkRateSortKey(value: unknown): value is ProductWorkRateSortKey {
+  return typeof value === 'string' && (PRODUCT_WORK_RATE_SORT_KEYS as readonly string[]).includes(value)
+}
+
 export interface GetProductWorkRatesParams {
   /** Регистронезависимая подстрока по названию и SKU товара. Пустое значение бэкенд игнорирует. */
   search?: string
@@ -341,7 +353,7 @@ export interface GetProductWorkRatesParams {
   /** 1-based. Отсутствие значения означает первую страницу, а не весь список. */
   page?: number
   pageSize?: number
-  sortBy?: 'productName' | 'updatedAt' | 'validFrom'
+  sortBy?: ProductWorkRateSortKey
   sortDir?: 'asc' | 'desc'
   includeCounts?: boolean
 }

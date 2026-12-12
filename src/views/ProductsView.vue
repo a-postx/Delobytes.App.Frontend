@@ -52,16 +52,15 @@ import { toast } from 'vue-sonner'
 import { catalogProductsApi, integrationsApi } from '@/services/api'
 import type {
   ProductItem,
+  ProductSortKey,
   CreateProductRequest,
   ProductBarcode,
   PackingUnit,
-  GetProductsResponse,
 } from '@/types/products'
 import type { Connection } from '@/types'
-import { ProductStatus, PRODUCT_SORT_KEYS } from '@/types/products'
+import { ProductStatus, PRODUCT_SORT_KEYS, isProductSortKey } from '@/types/products'
 import { useCurrentUser } from '@/composables/useCurrentUser'
-import { useAsyncResource } from '@/composables/useAsyncResource'
-import { useListQueryState } from '@/composables/useListQueryState'
+import { useServerListQuery } from '@/composables/useServerListQuery'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -80,11 +79,18 @@ const statusByFilter: Record<'active' | 'archived', ProductStatus> = {
 /** Вкладки каталога: `all` уходит без параметра статуса, остальные — значением перечисления. */
 const PRODUCT_STATUS_FILTERS = ['active', 'all', 'archived'] as const
 
+/** Счётчики вкладок каталога: `archived` вместо `inactive` у остальных справочников. */
+interface ProductStatusCounts {
+  active: number
+  archived: number
+  all: number
+}
+
 /**
  * Поиск, вкладка, страница и порядок живут в адресе: Back из карточки возвращает ту же выборку,
  * а ссылка и перезагрузка восстанавливают её целиком.
  */
-const list = useListQueryState({
+const list = useServerListQuery<'active' | 'all' | 'archived', ProductSortKey, ProductItem, ProductStatusCounts>({
   statuses: PRODUCT_STATUS_FILTERS,
   defaultStatus: 'active',
   sorts: PRODUCT_SORT_KEYS,
@@ -92,6 +98,26 @@ const list = useListQueryState({
   defaultDirection: 'desc',
   pageSizes: DATA_GRID_PAGE_SIZES,
   defaultPageSize: 25,
+  fetchPage: ({
+    status,
+    search,
+    page,
+    pageSize,
+    sort,
+    direction,
+  }) => catalogProductsApi.getAll(
+    status === 'all' ? undefined : statusByFilter[status],
+    {
+      page,
+      pageSize,
+      sortBy: sort,
+      sortDir: direction,
+      includeCounts: true,
+      search: search ?? undefined,
+    },
+  ),
+  fallbackMessage: 'Не удалось загрузить товары',
+  initialCounts: { active: 0, archived: 0, all: 0 },
 })
 
 const statusFilter = list.status
@@ -99,42 +125,16 @@ const searchInput = list.searchInput
 const setStatus = list.setStatus
 const isSearchActive = computed<boolean>(() => list.search.value !== null)
 
-const productsResource = useAsyncResource<GetProductsResponse>({
-  fetcher: () => catalogProductsApi.getAll(
-    statusFilter.value === 'all' ? undefined : statusByFilter[statusFilter.value],
-    {
-      page: list.page.value,
-      pageSize: list.pageSize.value,
-      sortBy: list.sort.value,
-      sortDir: list.direction.value,
-      includeCounts: true,
-      search: list.search.value ?? undefined,
-    },
-  ),
-  fallbackMessage: 'Не удалось загрузить товары',
-})
-
-const items: ComputedRef<ProductItem[]> = computed<ProductItem[]>(
-  () => productsResource.data.value?.items ?? [],
-)
-
-/**
- * Замена списка строк. `items` — вычисляемое значение, писать в него нельзя, а точечная
- * мутация массива не разбудит `shallowRef` внутри ресурса. Поэтому подменяем ответ целиком.
- */
-const replaceItems = (next: ProductItem[]): void => {
-  const current: GetProductsResponse | null = productsResource.data.value
-  if (!current) {
-    return
-  }
-  productsResource.data.value = { ...current, items: next }
-}
-const isLoading = productsResource.isInitialLoading
-const isRefetching = productsResource.isRefetching
+const items: ComputedRef<ProductItem[]> = list.items
+const replaceItems = list.replaceItems
+const isLoading = list.isInitialLoading
+const isRefetching = list.isRefetching
+const totalCount = list.totalCount
+const statusCounts = list.statusCounts
 
 const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null>(() =>
-  productsResource.error.value
-    ? describeFailure(productsResource.error.value, 'Не удалось загрузить товары')
+  list.error.value
+    ? describeFailure(list.error.value, 'Не удалось загрузить товары')
     : null,
 )
 
@@ -155,8 +155,6 @@ const deletingProductIds = ref<Set<string>>(new Set())
 
 const columnVisibility = ref<VisibilityState>({})
 const rowSelection = ref<RowSelectionState>({})
-const totalCount = ref<number>(0)
-const statusCounts = ref<{ active: number; archived: number; all: number }>({ active: 0, archived: 0, all: 0 })
 
 /**
  * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
@@ -177,7 +175,7 @@ const handlePaginationChange = (next: DataGridPaginationState): void => {
 
 const handleSortingChange = (next: SortingState): void => {
   const first = next[0]
-  if (first === undefined) {
+  if (first === undefined || !isProductSortKey(first.id)) {
     return
   }
 
@@ -421,42 +419,6 @@ const renderActions = (item: ProductItem): unknown => {
   return null
 }
 
-/**
- * Состояние, под которое уже сходил запрос. Сравнение с ним отделяет наши же записи в адрес
- * (нормализация страницы, сброс при новом наборе) от настоящей смены выборки.
- */
-let appliedStateKey: string | null = null
-
-/**
- * Загружает одну страницу: фильтр по статусу, поиск, порядок и смещение считает сервер.
- * Счётчики вкладок приходят тем же ответом, поэтому второго запроса на «Все» больше нет.
- */
-const loadItems = async (): Promise<void> => {
-  const requestedPage: number = list.page.value
-  appliedStateKey = list.stateKeyFor(requestedPage)
-
-  const response: GetProductsResponse | null = await productsResource.load()
-
-  // Устаревший ответ не должен ни перезаписать счётчики, ни сбить учёт состояния.
-  if (response === null) {
-    return
-  }
-
-  totalCount.value = response.totalCount ?? response.items.length
-
-  if (response.statusCounts) {
-    statusCounts.value = response.statusCounts
-  }
-
-  // Сервер мог отдать последнюю существующую страницу вместо запрошенной: записываем факт,
-  // но не перезапрашиваем те же строки.
-  const servedPage: number = response.page ?? requestedPage
-  if (servedPage !== requestedPage) {
-    appliedStateKey = list.stateKeyFor(servedPage)
-    list.setPage(servedPage)
-  }
-}
-
 const loadConnections = async (): Promise<void> => {
   isLoadingConnections.value = true
   try {
@@ -510,7 +472,7 @@ const checkDeletionStatus = async (): Promise<void> => {
   // Строка исчезла со страницы, значит и `totalCount` устарел: перезапрашиваем страницу,
   // иначе пагинация будет считать места под уже удалённые товары.
   if (deletedFromPage) {
-    await loadItems()
+    await list.reload()
   }
 }
 
@@ -542,14 +504,8 @@ watch(() => items.value, (newItems) => {
 watch(
   () => list.stateKey.value,
   () => {
-    if (list.stateKey.value === appliedStateKey) {
-      return
-    }
-
     rowSelection.value = {}
-    void loadItems()
   },
-  { immediate: true },
 )
 
 onMounted(() => {
@@ -626,7 +582,7 @@ const handleCreate = async (): Promise<void> => {
     await catalogProductsApi.create(payload)
     toast.success('Товар добавлен')
     createDialogOpen.value = false
-    await loadItems()
+    await list.reload()
   } catch {
     toast.error('Не удалось создать товар')
   } finally {
@@ -664,7 +620,7 @@ const handleArchive = async (): Promise<void> => {
     await catalogProductsApi.archive(archiveTarget.value.id)
     toast.success('Товар перемещён в архив')
     archiveDialogOpen.value = false
-    await loadItems()
+    await list.reload()
   } catch {
     toast.error('Не удалось архивировать товар')
   } finally {
@@ -679,7 +635,7 @@ const handleRestore = async (): Promise<void> => {
     await catalogProductsApi.restore(restoreTarget.value.id)
     toast.success('Товар восстановлен')
     restoreDialogOpen.value = false
-    await loadItems()
+    await list.reload()
   } catch {
     toast.error('Не удалось восстановить товар')
   } finally {
@@ -734,7 +690,7 @@ const inputClass = 'mt-1'
       :title="failureCopy.title"
       :description="failureCopy.description"
       retry-label="Повторить"
-      @retry="loadItems"
+      @retry="list.refresh"
     />
 
     <DataGrid
