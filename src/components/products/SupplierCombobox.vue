@@ -53,7 +53,6 @@ const loadFailed = ref<boolean>(false)
 let page = 1
 let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
 let latestRequestId = 0
-let ignoreNextSearchChange = false
 
 const hasSelection = computed<boolean>(() => props.modelValue !== '')
 
@@ -116,8 +115,17 @@ const handleOpenChange = (value: boolean): void => {
   }
 }
 
-const handleInputUpdate = (value: string): void => {
-  searchTerm.value = value
+/**
+ * Сервер ищет только по тому, что пользователь ввёл сам.
+ *
+ * reka-ui при выборе строки сбрасывает свой searchTerm в текст выбранного элемента и сообщает
+ * об этом через `update:model-value`. Если кормить этим значением поиск, после выбора уходил бы
+ * лишний запрос `search=<полное имя>` — хотя нужный поставщик уже найден и лежит в списке.
+ * Поэтому запрос запускает нативное событие ввода: программная подстановка его не порождает.
+ */
+const handleNativeInput = (event: Event): void => {
+  const target = event.target as HTMLInputElement | null
+  searchTerm.value = target?.value ?? ''
 }
 
 const handleSelect = (supplier: SupplierItem): void => {
@@ -146,32 +154,37 @@ const retry = (): void => {
   void loadPage(1, searchTerm.value, false)
 }
 
+const cancelPendingSearch = (): void => {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
+}
+
 const resetSearchTerm = (): void => {
-  ignoreNextSearchChange = true
+  cancelPendingSearch()
   searchTerm.value = ''
 }
 
 watch(searchTerm, (value: string) => {
-  if (ignoreNextSearchChange) {
-    ignoreNextSearchChange = false
-    return
-  }
+  cancelPendingSearch()
 
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
+  // Закрытый попап не ищет: значение меняет сам reka при выборе строки, и списку оно уже не нужно.
+  if (!open.value) {
+    return
   }
 
   searchDebounceTimer = setTimeout(() => {
     searchDebounceTimer = null
+    if (!open.value) {
+      return
+    }
     void loadPage(1, value, false)
   }, SEARCH_DEBOUNCE_MS)
 })
 
 onUnmounted(() => {
-  if (searchDebounceTimer !== null) {
-    clearTimeout(searchDebounceTimer)
-    searchDebounceTimer = null
-  }
+  cancelPendingSearch()
 })
 
 const optionClass = 'flex items-center gap-3 px-3 py-2 text-sm rounded-md cursor-pointer select-none outline-none data-[highlighted]:bg-muted data-[state=checked]:bg-muted'
@@ -215,7 +228,7 @@ const optionClass = 'flex items-center gap-3 px-3 py-2 text-sm rounded-md cursor
           class="sr-only"
           tabindex="-1"
           aria-hidden="true"
-          @update:model-value="handleInputUpdate"
+          @input="handleNativeInput"
         />
       </template>
 
@@ -228,7 +241,7 @@ const optionClass = 'flex items-center gap-3 px-3 py-2 text-sm rounded-md cursor
           :disabled="disabled"
           placeholder="Поиск поставщика по названию или ИНН"
           class="h-9 w-full bg-transparent pl-9 pr-3 text-sm outline-none placeholder:opacity-50 disabled:cursor-not-allowed"
-          @update:model-value="handleInputUpdate"
+          @input="handleNativeInput"
         />
       </template>
     </ComboboxAnchor>
