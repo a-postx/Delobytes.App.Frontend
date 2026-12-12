@@ -33,6 +33,7 @@ export {
   productWorkRatesApi,
   isComponentSortKey,
   isWorkRateSortKey,
+  isSupplierSortKey,
 } from './endpoints/catalogs'
 export { bomApi, productCostApi } from './endpoints/bom'
 export { salesOrdersApi } from './endpoints/sales'
@@ -89,6 +90,9 @@ export type {
   CreateChannelRequest,
   CreateChannelResponse,
   SupplierItem,
+  SupplierSortKey,
+  SupplierStatusCounts,
+  GetSuppliersParams,
   GetSuppliersResponse,
   CreateSupplierRequest,
   UpdateSupplierRequest,

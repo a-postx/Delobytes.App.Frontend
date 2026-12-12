@@ -26,8 +26,47 @@ export interface SupplierItem {
   createdAt: string
 }
 
+/** Счётчики фильтра считаются на сервере по всему отфильтрованному набору, а не по странице. */
+export interface SupplierStatusCounts {
+  active: number
+  inactive: number
+  all: number
+}
+
+/**
+ * Ключи сортировки совпадают с id колонок грида и с белым списком бэкенда.
+ * Неизвестное значение бэкенд молча заменяет на сортировку по названию.
+ */
+export type SupplierSortKey = 'name' | 'inn' | 'createdAt'
+
+const SUPPLIER_SORT_KEYS: readonly string[] = ['name', 'inn', 'createdAt']
+
+export function isSupplierSortKey(value: unknown): value is SupplierSortKey {
+  return typeof value === 'string' && SUPPLIER_SORT_KEYS.includes(value)
+}
+
+export interface GetSuppliersParams {
+  /** Статус поставщика; отсутствие ключа означает «все поставщики», а не «активные». */
+  isActive?: boolean
+  /** Регистронезависимая подстрока по названию и ИНН. Пустое значение бэкенд игнорирует. */
+  search?: string
+  /** Номер страницы, начиная с 1. Без него бэкенд отдаёт первую страницу. */
+  page?: number
+  pageSize?: number
+  sortBy?: SupplierSortKey
+  sortDir?: 'asc' | 'desc'
+  /** Добавляет `statusCounts`, посчитанные по всему отфильтрованному набору. */
+  includeCounts?: boolean
+}
+
 export interface GetSuppliersResponse {
+  /** Строки запрошенной страницы; бэкенд никогда не отдаёт весь справочник одним ответом. */
   items: SupplierItem[]
+  /** Число строк после фильтрации, без учёта разбиения на страницы. */
+  totalCount?: number
+  page?: number
+  pageSize?: number
+  statusCounts?: SupplierStatusCounts
 }
 
 export interface CreateSupplierRequest {
@@ -346,8 +385,40 @@ export const channelsApi = {
 }
 
 export const suppliersApi = {
-  getAll: async (): Promise<GetSuppliersResponse> => {
-    const response = await axiosInstance.get<GetSuppliersResponse>('/api/catalogs/suppliers')
+  /**
+   * Пагинация обязательна на бэкенде: без `page` приходит первая страница, а не весь справочник.
+   * Ключи с `undefined` не попадают в query: axios сериализовал бы их пустой строкой, и бэкенд
+   * прочитал бы это как реальный фильтр.
+   */
+  getAll: async (params?: GetSuppliersParams): Promise<GetSuppliersResponse> => {
+    const query: Record<string, string | number | boolean> = {}
+    if (params) {
+      if (params.isActive !== undefined) {
+        query.isActive = params.isActive
+      }
+      if (params.search !== undefined) {
+        query.search = params.search
+      }
+      if (params.page !== undefined) {
+        query.page = params.page
+      }
+      if (params.pageSize !== undefined) {
+        query.pageSize = params.pageSize
+      }
+      if (params.sortBy !== undefined) {
+        query.sortBy = params.sortBy
+      }
+      if (params.sortDir !== undefined) {
+        query.sortDir = params.sortDir
+      }
+      if (params.includeCounts !== undefined) {
+        query.includeCounts = params.includeCounts
+      }
+    }
+
+    const response = await axiosInstance.get<GetSuppliersResponse>('/api/catalogs/suppliers', {
+      params: query,
+    })
     return requireItems<GetSuppliersResponse>(response.data, 'поставщики')
   },
 

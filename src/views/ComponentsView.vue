@@ -38,19 +38,19 @@ import {
   type VisibilityState,
 } from '@/components/ui/data-grid'
 import { toast } from 'vue-sonner'
-import { componentsApi, suppliersApi, Unit, isComponentSortKey } from '@/services/api'
+import { componentsApi, Unit, isComponentSortKey } from '@/services/api'
 import type {
   ComponentItem,
   ComponentSortKey,
   ComponentStatusCounts,
   CreateComponentRequest,
   CreateComponentPriceRequest,
-  SupplierItem,
   UpdateComponentRequest,
   GetComponentsResponse,
 } from '@/services/api'
 import type { ComponentCategory } from '@/types/bom'
 import { COMPONENT_CATEGORY_LABELS } from '@/types/bom'
+import SupplierCombobox from '@/components/products/SupplierCombobox.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useApiCall } from '@/composables/useApiCall'
@@ -92,8 +92,6 @@ const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null
     ? describeFailure(componentsResource.error.value, 'Не удалось загрузить компоненты')
     : null,
 )
-
-const suppliers = ref<SupplierItem[]>([])
 
 const createDialogOpen = ref<boolean>(false)
 const editDialogOpen = ref<boolean>(false)
@@ -176,6 +174,13 @@ const editForm = ref({
 })
 
 /**
+ * Подпись выбранного поставщика: комбобокс знает только id, а карточка должна показывать
+ * название, даже если поставщик не попал в загруженную страницу поиска.
+ */
+const formSupplierName = ref<string>('')
+const priceSupplierName = ref<string>('')
+
+/**
  * Единицу можно менять только пока у компонента нет цен: сохранённая цена описывает количество
  * в этой единице, и состав товаров задаётся в ней же. Бэкенд проверяет то же правило и отвечает 409.
  */
@@ -229,8 +234,6 @@ const formatQuantity = (value: number): string =>
 /** Введённая цена относится к введённому количеству, поэтому цена единицы — частное. */
 const unitPriceOf = (price: { pricePerUnit: number; quantity: number }): number =>
   price.quantity > 0 ? price.pricePerUnit / price.quantity : 0
-
-const activeSuppliers = (): SupplierItem[] => suppliers.value.filter(s => s.isActive)
 
 const isPriceDateInPast = computed<boolean>(() => {
   if (!priceForm.value.validFrom) return false
@@ -458,19 +461,6 @@ const loadItems = async (): Promise<void> => {
   }
 }
 
-/**
- * Список поставщиков нужен только диалогам создания и новой цены и от фильтров не зависит,
- * поэтому запрашивается один раз при монтировании, а не вместе со каждой страницей компонентов.
- */
-const loadSuppliers = async (): Promise<void> => {
-  try {
-    const resp = await suppliersApi.getAll()
-    suppliers.value = resp.items
-  } catch {
-    toast.error('Не удалось загрузить поставщиков')
-  }
-}
-
 const refreshList = async (): Promise<void> => {
   await loadItems()
   if (items.value.length === 0 && pagination.value.pageIndex > 0) {
@@ -523,7 +513,6 @@ watch(searchQuery, () => {
 
 onMounted(() => {
   void loadItems()
-  void loadSuppliers()
 })
 
 onUnmounted(() => {
@@ -566,6 +555,7 @@ const resetForm = (): void => {
     supplierId: '',
     validFrom: today(),
   }
+  formSupplierName.value = ''
 }
 
 const openCreate = (): void => {
@@ -592,6 +582,7 @@ const openNewPrice = (item: ComponentItem): void => {
     supplierId: item.activePrice?.supplierId ?? '',
     validFrom: today(),
   }
+  priceSupplierName.value = item.activePrice?.supplierName ?? ''
   priceDialogOpen.value = true
 }
 
@@ -943,22 +934,12 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
             <div class="grid grid-cols-2 gap-4">
               <div :class="fieldClass">
                 <Label for="create-supplier">Поставщик</Label>
-                <select
-                  id="create-supplier"
+                <SupplierCombobox
                   v-model="form.supplierId"
-                  :class="selectClass"
-                >
-                  <option value="">
-                    Не выбран
-                  </option>
-                  <option
-                    v-for="s in activeSuppliers()"
-                    :key="s.id"
-                    :value="s.id"
-                  >
-                    {{ s.name }}
-                  </option>
-                </select>
+                  :selected-name="formSupplierName"
+                  class="mt-1"
+                  @select="formSupplierName = $event.name"
+                />
               </div>
 
               <div :class="fieldClass">
@@ -1161,22 +1142,12 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
 
             <div :class="fieldClass">
               <Label for="price-supplier">Поставщик</Label>
-              <select
-                id="price-supplier"
+              <SupplierCombobox
                 v-model="priceForm.supplierId"
-                :class="selectClass"
-              >
-                <option value="">
-                  Не выбран
-                </option>
-                <option
-                  v-for="s in activeSuppliers()"
-                  :key="s.id"
-                  :value="s.id"
-                >
-                  {{ s.name }}
-                </option>
-              </select>
+                :selected-name="priceSupplierName"
+                class="mt-1"
+                @select="priceSupplierName = $event.name"
+              />
             </div>
 
             <div :class="fieldClass">

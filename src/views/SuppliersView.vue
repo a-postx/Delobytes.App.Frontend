@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch, onUnmounted, h } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Pencil, Trash2, Truck, Undo2 } from 'lucide-vue-next'
 import {
@@ -29,26 +29,28 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
-import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { StatusFilter } from '@/components/ui/status-filter'
+import { SearchInput } from '@/components/ui/search-input'
+import {
+  DataGrid,
+  type ColumnDef,
+  type RowSelectionState,
+  type SortingState,
+  type VisibilityState,
+} from '@/components/ui/data-grid'
 import { toast } from 'vue-sonner'
-import { suppliersApi } from '@/services/api'
+import { suppliersApi, isSupplierSortKey } from '@/services/api'
 import type {
   SupplierItem,
+  SupplierSortKey,
+  SupplierStatusCounts,
   CreateSupplierRequest,
   UpdateSupplierRequest,
   GetSuppliersResponse,
 } from '@/services/api'
 import { useCurrentUser } from '@/composables/useCurrentUser'
-import { useAsyncResource, useResourceItems } from '@/composables/useAsyncResource'
+import { useApiCall } from '@/composables/useApiCall'
+import { useAsyncResource } from '@/composables/useAsyncResource'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -56,12 +58,77 @@ import { X } from 'lucide-vue-next'
 
 const { canWrite } = useCurrentUser()
 
+type StatusFilterValue = 'all' | 'active' | 'inactive'
+
+/**
+ * Состояние грида принадлежит странице: фильтр, порядок и нарезку на страницы выполняет сервер,
+ * грид показывает ровно тот набор строк, который пришёл в ответе.
+ */
+const pagination = ref<{ pageIndex: number; pageSize: number }>({ pageIndex: 0, pageSize: 25 })
+const sorting = ref<SortingState>([{ id: 'name', desc: false }])
+const columnVisibility = ref<VisibilityState>({})
+const rowSelection = ref<RowSelectionState>({})
+const totalCount = ref<number>(0)
+const statusCounts = ref<SupplierStatusCounts>({ active: 0, inactive: 0, all: 0 })
+
+const statusFilter = ref<StatusFilterValue>('active')
+const searchQuery = ref<string>('')
+
+const SEARCH_DEBOUNCE_MS = 300
+
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+const COLUMN_VISIBILITY_KEY = 'delobytes.suppliers.columns'
+
+const readStoredColumnVisibility = (): VisibilityState => {
+  try {
+    const raw = localStorage.getItem(COLUMN_VISIBILITY_KEY)
+    if (!raw) {
+      return {}
+    }
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {}
+    }
+    return parsed as VisibilityState
+  } catch {
+    // Повреждённое значение в хранилище не должно ломать страницу: откатываемся к умолчаниям.
+    return {}
+  }
+}
+
+columnVisibility.value = readStoredColumnVisibility()
+
+watch(columnVisibility, (value: VisibilityState) => {
+  localStorage.setItem(COLUMN_VISIBILITY_KEY, JSON.stringify(value))
+}, { deep: true })
+
+/**
+ * id колонки грида → ключ сортировки API. Для неизвестного id возвращаем undefined: запрос уйдёт
+ * без sortBy, и сервер применит порядок по умолчанию, а не отсортирует не по тому полю.
+ */
+const toSupplierSortKey = (columnId: string | undefined): SupplierSortKey | undefined =>
+  isSupplierSortKey(columnId) ? columnId : undefined
+
 const suppliersResource = useAsyncResource<GetSuppliersResponse>({
-  fetcher: () => suppliersApi.getAll(),
+  fetcher: () => {
+    const sort = sorting.value[0]
+    return suppliersApi.getAll({
+      isActive: statusFilter.value === 'all' ? undefined : statusFilter.value === 'active',
+      search: searchQuery.value.trim() || undefined,
+      page: pagination.value.pageIndex + 1,
+      pageSize: pagination.value.pageSize,
+      sortBy: toSupplierSortKey(sort?.id),
+      sortDir: sort?.desc ? 'desc' : 'asc',
+      includeCounts: true,
+    })
+  },
   fallbackMessage: 'Не удалось загрузить поставщиков',
 })
 
-const items: ComputedRef<SupplierItem[]> = useResourceItems<SupplierItem>(suppliersResource.data)
+const items: ComputedRef<SupplierItem[]> = computed<SupplierItem[]>(
+  () => suppliersResource.data.value?.items ?? [],
+)
 const isLoading = suppliersResource.isInitialLoading
 const isRefetching = suppliersResource.isRefetching
 
@@ -70,6 +137,12 @@ const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null
     ? describeFailure(suppliersResource.error.value, 'Не удалось загрузить поставщиков')
     : null,
 )
+
+const filterOptions = computed(() => [
+  { value: 'active', label: 'Активные', count: statusCounts.value.active },
+  { value: 'all', label: 'Все', count: statusCounts.value.all },
+  { value: 'inactive', label: 'Неактивные', count: statusCounts.value.inactive },
+])
 
 const createDialogOpen = ref<boolean>(false)
 const editDialogOpen = ref<boolean>(false)
@@ -82,25 +155,240 @@ const restoreTarget = ref<SupplierItem | null>(null)
 const isSaving = ref<boolean>(false)
 const isDeleting = ref<boolean>(false)
 
-const statusFilter = ref<'all' | 'active' | 'inactive'>('active')
-
 const emptyForm = () => ({ inn: '', name: '', description: '', phone: '', email: '' })
 const form = ref(emptyForm())
 
-const activeCount = computed(() => items.value.filter(i => i.isActive).length)
-const inactiveCount = computed(() => items.value.filter(i => !i.isActive).length)
-const totalCount = computed(() => items.value.length)
+const formatDate = (dateStr: string): string =>
+  new Date(dateStr).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
-const filterOptions = computed(() => [
-  { value: 'active', label: 'Активные', count: activeCount.value },
-  { value: 'all', label: 'Все', count: totalCount.value },
-  { value: 'inactive', label: 'Неактивные', count: inactiveCount.value },
-])
+/** id колонок, которые принимает меню видимости; заданы явно, чтобы совпадать с whitelist. */
+const columns = computed<ColumnDef<SupplierItem, unknown>[]>(() => {
+  const definitions: ColumnDef<SupplierItem, unknown>[] = [
+    {
+      id: 'name',
+      accessorKey: 'name',
+      enableSorting: true,
+      enableHiding: false,
+      meta: { title: 'Название' },
+      header: 'Название',
+      cell: ({ row }) => h('div', { class: 'flex flex-col' }, [
+        h('span', { class: 'font-medium' }, row.original.name),
+        row.original.description
+          ? h(
+            'span',
+            { class: 'text-xs text-muted-foreground mt-0.5 font-normal' },
+            row.original.description,
+          )
+          : null,
+      ]),
+    },
+    {
+      id: 'inn',
+      accessorKey: 'inn',
+      enableSorting: true,
+      enableHiding: true,
+      meta: { title: 'ИНН' },
+      header: 'ИНН',
+      cell: ({ row }) => h(
+        'span',
+        { class: 'tabular-nums text-sm text-muted-foreground' },
+        row.original.inn,
+      ),
+    },
+    {
+      id: 'phone',
+      accessorFn: (item: SupplierItem) => item.phone ?? null,
+      enableSorting: false,
+      enableHiding: true,
+      meta: { title: 'Телефон' },
+      header: 'Телефон',
+      cell: ({ row }) => h('span', { class: 'text-sm' }, row.original.phone || '—'),
+    },
+    {
+      id: 'email',
+      accessorFn: (item: SupplierItem) => item.email ?? null,
+      enableSorting: false,
+      enableHiding: true,
+      meta: { title: 'Email' },
+      header: 'Email',
+      cell: ({ row }) => h('span', { class: 'text-sm' }, row.original.email || '—'),
+    },
+    {
+      id: 'status',
+      accessorKey: 'isActive',
+      enableSorting: false,
+      enableHiding: true,
+      meta: { title: 'Статус' },
+      header: 'Статус',
+      cell: ({ row }) => h(
+        Badge,
+        { variant: row.original.isActive ? 'success' : 'secondary' },
+        () => (row.original.isActive ? 'Активен' : 'Неактивен'),
+      ),
+    },
+    {
+      id: 'createdAt',
+      accessorKey: 'createdAt',
+      enableSorting: true,
+      enableHiding: true,
+      meta: { title: 'Добавлен' },
+      header: 'Добавлен',
+      cell: ({ row }) => h(
+        'span',
+        { class: 'text-sm text-muted-foreground tabular-nums' },
+        formatDate(row.original.createdAt),
+      ),
+    },
+  ]
 
-const filteredItems = computed(() => {
-  if (statusFilter.value === 'all') return items.value
-  if (statusFilter.value === 'active') return items.value.filter(i => i.isActive)
-  return items.value.filter(i => !i.isActive)
+  /**
+   * Колонка действий существует независимо от прав: в её заголовке живёт кнопка настройки
+   * колонок, нужная и читателю, и редактору. Сами кнопки рисуются только при праве на запись.
+   */
+  definitions.push({
+    id: 'actions',
+    enableSorting: false,
+    enableHiding: false,
+    meta: { title: 'Действия' },
+    header: () => h('span', { class: 'sr-only' }, 'Действия'),
+    cell: ({ row }) => (canWrite.value ? renderActions(row.original) : null),
+  })
+
+  return definitions
+})
+
+const renderActions = (item: SupplierItem): unknown => {
+  const editButton = h(
+    Button,
+    {
+      variant: 'ghost',
+      size: 'icon-sm',
+      title: 'Редактировать',
+      onClick: () => openEdit(item),
+    },
+    () => h(Pencil, { class: 'size-4' }),
+  )
+
+  const deactivateButton = item.isActive
+    ? h(
+      Button,
+      {
+        variant: 'ghost',
+        size: 'icon-sm',
+        title: 'Деактивировать',
+        onClick: () => openDelete(item),
+      },
+      () => h(Trash2, { class: 'size-4 text-destructive' }),
+    )
+    : null
+
+  const restoreButton = item.isActive
+    ? null
+    : h(
+      Button,
+      {
+        variant: 'ghost',
+        size: 'icon-sm',
+        title: 'Восстановить',
+        onClick: () => openRestore(item),
+      },
+      () => h(Undo2, { class: 'size-4 text-success' }),
+    )
+
+  return h('div', { class: 'flex items-center justify-end gap-1' }, [
+    editButton,
+    deactivateButton,
+    restoreButton,
+  ])
+}
+
+/**
+ * Загружает одну страницу: фильтр по статусу, поиск, порядок и смещение считает сервер.
+ * Счётчики вкладок приходят тем же ответом, поэтому отдельного запроса на «Все» нет.
+ */
+const loadItems = async (): Promise<void> => {
+  const response: GetSuppliersResponse | null = await suppliersResource.load()
+  totalCount.value = response?.totalCount ?? response?.items.length ?? 0
+  if (response?.statusCounts) {
+    statusCounts.value = response.statusCounts
+  }
+}
+
+/**
+ * После удаления последней строки страницы сервер вернёт пустой набор: без шага назад грид
+ * показал бы «ничего не найдено» при непустом справочнике.
+ */
+const refreshList = async (): Promise<void> => {
+  await loadItems()
+  if (items.value.length === 0 && pagination.value.pageIndex > 0) {
+    pagination.value = { ...pagination.value, pageIndex: pagination.value.pageIndex - 1 }
+    await loadItems()
+  }
+}
+
+watch(statusFilter, () => {
+  rowSelection.value = {}
+  pagination.value = { ...pagination.value, pageIndex: 0 }
+  void loadItems()
+})
+
+watch(
+  [() => pagination.value.pageIndex, () => pagination.value.pageSize],
+  ([pageIndex, pageSize], [previousPageIndex, previousPageSize]) => {
+    // Сброс страницы при новом поиске не должен сам грузить данные: за это отвечает debounce
+    // поиска, иначе на каждый введённый символ уходило бы два одинаковых запроса.
+    if (pageIndex === previousPageIndex && pageSize === previousPageSize) {
+      return
+    }
+    rowSelection.value = {}
+    void loadItems()
+  },
+)
+
+watch(sorting, () => {
+  rowSelection.value = {}
+  pagination.value = { ...pagination.value, pageIndex: 0 }
+  void loadItems()
+}, { deep: true })
+
+/**
+ * Поиск меняет набор строк, поэтому выделение и страница сбрасываются сразу, а запрос уходит
+ * после паузы в наборе. Смена вкладки и сортировки строку поиска не трогает: она не часть
+ * их состояния.
+ */
+watch(searchQuery, () => {
+  rowSelection.value = {}
+  pagination.value = { ...pagination.value, pageIndex: 0 }
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer)
+  }
+  searchDebounceTimer = setTimeout(() => {
+    searchDebounceTimer = null
+    void loadItems()
+  }, SEARCH_DEBOUNCE_MS)
+})
+
+onMounted(() => {
+  void loadItems()
+})
+
+onUnmounted(() => {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer)
+    searchDebounceTimer = null
+  }
+})
+
+const { execute: createSupplier } = useApiCall({
+  fallbackMessage: 'Не удалось создать поставщика',
+})
+
+const { execute: updateSupplier } = useApiCall({
+  fallbackMessage: 'Не удалось обновить поставщика',
+})
+
+const { execute: deleteSupplier } = useApiCall({
+  fallbackMessage: 'Не удалось деактивировать поставщика',
 })
 
 const validateInn = (inn: string): string | null => {
@@ -109,15 +397,6 @@ const validateInn = (inn: string): string | null => {
   }
   return null
 }
-
-const formatDate = (dateStr: string): string =>
-  new Date(dateStr).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
-
-const loadItems = async (): Promise<void> => {
-  await suppliersResource.load()
-}
-
-onMounted(loadItems)
 
 const openCreate = (): void => {
   form.value = emptyForm()
@@ -160,12 +439,12 @@ const handleCreate = async (): Promise<void> => {
       phone: form.value.phone.trim() || undefined,
       email: form.value.email.trim() || undefined,
     }
-    await suppliersApi.create(payload)
+    await createSupplier(() => suppliersApi.create(payload))
     toast.success('Поставщик добавлен')
     createDialogOpen.value = false
-    await loadItems()
+    await refreshList()
   } catch {
-    toast.error('Не удалось создать поставщика')
+    // Ошибка уже обработана в useApiCall
   } finally {
     isSaving.value = false
   }
@@ -187,12 +466,12 @@ const handleEdit = async (): Promise<void> => {
       email: form.value.email.trim() || undefined,
       isActive: editTarget.value.isActive,
     }
-    await suppliersApi.update(editTarget.value.id, payload)
+    await updateSupplier(() => suppliersApi.update(editTarget.value!.id, payload))
     toast.success('Поставщик обновлён')
     editDialogOpen.value = false
-    await loadItems()
+    await refreshList()
   } catch {
-    toast.error('Не удалось обновить поставщика')
+    // Ошибка уже обработана в useApiCall
   } finally {
     isSaving.value = false
   }
@@ -202,12 +481,12 @@ const handleDelete = async (): Promise<void> => {
   if (!deleteTarget.value) return
   isDeleting.value = true
   try {
-    await suppliersApi.delete(deleteTarget.value.id)
+    await deleteSupplier(() => suppliersApi.delete(deleteTarget.value!.id))
     toast.success('Поставщик деактивирован')
     deleteDialogOpen.value = false
-    await loadItems()
+    await refreshList()
   } catch {
-    toast.error('Не удалось деактивировать поставщика')
+    // Ошибка уже обработана в useApiCall
   } finally {
     isDeleting.value = false
   }
@@ -225,12 +504,12 @@ const handleRestore = async (): Promise<void> => {
       email: restoreTarget.value.email || undefined,
       isActive: true,
     }
-    await suppliersApi.update(restoreTarget.value.id, payload)
+    await updateSupplier(() => suppliersApi.update(restoreTarget.value!.id, payload))
     toast.success('Поставщик восстановлен')
     restoreDialogOpen.value = false
-    await loadItems()
+    await refreshList()
   } catch {
-    toast.error('Не удалось восстановить поставщика')
+    // Ошибка уже обработана в useApiCall
   } finally {
     isSaving.value = false
   }
@@ -263,29 +542,21 @@ const inputClass = 'mt-1'
       </Button>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <SearchInput
+        v-model="searchQuery"
+        placeholder="Поиск по названию или ИНН"
+        class="w-full sm:w-80"
+      />
       <StatusFilter
         v-model="statusFilter"
         :options="filterOptions"
       />
     </div>
 
-    <div
-      v-if="isLoading"
-      class="rounded-xl border border-border bg-card overflow-hidden"
-    >
-      <div class="p-4 flex flex-col gap-3">
-        <Skeleton
-          v-for="n in 5"
-          :key="n"
-          class="h-10 w-full rounded-lg"
-        />
-      </div>
-    </div>
-
-    <!-- Ошибка загрузки: важнее пустого состояния, иначе недоступный бэкенд выглядит как «поставщиков ещё нет» -->
+    <!-- Ошибка загрузки перед гридом: иначе недоступный бэкенд читается как «поставщиков ещё нет» -->
     <ErrorState
-      v-else-if="failureCopy && filteredItems.length === 0"
+      v-if="failureCopy && items.length === 0"
       variant="embedded"
       :title="failureCopy.title"
       :description="failureCopy.description"
@@ -293,114 +564,50 @@ const inputClass = 'mt-1'
       @retry="loadItems"
     />
 
-    <div
-      v-else-if="filteredItems.length === 0"
-      class="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card py-16 text-center"
-    >
-      <Truck class="size-10 text-muted-foreground/40" />
-      <p class="text-sm text-muted-foreground">
-        {{ statusFilter === 'inactive' ? 'Нет неактивных поставщиков' : 'Поставщики не добавлены' }}
-      </p>
-      <Button
-        v-if="canWrite && statusFilter !== 'inactive'"
-        variant="outline"
-        size="sm"
-        class="gap-2"
-        @click="openCreate"
-      >
-        <Plus class="size-4" /> Добавить первого
-      </Button>
-    </div>
-
-    <div
+    <DataGrid
       v-else
-      class="rounded-xl border border-border bg-card overflow-hidden"
+      v-model:pagination="pagination"
+      v-model:sorting="sorting"
+      v-model:column-visibility="columnVisibility"
+      v-model:row-selection="rowSelection"
+      :data="items"
+      :columns="columns"
+      :total-count="totalCount"
+      :is-loading="isLoading"
       :aria-busy="isRefetching"
+      :selectable="false"
+      actions-column-id="actions"
     >
-      <Table>
-        <TableHeader>
-          <TableRow class="border-b border-border">
-            <TableHead>ИНН</TableHead>
-            <TableHead>Название</TableHead>
-            <TableHead>Телефон</TableHead>
-            <TableHead>Email</TableHead>
-            <TableHead>Статус</TableHead>
-            <TableHead>Добавлен</TableHead>
-            <TableHead
-              v-if="canWrite"
-              class="w-24 text-right"
-            >
-              Действия
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow
-            v-for="item in filteredItems"
-            :key="item.id"
-            class="hover:bg-muted/40 transition-colors"
+      <template #empty>
+        <div class="flex flex-col items-center justify-center gap-3 text-center">
+          <div class="size-12 rounded-full bg-muted flex items-center justify-center">
+            <Truck class="size-6 text-muted-foreground" />
+          </div>
+          <div>
+            <h3 class="font-semibold">
+              {{ searchQuery.trim() ? 'Ничего не найдено' : 'Поставщики не добавлены' }}
+            </h3>
+            <p class="text-sm text-muted-foreground">
+              <template v-if="searchQuery.trim()">
+                Измените запрос или очистите поле поиска
+              </template>
+              <template v-else>
+                {{ statusFilter === 'inactive' ? 'Нет неактивных поставщиков' : 'Добавьте первого поставщика' }}
+              </template>
+            </p>
+          </div>
+          <Button
+            v-if="canWrite && statusFilter !== 'inactive' && !searchQuery.trim()"
+            variant="outline"
+            class="gap-2 mt-2"
+            @click="openCreate"
           >
-            <TableCell class="tabular-nums text-sm text-muted-foreground">
-              {{ item.inn }}
-            </TableCell>
-            <TableCell class="font-medium">
-              {{ item.name }}
-              <p
-                v-if="item.description"
-                class="text-xs text-muted-foreground mt-0.5 font-normal"
-              >
-                {{ item.description }}
-              </p>
-            </TableCell>
-            <TableCell class="text-sm">
-              {{ item.phone || '—' }}
-            </TableCell>
-            <TableCell class="text-sm">
-              {{ item.email || '—' }}
-            </TableCell>
-            <TableCell>
-              <Badge :variant="item.isActive ? 'success' : 'secondary'">
-                {{ item.isActive ? 'Активен' : 'Неактивен' }}
-              </Badge>
-            </TableCell>
-            <TableCell class="text-sm text-muted-foreground tabular-nums">
-              {{ formatDate(item.createdAt) }}
-            </TableCell>
-            <TableCell
-              v-if="canWrite"
-              class="text-right"
-            >
-              <div class="flex items-center justify-end gap-1">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  @click="openEdit(item)"
-                >
-                  <Pencil class="size-4" />
-                </Button>
-                <Button
-                  v-if="item.isActive"
-                  variant="ghost"
-                  size="icon-sm"
-                  @click="openDelete(item)"
-                >
-                  <Trash2 class="size-4 text-destructive" />
-                </Button>
-                <Button
-                  v-else
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Восстановить"
-                  @click="openRestore(item)"
-                >
-                  <Undo2 class="size-4 text-success" />
-                </Button>
-              </div>
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-    </div>
+            <Plus class="size-4" />
+            Добавить первого
+          </Button>
+        </div>
+      </template>
+    </DataGrid>
 
     <!-- Create Dialog -->
     <DialogRoot v-model:open="createDialogOpen">

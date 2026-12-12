@@ -91,7 +91,7 @@ describe('ComponentsView', () => {
     expect(wrapper.find('table').exists()).toBe(false)
   })
 
-  it('loads components through the paged API and suppliers only once', async () => {
+  it('loads components through the paged API without preloading suppliers', async () => {
     const wrapper = factory()
     await flushPromises()
 
@@ -101,7 +101,9 @@ describe('ComponentsView', () => {
       pageSize: 25,
       includeCounts: true,
     }))
-    expect(suppliersApi.getAll).toHaveBeenCalledTimes(1)
+    // Поставщики грузятся только при открытии выбора в диалоге, а не вместе со страницей.
+    expect(suppliersApi.getAll).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-test="data-grid"]').exists()).toBe(true)
   })
 
   it('uses formatMoney from useTenantMoney composable', async () => {

@@ -53,10 +53,46 @@ describe('Catalogs API - Stage 7 & 8', () => {
 
       const result = await suppliersApi.getAll()
 
-      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/suppliers')
+      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/suppliers', { params: {} })
       expect(result).toEqual(mockResponse)
       expect(result.items).toHaveLength(1)
       expect(result.items[0].inn).toBe('1234567890')
+    })
+
+    it('should build a query object with one key per supplied parameter', async () => {
+      vi.mocked(axiosInstance.get).mockResolvedValue({ data: { items: [] } })
+
+      await suppliersApi.getAll({
+        isActive: true,
+        search: 'ромашка',
+        page: 2,
+        pageSize: 25,
+        sortBy: 'inn',
+        sortDir: 'desc',
+        includeCounts: true,
+      })
+
+      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/suppliers', {
+        params: {
+          isActive: true,
+          search: 'ромашка',
+          page: 2,
+          pageSize: 25,
+          sortBy: 'inn',
+          sortDir: 'desc',
+          includeCounts: true,
+        },
+      })
+    })
+
+    it('should omit undefined keys from the supplier query object', async () => {
+      vi.mocked(axiosInstance.get).mockResolvedValue({ data: { items: [] } })
+
+      await suppliersApi.getAll({ search: 'ромашка' })
+
+      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/suppliers', {
+        params: { search: 'ромашка' },
+      })
     })
 
     it('should create a supplier', async () => {
