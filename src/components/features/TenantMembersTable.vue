@@ -223,7 +223,7 @@ const handleRevokeInvitation = async (): Promise<void> => {
 </script>
 
 <template>
-  <div class="rounded-lg border">
+  <div>
     <Table>
       <TableHeader>
         <TableRow>

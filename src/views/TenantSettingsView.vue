@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import type { ComputedRef } from 'vue'
+import { UserPlus } from 'lucide-vue-next'
 import {
   Card,
   CardContent,
@@ -54,28 +56,26 @@ watch(
   { immediate: true }
 )
 
-const handleBlur = async (): Promise<void> => {
-  if (!canEditTenantSettings.value) {
+const isNameDirty: ComputedRef<boolean> = computed<boolean>(() => {
+  const trimmedName: string = localTenantName.value.trim()
+
+  return trimmedName.length > 0 && trimmedName !== initialName.value
+})
+
+const handleSave = async (): Promise<void> => {
+  if (!canEditTenantSettings.value || !isNameDirty.value) {
     return
   }
 
   const trimmedName: string = localTenantName.value.trim()
-
-  if (trimmedName === initialName.value) {
-    return
-  }
-
-  if (trimmedName.length === 0) {
-    localTenantName.value = initialName.value
-    return
-  }
 
   isUpdating.value = true
 
   try {
     await tenantApi.updateTenantName(trimmedName)
     initialName.value = trimmedName
-    
+    localTenantName.value = trimmedName
+
     if (currentUser.value) {
       currentUser.value.tenantName = trimmedName
     }
@@ -112,31 +112,41 @@ const handleMembersRefresh = (): void => {
     </div>
 
     <Card>
-      <CardHeader>
-        <CardTitle class="text-lg">
-          Главное
-        </CardTitle>
+      <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
+        <div class="min-w-0 space-y-1.5">
+          <CardTitle class="text-lg">
+            Главное
+          </CardTitle>
+          <CardDescription>Название и идентификатор пространства.</CardDescription>
+        </div>
+        <div
+          v-if="canEditTenantSettings"
+          class="flex w-full justify-end sm:w-auto"
+        >
+          <Button
+            :disabled="!isNameDirty || isUpdating"
+            @click="handleSave"
+          >
+            <Spinner
+              v-if="isUpdating"
+              size="sm"
+              class="mr-2"
+            />
+            Сохранить
+          </Button>
+        </div>
       </CardHeader>
       <CardContent class="space-y-4">
         <div class="space-y-2">
           <Label for="tenant-name">Имя</Label>
-          <div class="relative">
-            <Input
-              id="tenant-name"
-              v-model="localTenantName"
-              placeholder="Имя пространства"
-              :disabled="!canEditTenantSettings"
-              :readonly="!canEditTenantSettings"
-              :class="{ 'cursor-not-allowed opacity-60': !canEditTenantSettings }"
-              @blur="handleBlur"
-            />
-            <div
-              v-if="isUpdating"
-              class="absolute right-3 top-1/2 -translate-y-1/2"
-            >
-              <Spinner size="sm" />
-            </div>
-          </div>
+          <Input
+            id="tenant-name"
+            v-model="localTenantName"
+            placeholder="Имя пространства"
+            :disabled="!canEditTenantSettings"
+            :readonly="!canEditTenantSettings"
+            :class="{ 'cursor-not-allowed opacity-60': !canEditTenantSettings }"
+          />
           <p
             v-if="!canEditTenantSettings"
             class="text-xs text-muted-foreground"
@@ -172,24 +182,27 @@ const handleMembersRefresh = (): void => {
     <TaxProfileCard />
 
     <Card v-if="canManageMembers">
-      <CardHeader>
-        <CardTitle class="text-lg">
-          Доступы
-        </CardTitle>
-        <CardDescription>
-          Управляйте пользователями и их ролями в этом пространстве
-        </CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        <div class="flex justify-end">
+      <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
+        <div class="min-w-0 space-y-1.5">
+          <CardTitle class="text-lg">
+            Доступы
+          </CardTitle>
+          <CardDescription>
+            Управляйте пользователями и их ролями в этом пространстве
+          </CardDescription>
+        </div>
+        <div class="flex w-full justify-end sm:w-auto">
           <TenantMemberAccessDialog @invitation-created="handleInvitationCreated">
             <template #trigger>
-              <button class="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2">
+              <Button class="gap-2">
+                <UserPlus class="size-4" />
                 Пригласить пользователя
-              </button>
+              </Button>
             </template>
           </TenantMemberAccessDialog>
         </div>
+      </CardHeader>
+      <CardContent class="px-3 pt-4">
         <TenantMembersTable
           ref="membersTableRef"
           @refresh="handleMembersRefresh"
@@ -198,17 +211,19 @@ const handleMembersRefresh = (): void => {
     </Card>
 
     <Card v-if="canCreateTenant">
-      <CardHeader>
-        <CardTitle class="text-lg">
-          Новое
-        </CardTitle>
-        <CardDescription>
-          Вы можете создать дополнительное рабочее пространство.
-        </CardDescription>
+      <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
+        <div class="min-w-0 space-y-1.5">
+          <CardTitle class="text-lg">
+            Новое пространство
+          </CardTitle>
+          <CardDescription>
+            Вы можете создать дополнительное рабочее пространство.
+          </CardDescription>
+        </div>
+        <div class="flex w-full justify-end sm:w-auto">
+          <CreateTenantDialog />
+        </div>
       </CardHeader>
-      <CardContent>
-        <CreateTenantDialog />
-      </CardContent>
     </Card>
   </div>
 </template>

@@ -231,6 +231,16 @@ describe('LegalEntitySettingsCard', () => {
 
       expect(findButton(wrapper, 'Сохранить')).toBeDefined()
     })
+
+    it('keeps the save button disabled until the form changes', async () => {
+      const wrapper = await mountCard()
+
+      expect(findButton(wrapper, 'Сохранить')!.attributes('disabled')).toBeDefined()
+
+      await wrapper.findAll('input')[1].setValue('ООО «Ромашка плюс»')
+
+      expect(findButton(wrapper, 'Сохранить')!.attributes('disabled')).toBeUndefined()
+    })
   })
 
   describe('saving', () => {
@@ -239,12 +249,12 @@ describe('LegalEntitySettingsCard', () => {
 
       const inputs = wrapper.findAll('input')
       await inputs[0].setValue('7712345678')
-      await inputs[1].setValue('ООО «Ромашка»')
+      await inputs[1].setValue('ООО «Ромашка плюс»')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 
       expect(tenantLegalEntityApi.update).toHaveBeenCalledWith({
-        legalName: 'ООО «Ромашка»',
+        legalName: 'ООО «Ромашка плюс»',
         inn: '7712345678',
       })
     })
@@ -265,19 +275,20 @@ describe('LegalEntitySettingsCard', () => {
     it('trims surrounding whitespace', async () => {
       const wrapper = await mountCard()
 
-      await wrapper.findAll('input')[0].setValue('  7712345678  ')
-      await wrapper.findAll('input')[1].setValue('  ООО «Ромашка»  ')
+      await wrapper.findAll('input')[0].setValue('  7712345670  ')
+      await wrapper.findAll('input')[1].setValue('  ООО «Ромашка плюс»  ')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 
       const payload = vi.mocked(tenantLegalEntityApi.update).mock.calls[0][0]
-      expect(payload.legalName).toBe('ООО «Ромашка»')
-      expect(payload.inn).toBe('7712345678')
+      expect(payload.legalName).toBe('ООО «Ромашка плюс»')
+      expect(payload.inn).toBe('7712345670')
     })
 
     it('reports success through a toast', async () => {
       const wrapper = await mountCard()
 
+      await wrapper.findAll('input')[1].setValue('ООО «Ромашка плюс»')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 
@@ -291,6 +302,7 @@ describe('LegalEntitySettingsCard', () => {
 
       const wrapper = await mountCard()
 
+      await wrapper.findAll('input')[0].setValue('7712345670')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 

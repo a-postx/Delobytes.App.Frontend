@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
@@ -37,6 +37,13 @@ const legalName = ref<string>('')
 const inn = ref<string>('')
 
 /**
+ * Значения на момент последней загрузки или сохранения: кнопка сохранения активна
+ * только когда форма от них отличается, иначе пустая форма выглядит готовой к отправке.
+ */
+const savedLegalName: Ref<string | null> = ref<string | null>(null)
+const savedInn: Ref<string | null> = ref<string | null>(null)
+
+/**
  * Приводит необязательное текстовое поле к виду, пригодному для отправки:
  * пустая или пробельная строка становится null, иначе — обрезанное значение.
  */
@@ -46,6 +53,11 @@ const normalizeOptionalText = (value: string): string | null => {
   return normalized === '' ? null : normalized
 }
 
+const isDirty: ComputedRef<boolean> = computed<boolean>(() =>
+  normalizeOptionalText(legalName.value) !== savedLegalName.value
+  || normalizeOptionalText(inn.value) !== savedInn.value,
+)
+
 const loadLegalEntity = async (): Promise<void> => {
   isLoading.value = true
   loadError.value = ''
@@ -54,6 +66,8 @@ const loadLegalEntity = async (): Promise<void> => {
     const data = await tenantLegalEntityApi.get()
     legalName.value = data.legalName ?? ''
     inn.value = data.inn ?? ''
+    savedLegalName.value = normalizeOptionalText(legalName.value)
+    savedInn.value = normalizeOptionalText(inn.value)
   } catch (error: unknown) {
     const apiError = error as { response?: { status?: number; data?: { message?: string } } }
     const failure: ApiError = {
@@ -70,7 +84,7 @@ const loadLegalEntity = async (): Promise<void> => {
 onMounted(loadLegalEntity)
 
 const handleSave = async (): Promise<void> => {
-  if (!canEditTenantSettings.value) {
+  if (!canEditTenantSettings.value || !isDirty.value) {
     return
   }
 
@@ -81,6 +95,8 @@ const handleSave = async (): Promise<void> => {
       legalName: normalizeOptionalText(legalName.value),
       inn: normalizeOptionalText(inn.value),
     })
+    savedLegalName.value = normalizeOptionalText(legalName.value)
+    savedInn.value = normalizeOptionalText(inn.value)
     toast.success('Настройки юридического лица сохранены')
   } catch (error: unknown) {
     const apiError = error as { response?: { data?: { message?: string } } }
@@ -95,11 +111,29 @@ const handleSave = async (): Promise<void> => {
 
 <template>
   <Card>
-    <CardHeader>
-      <CardTitle class="text-lg">
-        Юрлицо
-      </CardTitle>
-      <CardDescription>Реквизиты организации.</CardDescription>
+    <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
+      <div class="min-w-0 space-y-1.5">
+        <CardTitle class="text-lg">
+          Юрлицо
+        </CardTitle>
+        <CardDescription>Реквизиты организации.</CardDescription>
+      </div>
+      <div
+        v-if="!isLoading && canEditTenantSettings"
+        class="flex w-full justify-end sm:w-auto"
+      >
+        <Button
+          :disabled="isSaving || !isDirty"
+          @click="handleSave"
+        >
+          <Spinner
+            v-if="isSaving"
+            size="sm"
+            class="mr-2"
+          />
+          Сохранить
+        </Button>
+      </div>
     </CardHeader>
     <CardContent class="space-y-4">
       <div
@@ -167,21 +201,5 @@ const handleSave = async (): Promise<void> => {
         </div>
       </template>
     </CardContent>
-    <CardFooter
-      v-if="!isLoading && canEditTenantSettings"
-      class="flex justify-end"
-    >
-      <Button
-        :disabled="isSaving"
-        @click="handleSave"
-      >
-        <Spinner
-          v-if="isSaving"
-          size="sm"
-          class="mr-2"
-        />
-        Сохранить
-      </Button>
-    </CardFooter>
   </Card>
 </template>

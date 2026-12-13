@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import TenantSettingsView from '@/views/TenantSettingsView.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
@@ -21,6 +22,10 @@ vi.mock('vue-sonner', () => ({
     error: vi.fn(),
   },
 }))
+
+/** Первая карточка страницы — «Главное», её кнопка идёт первой в DOM. */
+const findSaveButton = (wrapper: VueWrapper) =>
+  wrapper.findAll('button').find((button) => button.text() === 'Сохранить')
 
 describe('TenantSettingsView', () => {
   const mockFetchCurrentUser = vi.fn()
@@ -188,27 +193,25 @@ describe('TenantSettingsView', () => {
     expect(mockFetchCurrentUser).not.toHaveBeenCalled()
   })
 
-  it('updates tenant name on blur when changed', async () => {
+  it('saves the tenant name with the header button', async () => {
     const mockUpdateTenantName = vi.mocked(tenantApi.updateTenantName)
     mockUpdateTenantName.mockResolvedValue({
       tenantId: 'tenant-1',
       name: 'Updated Company',
     })
 
-    const currentUserMock = {
-      value: {
-        userId: '123',
-        email: 'admin@test.com',
-        displayName: 'Admin',
-        tenantId: 'tenant-1',
-        tenantName: 'Original Company',
-        role: 'Administrator',
-        tenants: [],
-      },
-    }
-
     vi.mocked(useCurrentUser).mockReturnValue({
-      currentUser: currentUserMock,
+      currentUser: {
+        value: {
+          userId: '123',
+          email: 'admin@test.com',
+          displayName: 'Admin',
+          tenantId: 'tenant-1',
+          tenantName: 'Original Company',
+          role: 'Administrator',
+          tenants: [],
+        },
+      },
       loading: { value: false },
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
@@ -217,16 +220,20 @@ describe('TenantSettingsView', () => {
 
     const wrapper = mount(TenantSettingsView)
     await nextTick()
-    
-    const nameInput = wrapper.find('#tenant-name')
-    await nameInput.setValue('Updated Company')
-    await nameInput.trigger('blur')
-    await nextTick()
-    
+
+    await wrapper.find('#tenant-name').setValue('Updated Company')
+    await flushPromises()
+
+    const saveButton = findSaveButton(wrapper)
+    expect(saveButton!.attributes('disabled')).toBeUndefined()
+
+    await saveButton!.trigger('click')
+    await flushPromises()
+
     expect(mockUpdateTenantName).toHaveBeenCalledWith('Updated Company')
   })
 
-  it('does not update tenant name when unchanged', async () => {
+  it('keeps the save button disabled while the name is unchanged', async () => {
     const mockUpdateTenantName = vi.mocked(tenantApi.updateTenantName)
 
     vi.mocked(useCurrentUser).mockReturnValue({
@@ -249,15 +256,12 @@ describe('TenantSettingsView', () => {
 
     const wrapper = mount(TenantSettingsView)
     await nextTick()
-    
-    const nameInput = wrapper.find('#tenant-name')
-    await nameInput.trigger('blur')
-    await nextTick()
-    
+
+    expect(findSaveButton(wrapper)!.attributes('disabled')).toBeDefined()
     expect(mockUpdateTenantName).not.toHaveBeenCalled()
   })
 
-  it('reverts to original name when empty on blur', async () => {
+  it('keeps the save button disabled for an empty name', async () => {
     const mockUpdateTenantName = vi.mocked(tenantApi.updateTenantName)
 
     vi.mocked(useCurrentUser).mockReturnValue({
@@ -280,13 +284,11 @@ describe('TenantSettingsView', () => {
 
     const wrapper = mount(TenantSettingsView)
     await nextTick()
-    
-    const nameInput = wrapper.find('#tenant-name')
-    await nameInput.setValue('   ')
-    await nameInput.trigger('blur')
+
+    await wrapper.find('#tenant-name').setValue('   ')
     await nextTick()
-    
-    expect(nameInput.element.value).toBe('Company A')
+
+    expect(findSaveButton(wrapper)!.attributes('disabled')).toBeDefined()
     expect(mockUpdateTenantName).not.toHaveBeenCalled()
   })
 })

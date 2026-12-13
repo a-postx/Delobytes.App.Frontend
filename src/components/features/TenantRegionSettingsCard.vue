@@ -5,7 +5,6 @@ import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
@@ -91,14 +90,32 @@ const handleSave = async (): Promise<void> => {
 
 <template>
   <Card>
-    <CardHeader>
-      <CardTitle class="text-lg">
-        Часовой пояс
-      </CardTitle>
-      <CardDescription>
-        В этом поясе считаются календарные даты: «сегодня» в отчётах, даты вступления в силу
-        цен, тарифов и состава изделий, расписания фоновых заданий.
-      </CardDescription>
+    <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
+      <div class="min-w-0 space-y-1.5">
+        <CardTitle class="text-lg">
+          Часовой пояс
+        </CardTitle>
+        <CardDescription>
+          В этом поясе считаются календарные даты: «сегодня» в отчётах, даты вступления в силу
+          цен, тарифов и состава изделий, расписания фоновых заданий.
+        </CardDescription>
+      </div>
+      <div
+        v-if="canEditTenantSettings"
+        class="flex w-full justify-end sm:w-auto"
+      >
+        <Button
+          :disabled="isSaving || !isDirty"
+          @click="handleSave"
+        >
+          <Spinner
+            v-if="isSaving"
+            size="sm"
+            class="mr-2"
+          />
+          Сохранить
+        </Button>
+      </div>
     </CardHeader>
     <CardContent class="space-y-4">
       <div class="space-y-2">
@@ -129,21 +146,5 @@ const handleSave = async (): Promise<void> => {
         </p>
       </div>
     </CardContent>
-    <CardFooter
-      v-if="canEditTenantSettings"
-      class="flex justify-end"
-    >
-      <Button
-        :disabled="isSaving || !isDirty"
-        @click="handleSave"
-      >
-        <Spinner
-          v-if="isSaving"
-          size="sm"
-          class="mr-2"
-        />
-        Сохранить
-      </Button>
-    </CardFooter>
   </Card>
 </template>
