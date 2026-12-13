@@ -67,7 +67,6 @@ const VAT_TYPE_OPTIONS: { value: VatType; label: string }[] = [
   { value: VatType.None, label: 'Без НДС' },
   { value: VatType.Five, label: '5%' },
   { value: VatType.Seven, label: '7%' },
-  { value: VatType.TwentyTwo, label: '22%' },
 ]
 
 const items: Ref<TenantTaxProfileItem[]> = ref([])
@@ -106,7 +105,7 @@ const vatLabel = (vat: VatType): string =>
   VAT_TYPE_OPTIONS.find((option) => option.value === vat)?.label ?? '—'
 
 const vatMeta = (vat: VatType): string =>
-  vat === VatType.None ? 'Без НДС' : `НДС ${vatLabel(vat)}`
+  vat === VatType.None ? 'Без НДС' : `ННДС ${vatLabel(vat)}`
 
 const regimeLabel = (regime: TaxRegime): string =>
   TAX_REGIME_OPTIONS.find((option) => option.value === regime)?.label ?? '—'
@@ -648,7 +647,7 @@ const selectContentClass = 'z-[110] pointer-events-auto'
             </div>
 
             <div :class="fieldClass">
-              <Label>НДС</Label>
+              <Label>Невозвратный НДС</Label>
               <Select v-model="form.vat">
                 <SelectTrigger class="mt-1 w-full">
                   <SelectValue placeholder="—" />
@@ -713,7 +712,7 @@ const selectContentClass = 'z-[110] pointer-events-auto'
             Удалить ставку?
           </AlertDialogTitle>
           <AlertDialogDescription class="mt-2 text-sm text-muted-foreground">
-            Ставка {{ deleteTarget?.ratePercent }} % — {{ vatLabel(deleteTarget?.vat ?? VatType.None) }} будет удалена без возможности восстановления.
+            Ставка {{ deleteTarget?.ratePercent }} % — {{ vatMeta(deleteTarget?.vat ?? VatType.None) }} будет удалена без возможности восстановления.
           </AlertDialogDescription>
           <div class="flex justify-end gap-2 mt-6">
             <AlertDialogCancel as-child>

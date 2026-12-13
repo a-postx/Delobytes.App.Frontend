@@ -7,7 +7,6 @@ export const VatType = {
   None: 'None',
   Five: 'Five',
   Seven: 'Seven',
-  TwentyTwo: 'TwentyTwo',
 } as const
 
 export type VatType = typeof VatType[keyof typeof VatType]

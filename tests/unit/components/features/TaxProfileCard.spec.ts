@@ -274,7 +274,7 @@ describe('TaxProfileCard', () => {
       expect(text).toContain('УСН «Доходы»')
       expect(text).toContain('6 %')
       expect(text).toContain('7 %')
-      expect(text).toContain('НДС 5%')
+      expect(text).toContain('ННДС 5%')
       expect(text).toContain('Без НДС')
       expect(text).toContain('Действует с')
       expect(text).toContain('01.01.2026')
@@ -376,6 +376,8 @@ describe('TaxProfileCard', () => {
       const dialog = wrapper.find('[data-stub="dialog"]')
       expect(dialog.exists()).toBe(true)
       expect(dialog.text()).toContain('Введите налоговый режим')
+      expect(dialog.text()).toContain('Невозвратный НДС')
+      expect(dialog.text()).not.toContain('22%')
       expect(dialog.find('input[type="date"]').element.value).toBe(
         new Date().toISOString().slice(0, 10)
       )

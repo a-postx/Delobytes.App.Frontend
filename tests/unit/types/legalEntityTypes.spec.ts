@@ -17,11 +17,10 @@ describe('tax enum wire contract', () => {
       expect(VatType.None).toBe('None')
       expect(VatType.Five).toBe('Five')
       expect(VatType.Seven).toBe('Seven')
-      expect(VatType.TwentyTwo).toBe('TwentyTwo')
     })
 
-    it('contains exactly the four VAT modes declared by the backend enum', () => {
-      expect(Object.values(VatType)).toEqual(['None', 'Five', 'Seven', 'TwentyTwo'])
+    it('contains exactly the three VAT modes declared by the backend enum', () => {
+      expect(Object.values(VatType)).toEqual(['None', 'Five', 'Seven'])
     })
 
     it('uses string values, not the numeric enum ordinals', () => {
