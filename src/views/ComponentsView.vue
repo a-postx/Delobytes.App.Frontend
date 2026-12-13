@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, h } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Trash2, PackageOpen, Pencil, Undo2, Tag } from 'lucide-vue-next'
@@ -779,7 +779,7 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
     <!-- Create Dialog -->
     <DialogRoot v-model:open="createDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-start justify-between mb-4">
             <div>
@@ -939,7 +939,7 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
     <!-- Edit Dialog -->
     <DialogRoot v-model:open="editDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-start justify-between mb-4">
             <div>
@@ -1050,7 +1050,7 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
     <!-- New Price Dialog -->
     <DialogRoot v-model:open="priceDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-start justify-between mb-4">
             <div>
@@ -1152,7 +1152,7 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
     <!-- Delete Confirm -->
     <AlertDialogRoot v-model:open="deleteDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <AlertDialogOverlay />
         <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
           <AlertDialogTitle class="text-lg font-semibold">
             Деактивировать компонент?
@@ -1188,7 +1188,7 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
     <!-- Restore Confirm -->
     <AlertDialogRoot v-model:open="restoreDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <AlertDialogOverlay />
         <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
           <AlertDialogTitle class="text-lg font-semibold">
             Восстановить компонент?
@@ -1221,3 +1221,4 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
     </AlertDialogRoot>
   </div>
 </template>
+

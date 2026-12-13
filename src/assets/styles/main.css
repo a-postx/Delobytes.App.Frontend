@@ -68,6 +68,8 @@
     --save-bar-primary-foreground: 0 0% 100%;
     --save-bar-fail: 0 80% 74%;
     --save-bar-ring: 14 85% 70%;
+
+    --overlay: 20 10% 8%;
   }
 
   .dark {
@@ -134,6 +136,8 @@
     --save-bar-primary-foreground: 0 0% 100%;
     --save-bar-fail: 0 80% 76%;
     --save-bar-ring: 14 85% 72%;
+
+    --overlay: 0 0% 0%;
   }
 }
 
@@ -179,6 +183,35 @@ html body [data-slot="chart"] {
 }
 
 @layer utilities {
+  /*
+   * Фон модальных диалогов: три уровня по смыслу действия.
+   * form — ввод данных, confirm — изменение данных, critical — необратимое действие.
+   * Затемнение живёт здесь: места вызова не задают цвет и прозрачность.
+   */
+  .overlay-form { background-color: hsl(var(--overlay) / 0.2); }
+  .overlay-confirm { background-color: hsl(var(--overlay) / 0.5); }
+  .overlay-critical { background-color: hsl(var(--overlay) / 0.8); }
+
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .overlay-form {
+      -webkit-backdrop-filter: blur(4px);
+      backdrop-filter: blur(4px);
+    }
+  }
+
+  /* Без размытия 20 % слишком слабо отделяют диалог: поднимаем до уровня confirm. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .overlay-form { background-color: hsl(var(--overlay) / 0.5); }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    .overlay-form {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background-color: hsl(var(--overlay) / 0.5);
+    }
+  }
+
   /*
    * Карточки авторизации стоят на анимированном фоне: подложка не нужна,
    * форма отделена тенью. На тёмной теме тень не видна, там работает рамка.

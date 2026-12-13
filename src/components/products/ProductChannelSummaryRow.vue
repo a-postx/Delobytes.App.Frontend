@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, ref } from 'vue'
 import { ChevronDown, ChevronUp, X } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
@@ -214,7 +214,7 @@ const nextPhoto = (): void => {
     <Teleport to="body">
       <div
         v-if="activeThumbnail"
-        class="fixed inset-0 z-[200] flex items-center justify-center bg-black/90"
+        class="fixed inset-0 z-[200] flex items-center justify-center bg-overlay/90"
         role="dialog"
         aria-modal="true"
         :aria-label="`Фото ${activeThumbnail.displayOrder}`"
@@ -222,7 +222,7 @@ const nextPhoto = (): void => {
       >
         <button
           type="button"
-          class="absolute top-4 right-4 rounded-md border border-white/20 bg-black/60 p-2 text-white"
+          class="absolute top-4 right-4 rounded-md border border-white/20 bg-overlay/60 p-2 text-white"
           aria-label="Закрыть"
           @click.stop="closePhoto"
         >
@@ -231,7 +231,7 @@ const nextPhoto = (): void => {
         <button
           v-if="thumbnails.length > 1"
           type="button"
-          class="absolute left-4 rounded-full border border-white/20 bg-black/60 p-2 text-white"
+          class="absolute left-4 rounded-full border border-white/20 bg-overlay/60 p-2 text-white"
           aria-label="Предыдущее фото"
           @click.stop="previousPhoto"
         >
@@ -246,7 +246,7 @@ const nextPhoto = (): void => {
         <button
           v-if="thumbnails.length > 1"
           type="button"
-          class="absolute right-4 rounded-full border border-white/20 bg-black/60 p-2 text-white"
+          class="absolute right-4 rounded-full border border-white/20 bg-overlay/60 p-2 text-white"
           aria-label="Следующее фото"
           @click.stop="nextPhoto"
         >
@@ -256,3 +256,4 @@ const nextPhoto = (): void => {
     </Teleport>
   </div>
 </template>
+

@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, h, type VNode } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Tag, Gauge, Pencil, Trash2, X, ChevronDown, ChevronRight, SearchX } from 'lucide-vue-next'
@@ -1063,7 +1063,7 @@ const emptyText = computed<string>(() =>
     <!-- Create / New Version Dialog -->
     <DialogRoot v-model:open="createDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-center justify-between mb-4">
             <DialogTitle class="text-lg font-semibold">
@@ -1200,7 +1200,7 @@ const emptyText = computed<string>(() =>
     <!-- Edit Dialog -->
     <DialogRoot v-model:open="editDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-start justify-between mb-4">
             <div>
@@ -1315,7 +1315,7 @@ const emptyText = computed<string>(() =>
     <!-- Removal Confirmation -->
     <AlertDialogRoot v-model:open="deleteDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <AlertDialogOverlay />
         <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] w-[90vw] max-w-[400px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
           <AlertDialogTitle class="text-lg font-semibold mb-2">
             Снять норму?
@@ -1349,5 +1349,6 @@ const emptyText = computed<string>(() =>
     </AlertDialogRoot>
   </div>
 </template>
+
 
 

@@ -4,12 +4,12 @@ import {
   DialogClose,
   DialogContent,
   DialogDescription,
-  DialogOverlay,
   DialogPortal,
   DialogRoot,
   DialogTitle,
   DialogTrigger,
 } from 'reka-ui'
+import DialogOverlay from './DialogOverlay.vue'
 </script>
 
 <template>
@@ -20,7 +20,7 @@ import {
       Edit profile
     </DialogTrigger>
     <DialogPortal>
-      <DialogOverlay class="data-[state=open]:animate-overlayShow fixed inset-0 z-30 bg-black/80" />
+      <DialogOverlay />
       <DialogContent
         class="data-[state=open]:animate-contentShow bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[450px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]"
       >

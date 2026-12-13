@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import {
@@ -141,7 +141,7 @@ const handleSubmit = async (): Promise<void> => {
     @update:open="handleOpenChange"
   >
     <DialogPortal>
-      <DialogOverlay class="data-[state=open]:animate-overlayShow fixed inset-0 z-30 bg-black/80" />
+      <DialogOverlay />
       <DialogContent
         class="data-[state=open]:animate-contentShow bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[500px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]"
       >
@@ -269,3 +269,4 @@ const handleSubmit = async (): Promise<void> => {
     </DialogPortal>
   </DialogRoot>
 </template>
+

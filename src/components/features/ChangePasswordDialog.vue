@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { X } from 'lucide-vue-next'
@@ -84,7 +84,7 @@ const handleOpenChange = (open: boolean): void => {
       </slot>
     </DialogTrigger>
     <DialogPortal>
-      <DialogOverlay class="data-[state=open]:animate-overlayShow fixed inset-0 z-30 bg-black/80" />
+      <DialogOverlay />
       <DialogContent
         class="data-[state=open]:animate-contentShow bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[450px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]"
       >
@@ -163,3 +163,4 @@ const handleOpenChange = (open: boolean): void => {
     </DialogPortal>
   </DialogRoot>
 </template>
+

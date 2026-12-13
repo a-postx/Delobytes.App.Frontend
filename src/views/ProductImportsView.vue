@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, RefreshCw, Download, ArrowRightLeft } from 'lucide-vue-next'
@@ -579,7 +579,7 @@ onMounted(async () => {
       @update:open="handleLaunchDialogOpenChange"
     >
       <DialogPortal>
-        <DialogOverlay class="data-[state=open]:animate-overlayShow fixed inset-0 z-30 bg-black/80" />
+        <DialogOverlay />
         <DialogContent
           class="data-[state=open]:animate-contentShow bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[500px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]"
           @escape-key-down="isStarting ? $event.preventDefault() : undefined"
@@ -660,3 +660,4 @@ onMounted(async () => {
     </DialogRoot>
   </div>
 </template>
+

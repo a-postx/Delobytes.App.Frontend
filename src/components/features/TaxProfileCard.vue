@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { History, Pencil, Percent, Plus, Trash2 } from 'lucide-vue-next'
@@ -604,7 +604,7 @@ const selectContentClass = 'z-[110] pointer-events-auto'
     <!-- Создание версии -->
     <DialogRoot v-model:open="createDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="fixed inset-0 z-[99] bg-black/50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <DialogTitle class="text-lg font-semibold">
             Новые ставки налогов
@@ -706,7 +706,7 @@ const selectContentClass = 'z-[110] pointer-events-auto'
     <!-- Удаление последней версии -->
     <AlertDialogRoot v-model:open="deleteDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="fixed inset-0 z-[99] bg-black/50" />
+        <AlertDialogOverlay />
         <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 z-[100]">
           <AlertDialogTitle class="text-lg font-semibold">
             Удалить ставку?
@@ -735,3 +735,5 @@ const selectContentClass = 'z-[110] pointer-events-auto'
     </AlertDialogRoot>
   </Card>
 </template>
+
+

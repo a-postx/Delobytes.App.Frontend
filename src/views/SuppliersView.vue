@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, h } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Pencil, Trash2, Truck, Undo2 } from 'lucide-vue-next'
@@ -566,7 +566,7 @@ const inputClass = 'mt-1'
     <!-- Create Dialog -->
     <DialogRoot v-model:open="createDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-start justify-between mb-4">
             <div>
@@ -669,7 +669,7 @@ const inputClass = 'mt-1'
     <!-- Edit Dialog -->
     <DialogRoot v-model:open="editDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-start justify-between mb-4">
             <div>
@@ -772,7 +772,7 @@ const inputClass = 'mt-1'
     <!-- Delete Confirm -->
     <AlertDialogRoot v-model:open="deleteDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <AlertDialogOverlay />
         <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
           <AlertDialogTitle class="text-lg font-semibold">
             Деактивировать поставщика?
@@ -808,7 +808,7 @@ const inputClass = 'mt-1'
     <!-- Restore Confirm -->
     <AlertDialogRoot v-model:open="restoreDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <AlertDialogOverlay />
         <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
           <AlertDialogTitle class="text-lg font-semibold">
             Восстановить поставщика?
@@ -842,3 +842,4 @@ const inputClass = 'mt-1'
     </AlertDialogRoot>
   </div>
 </template>
+

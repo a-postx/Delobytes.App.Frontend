@@ -1,9 +1,9 @@
 export { default as Dialog } from './Dialog.vue'
+export { default as DialogOverlay } from './DialogOverlay.vue'
 export {
   DialogClose,
   DialogContent,
   DialogDescription,
-  DialogOverlay,
   DialogPortal,
   DialogRoot,
   DialogTitle,

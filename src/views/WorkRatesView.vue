@@ -1,4 +1,4 @@
-<script setup lang="ts">
+﻿<script setup lang="ts">
 import { ref, computed, watch, h } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Plus, Trash2, Hammer, Undo2, Pencil, Tag, X } from 'lucide-vue-next'
@@ -601,7 +601,7 @@ const inputClass = 'mt-1'
     <!-- Create Dialog -->
     <DialogRoot v-model:open="createDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-center justify-between mb-4">
             <DialogTitle class="text-lg font-semibold">
@@ -680,7 +680,7 @@ const inputClass = 'mt-1'
     <!-- Edit Dialog -->
     <DialogRoot v-model:open="editDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-center justify-between mb-4">
             <DialogTitle class="text-lg font-semibold">
@@ -737,7 +737,7 @@ const inputClass = 'mt-1'
     <!-- New Version Dialog -->
     <DialogRoot v-model:open="priceDialogOpen">
       <DialogPortal>
-        <DialogOverlay class="bg-background/80 backdrop-blur-sm fixed inset-0 z-50" />
+        <DialogOverlay />
         <DialogContent :class="dialogContentClass">
           <div class="flex items-center justify-between mb-4">
             <DialogTitle class="text-lg font-semibold">
@@ -812,7 +812,7 @@ const inputClass = 'mt-1'
     <!-- Delete Dialog -->
     <AlertDialogRoot v-model:open="deleteDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="fixed inset-0 bg-black/60 z-[99]" />
+        <AlertDialogOverlay />
         <AlertDialogContent :class="dialogContentClass">
           <AlertDialogTitle class="text-lg font-semibold mb-2">
             Деактивировать ставку работ
@@ -852,7 +852,7 @@ const inputClass = 'mt-1'
     <!-- Restore Dialog -->
     <AlertDialogRoot v-model:open="restoreDialogOpen">
       <AlertDialogPortal>
-        <AlertDialogOverlay class="fixed inset-0 bg-black/60 z-[99]" />
+        <AlertDialogOverlay />
         <AlertDialogContent :class="dialogContentClass">
           <AlertDialogTitle class="text-lg font-semibold mb-2">
             Восстановить ставку работ
@@ -889,3 +889,4 @@ const inputClass = 'mt-1'
     </AlertDialogRoot>
   </div>
 </template>
+
