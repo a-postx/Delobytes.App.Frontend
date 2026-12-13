@@ -87,6 +87,10 @@ export interface ProductItem {
   deletionRequestedAt?: string
   deletedAt?: string
   creationSource: string
+  /**
+   * Канонические баркоды товара. Список товаров их не запрашивает и не возвращает —
+   * баркоды приходят только в ответе карточки (`GetProductResponse`).
+   */
   barcodes?: ProductBarcode[]
   packingUnit?: PackingUnit
   photos?: ProductPhoto[]
