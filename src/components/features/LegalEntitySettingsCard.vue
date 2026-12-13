@@ -186,7 +186,7 @@ const handleSave = async (): Promise<void> => {
             <Label for="currency">Валюта учёта:</Label>
             <p
               id="currency"
-              class="text-sm text-muted-foreground"
+              class="text-base font-semibold"
             >
               {{ currency }} ({{ currencySymbol }})
             </p>

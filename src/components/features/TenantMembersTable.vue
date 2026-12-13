@@ -1,14 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { X, EllipsisVertical } from 'lucide-vue-next'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
+import { X, EllipsisVertical, Mail } from 'lucide-vue-next'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -69,6 +62,7 @@ const allRows = computed(() => {
     email: m.email,
     displayName: m.displayName,
     role: m.role,
+    initials: m.displayName ? initialsFromName(m.displayName) : initialsFromEmail(m.email),
     data: m,
   }))
 
@@ -77,6 +71,7 @@ const allRows = computed(() => {
     email: i.email,
     displayName: undefined,
     role: i.role,
+    initials: initialsFromEmail(i.email),
     data: i,
   }))
 
@@ -119,6 +114,17 @@ const getRoleLabel = (role: string): string => {
       return role
   }
 }
+
+const initialsFromName = (name: string): string => {
+  const parts: string[] = name.trim().split(/\s+/).filter(Boolean)
+  const first: string = parts[0]?.[0] ?? ''
+  const second: string = parts[1]?.[0] ?? ''
+
+  return (first + second).toUpperCase()
+}
+
+const initialsFromEmail = (email: string): string =>
+  (email.split('@')[0] ?? '').slice(0, 2).toUpperCase()
 
 const openChangeRoleDialog = (member: TenantMemberInfo): void => {
   selectedMember.value = member
@@ -223,99 +229,108 @@ const handleRevokeInvitation = async (): Promise<void> => {
 </script>
 
 <template>
-  <div>
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Пользователи</TableHead>
-          <TableHead>Роли</TableHead>
-          <TableHead class="w-12" />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        <TableRow v-if="isLoading">
-          <TableCell
-            colspan="3"
-            class="text-center text-muted-foreground"
-          >
-            Загрузка...
-          </TableCell>
-        </TableRow>
-        <TableRow v-else-if="allRows.length === 0">
-          <TableCell
-            colspan="3"
-            class="text-center text-muted-foreground"
-          >
-            Нет пользователей
-          </TableCell>
-        </TableRow>
-        <TableRow
-          v-for="row in allRows"
-          v-else
-          :key="row.type === 'member' ? row.data.membershipId : row.data.invitationId"
-          :class="{ 'opacity-50': row.type === 'invitation' }"
+  <ul class="flex flex-col">
+    <li
+      v-if="isLoading"
+      class="px-3 py-6 text-center text-sm text-muted-foreground"
+    >
+      Загрузка...
+    </li>
+    <li
+      v-else-if="allRows.length === 0"
+      class="px-3 py-6 text-center text-sm text-muted-foreground"
+    >
+      Нет пользователей
+    </li>
+    <li
+      v-for="row in allRows"
+      v-else
+      :key="row.type === 'member' ? row.data.membershipId : row.data.invitationId"
+      class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-2.5 last:border-0"
+    >
+      <span
+        v-if="row.type === 'member'"
+        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold text-secondary-foreground"
+        aria-hidden="true"
+      >
+        {{ row.initials }}
+      </span>
+      <span
+        v-else
+        class="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
+        aria-hidden="true"
+      >
+        <Mail class="size-4" />
+      </span>
+
+      <div class="min-w-0 flex-1">
+        <p class="truncate text-sm font-medium">
+          {{ row.displayName || row.email }}
+        </p>
+        <p
+          v-if="row.displayName"
+          class="truncate text-xs text-muted-foreground"
         >
-          <TableCell>
-            <div class="flex flex-col">
-              <span>{{ row.email }}</span>
-              <span
-                v-if="row.displayName"
-                class="text-xs text-muted-foreground"
-              >
-                {{ row.displayName }}
-              </span>
-              <span
-                v-if="row.type === 'invitation'"
-                class="text-xs text-muted-foreground italic"
-              >
-                Приглашение отправлено
-              </span>
-            </div>
-          </TableCell>
-          <TableCell>
-            {{ getRoleLabel(row.role) }}
-          </TableCell>
-          <TableCell>
-            <DropdownMenu>
-              <DropdownMenuTrigger as-child>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="h-8 w-8"
-                >
-                  <EllipsisVertical class="h-4 w-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <template v-if="row.type === 'member'">
-                  <DropdownMenuItem @click="openChangeRoleDialog(row.data)">
-                    Изменить роль
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    class="text-destructive"
-                    @click="openRemoveDialog(row.data)"
-                  >
-                    Удалить пользователя
-                  </DropdownMenuItem>
-                </template>
-                <template v-else>
-                  <DropdownMenuItem @click="handleCopyInvitationLink(row.data)">
-                    Скопировать ссылку-приглашение
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    class="text-destructive"
-                    @click="openRevokeDialog(row.data)"
-                  >
-                    Отозвать приглашение
-                  </DropdownMenuItem>
-                </template>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </TableCell>
-        </TableRow>
-      </TableBody>
-    </Table>
-  </div>
+          {{ row.email }}
+        </p>
+        <p
+          v-else-if="row.type === 'invitation'"
+          class="text-xs text-muted-foreground"
+        >
+          Приглашение отправлено
+        </p>
+      </div>
+
+      <Badge
+        v-if="row.type === 'invitation'"
+        variant="warning"
+      >
+        Приглашён
+      </Badge>
+      <Badge
+        v-else
+        variant="secondary"
+      >
+        {{ getRoleLabel(row.role) }}
+      </Badge>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Действия"
+          >
+            <EllipsisVertical class="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <template v-if="row.type === 'member'">
+            <DropdownMenuItem @click="openChangeRoleDialog(row.data)">
+              Изменить роль
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              class="text-destructive"
+              @click="openRemoveDialog(row.data)"
+            >
+              Удалить пользователя
+            </DropdownMenuItem>
+          </template>
+          <template v-else>
+            <DropdownMenuItem @click="handleCopyInvitationLink(row.data)">
+              Скопировать ссылку-приглашение
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              class="text-destructive"
+              @click="openRevokeDialog(row.data)"
+            >
+              Отозвать приглашение
+            </DropdownMenuItem>
+          </template>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
+  </ul>
 
   <!-- Dialog для изменения роли (не деструктивное действие — нужен обычный Dialog) -->
   <DialogRoot
