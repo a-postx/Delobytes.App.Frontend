@@ -36,3 +36,6 @@ coverage
 # Testing
 /tests/e2e/videos/
 /tests/e2e/screenshots/
+
+# Артефакты встроенного браузера
+.multitool/
