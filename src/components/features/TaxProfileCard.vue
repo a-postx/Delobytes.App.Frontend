@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
-import { Plus, Trash2 } from 'lucide-vue-next'
+import { History, Pencil, Percent, Plus, Trash2 } from 'lucide-vue-next'
 import {
   Card,
   CardContent,
@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Badge } from '@/components/ui/badge'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   DialogClose,
   DialogContent,
@@ -77,6 +78,7 @@ const isLoading: Ref<boolean> = ref(true)
 const isSaving: Ref<boolean> = ref(false)
 const isDeleting: Ref<boolean> = ref(false)
 
+const historyOpen: Ref<boolean> = ref(false)
 const createDialogOpen: Ref<boolean> = ref(false)
 const deleteDialogOpen: Ref<boolean> = ref(false)
 
@@ -100,14 +102,11 @@ const form = ref<{
   validFrom: today(),
 })
 
-/**
- * Подсказка для строк, которые бэкенд сейчас не даёт удалить. Само решение (только последняя
- * версия и только пока она не вступила в силу) приходит в `deletableId`: карточка его не выводит.
- */
-const deleteDisabledReason = 'Удалить можно только последнюю версию, ещё не вступившую в силу'
-
 const vatLabel = (vat: VatType): string =>
   VAT_TYPE_OPTIONS.find((option) => option.value === vat)?.label ?? '—'
+
+const vatMeta = (vat: VatType): string =>
+  vat === VatType.None ? 'Без НДС' : `НДС ${vatLabel(vat)}`
 
 const regimeLabel = (regime: TaxRegime): string =>
   TAX_REGIME_OPTIONS.find((option) => option.value === regime)?.label ?? '—'
@@ -128,6 +127,26 @@ const formatValidFrom = (value: string): string => {
   const date: Date | null = parseIsoDate(value)
 
   return date ? date.toLocaleDateString('ru-RU') : value
+}
+
+/**
+ * День перед датой из ISO-строки: версия действует до начала следующей,
+ * поэтому конец периода в истории — это день перед её `validFrom`.
+ */
+const dayBefore = (value: string): string => {
+  const date: Date | null = parseIsoDate(value)
+
+  if (!date) {
+    return value
+  }
+
+  date.setDate(date.getDate() - 1)
+
+  const year: number = date.getFullYear()
+  const month: string = String(date.getMonth() + 1).padStart(2, '0')
+  const day: string = String(date.getDate()).padStart(2, '0')
+
+  return `${year}-${month}-${day}`
 }
 
 const {
@@ -177,6 +196,79 @@ onMounted(async () => {
   }
 })
 
+/** Позиция действующей версии: список приходит от новой к старой. */
+const activeIndex: ComputedRef<number> = computed<number>(() =>
+  activeId.value ? items.value.findIndex((item) => item.id === activeId.value) : -1,
+)
+
+const activeProfile: ComputedRef<TenantTaxProfileItem | null> = computed<TenantTaxProfileItem | null>(() =>
+  activeIndex.value >= 0 ? items.value[activeIndex.value] ?? null : null,
+)
+
+/**
+ * Ближайшая будущая версия: следующая по списку перед действующей.
+ * Если сегодня не действует ни одна версия, первой начнёт действовать самая ранняя.
+ */
+const nextProfile: ComputedRef<TenantTaxProfileItem | null> = computed<TenantTaxProfileItem | null>(() => {
+  if (items.value.length === 0) {
+    return null
+  }
+
+  if (activeIndex.value < 0) {
+    return items.value[items.value.length - 1] ?? null
+  }
+
+  return activeIndex.value > 0 ? items.value[activeIndex.value - 1] ?? null : null
+})
+
+const hasProfiles: ComputedRef<boolean> = computed<boolean>(
+  () => !isLoading.value && !loadFailure.value && items.value.length > 0,
+)
+
+const headlineRate: ComputedRef<string> = computed<string>(() => {
+  const profile: TenantTaxProfileItem | null = activeProfile.value ?? nextProfile.value
+
+  return profile ? String(profile.ratePercent) : '—'
+})
+
+const headlineMeta: ComputedRef<string> = computed<string>(() => {
+  const profile: TenantTaxProfileItem | null = activeProfile.value ?? nextProfile.value
+
+  return profile ? `${regimeLabel(profile.regime)} · ${vatMeta(profile.vat)}` : ''
+})
+
+const startValue: ComputedRef<string> = computed<string>(() => {
+  const profile: TenantTaxProfileItem | null = activeProfile.value ?? nextProfile.value
+
+  return profile ? formatValidFrom(profile.validFrom) : ''
+})
+
+const nextRate: ComputedRef<string> = computed<string>(() =>
+  nextProfile.value ? `${nextProfile.value.ratePercent} %` : '',
+)
+
+const nextStart: ComputedRef<string> = computed<string>(() =>
+  nextProfile.value ? formatValidFrom(nextProfile.value.validFrom) : '',
+)
+
+const isFuture = (item: TenantTaxProfileItem): boolean => item.validFrom > today()
+
+const periodLabel = (item: TenantTaxProfileItem, index: number): string => {
+  const start: string = formatValidFrom(item.validFrom)
+
+  if (item.id === activeId.value) {
+    return `с ${start} — по н.в.`
+  }
+
+  if (isFuture(item)) {
+    return `с ${start}`
+  }
+
+  const newer: TenantTaxProfileItem | undefined = items.value[index - 1]
+
+  return newer ? `${start} — ${formatValidFrom(dayBefore(newer.validFrom))}` : `с ${start}`
+}
+
 const openCreate = (): void => {
   form.value = {
     regime: TaxRegime.UsnIncome,
@@ -192,6 +284,7 @@ const openDelete = (item: TenantTaxProfileItem): void => {
     return
   }
 
+  historyOpen.value = false
   deleteTarget.value = item
   deleteDialogOpen.value = true
 }
@@ -308,13 +401,101 @@ const selectContentClass = 'z-[110] pointer-events-auto'
 
 <template>
   <Card>
-    <CardHeader>
-      <CardTitle class="text-lg">
-        Налоговые настройки
-      </CardTitle>
-      <CardDescription>Ставки налога с датами начала действия.</CardDescription>
+    <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
+      <div class="min-w-0 space-y-1.5">
+        <CardTitle class="text-lg">
+          Налоговые настройки
+        </CardTitle>
+        <CardDescription>
+          Ставка УСН, по которой считаются налог и маржа на дату продажи.
+        </CardDescription>
+      </div>
+
+      <div
+        v-if="hasProfiles"
+        class="flex w-full flex-wrap items-center gap-2 sm:w-auto"
+      >
+        <Popover v-model:open="historyOpen">
+          <PopoverTrigger as-child>
+            <Button
+              variant="ghost"
+              class="gap-2 px-2.5 text-muted-foreground"
+            >
+              <History class="size-4" />
+              История
+              <span class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums">
+                {{ items.length }}
+              </span>
+            </Button>
+          </PopoverTrigger>
+
+          <PopoverContent
+            class="w-[344px] p-0"
+            align="end"
+            :side-offset="8"
+          >
+            <div class="p-3.5">
+              <p class="text-[13px] font-semibold">
+                История ставок
+              </p>
+              <p class="mt-0.5 text-xs text-muted-foreground">
+                Каждая версия действует с указанной даты до начала следующей.
+              </p>
+
+              <ul class="mt-2.5 max-h-[264px] overflow-y-auto scrollbar-thin">
+                <li
+                  v-for="(item, index) in items"
+                  :key="item.id"
+                  class="flex flex-col gap-0.5 rounded-md px-2.5 py-2 transition-colors"
+                  :class="item.id === activeId ? 'bg-accent' : 'hover:bg-muted/60'"
+                >
+                  <div class="flex items-center gap-2">
+                    <span class="text-sm font-semibold tabular-nums">{{ item.ratePercent }} %</span>
+                    <Badge
+                      v-if="item.id === activeId"
+                      variant="success"
+                    >
+                      Действует
+                    </Badge>
+                    <Badge
+                      v-else-if="isFuture(item)"
+                      variant="warning"
+                    >
+                      Запланирована
+                    </Badge>
+                    <Button
+                      v-if="canEditTenantSettings && item.id === deletableId"
+                      variant="ghost"
+                      size="icon-sm"
+                      class="ml-auto text-muted-foreground hover:text-destructive"
+                      :aria-label="`Удалить запланированную ставку с ${formatValidFrom(item.validFrom)}`"
+                      :title="`Удалить запланированную ставку с ${formatValidFrom(item.validFrom)}`"
+                      @click="openDelete(item)"
+                    >
+                      <Trash2 class="size-4" />
+                    </Button>
+                  </div>
+                  <p class="text-xs text-muted-foreground tabular-nums">
+                    {{ periodLabel(item, index) }} · {{ vatMeta(item.vat) }}
+                  </p>
+                </li>
+              </ul>
+            </div>
+          </PopoverContent>
+        </Popover>
+
+        <Button
+          v-if="canEditTenantSettings"
+          class="flex-1 gap-2 sm:flex-none"
+          @click="openCreate"
+        >
+          <Pencil class="size-4" />
+          Изменить ставку
+        </Button>
+      </div>
     </CardHeader>
-    <CardContent class="space-y-4">
+
+    <CardContent class="pt-0">
       <div
         v-if="isLoading"
         class="flex justify-center py-6"
@@ -332,73 +513,93 @@ const selectContentClass = 'z-[110] pointer-events-auto'
         @retry="loadItems"
       />
 
+      <div
+        v-else-if="items.length === 0"
+        class="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center"
+      >
+        <span class="mb-1 inline-flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Percent class="size-[18px]" />
+        </span>
+        <p class="text-sm font-semibold">
+          Ставки не заданы
+        </p>
+        <p class="max-w-[34ch] text-xs text-muted-foreground">
+          Без налогового профиля налог в расчётах маржи и отчётах не учитывается.
+        </p>
+        <Button
+          v-if="canEditTenantSettings"
+          class="mt-2 gap-2"
+          @click="openCreate"
+        >
+          <Plus class="size-4" />
+          Задать ставку
+        </Button>
+      </div>
+
       <template v-else>
-        <div
-          v-if="!canEditTenantSettings"
-          class="text-xs text-muted-foreground"
-        >
-          Только администраторы могут изменять налоговые настройки.
-        </div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-[auto_1px_minmax(0,1fr)] sm:items-center sm:gap-6">
+          <div>
+            <p
+              class="text-[34px] leading-none font-semibold tracking-tight tabular-nums"
+              :class="{ 'text-muted-foreground': !activeProfile }"
+            >
+              {{ headlineRate }}<span class="ml-0.5 text-lg font-medium text-muted-foreground">%</span>
+            </p>
+            <p class="mt-1.5 text-xs text-muted-foreground">
+              {{ headlineMeta }}
+            </p>
+          </div>
 
-        <div
-          v-if="items.length === 0"
-          class="rounded-lg border border-dashed border-border bg-card px-4 py-8 text-center"
-        >
-          <p class="text-sm text-muted-foreground">
-            Налоговые ставки не заданы — без них налог в расчётах не учитывается.
-          </p>
-        </div>
+          <div
+            class="hidden w-px self-stretch bg-border sm:block"
+            aria-hidden="true"
+          />
 
-        <ul
-          v-else
-          class="flex flex-col gap-2"
-        >
-          <li
-            v-for="item in items"
-            :key="item.id"
-            class="flex items-start justify-between gap-3 rounded-lg border border-border px-4 py-3"
-          >
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-medium">{{ regimeLabel(item.regime) }}</span>
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
+            <div class="flex min-w-0 flex-col gap-0.5">
+              <div class="flex min-h-5 flex-wrap items-center gap-2">
+                <span class="text-xs text-muted-foreground">{{ activeProfile ? 'Действует с' : 'Начнёт действовать с' }}</span>
                 <Badge
-                  v-if="item.id === activeId"
-                  variant="secondary"
+                  v-if="!activeProfile"
+                  variant="warning"
                 >
-                  Текущий
+                  Запланирована
                 </Badge>
               </div>
-              <span class="text-sm text-muted-foreground">Ставка {{ item.ratePercent }} %</span>
-              <span class="text-xs text-muted-foreground">НДС: {{ vatLabel(item.vat) }}</span>
-              <span class="text-xs text-muted-foreground">действует с {{ formatValidFrom(item.validFrom) }}</span>
+              <span class="text-sm font-medium tabular-nums">{{ startValue }}</span>
             </div>
 
-            <Button
-              v-if="canEditTenantSettings"
-              variant="ghost"
-              size="sm"
-              :disabled="item.id !== deletableId"
-              :title="deleteDisabledReason"
-              @click="openDelete(item)"
+            <div
+              v-if="activeProfile && nextProfile"
+              class="flex min-w-0 flex-col gap-0.5"
             >
-              <Trash2 class="size-4" />
-            </Button>
-          </li>
-        </ul>
-
-        <div
-          v-if="canEditTenantSettings"
-          class="flex justify-end"
-        >
-          <Button
-            class="gap-2"
-            @click="openCreate"
-          >
-            <Plus class="size-4" />
-            Добавить ставку
-          </Button>
+              <div class="flex min-h-5 flex-wrap items-center gap-2">
+                <span class="text-xs text-muted-foreground">Следующая версия</span>
+                <Badge variant="warning">
+                  Запланирована
+                </Badge>
+              </div>
+              <span class="text-sm font-medium tabular-nums">
+                <span class="font-semibold">{{ nextRate }}</span> с {{ nextStart }}
+              </span>
+            </div>
+          </div>
         </div>
+
+        <p
+          v-if="!activeProfile"
+          class="mt-3 text-xs text-muted-foreground"
+        >
+          До этой даты налог не рассчитывается: действующей ставки нет.
+        </p>
       </template>
+
+      <p
+        v-if="!isLoading && !loadFailure && !canEditTenantSettings"
+        class="mt-3 text-xs text-muted-foreground"
+      >
+        Только администраторы могут изменять налоговые настройки.
+      </p>
     </CardContent>
 
     <!-- Создание версии -->

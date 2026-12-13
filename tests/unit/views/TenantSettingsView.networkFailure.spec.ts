@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { computed, defineComponent, h } from 'vue'
 
@@ -146,7 +146,7 @@ describe('TenantSettingsView — деградация при недоступн�
 
     expect(wrapper.text()).toContain('Налоговые настройки')
     expect(wrapper.text()).toContain('Нет связи с сервером')
-    expect(wrapper.text()).not.toContain('Налоговые ставки не заданы')
+    expect(wrapper.text()).not.toContain('Ставки не заданы')
   })
 
   it('не подменяет пустым списком недоступные данные: пустое состояние только без ошибки', async () => {
@@ -155,7 +155,7 @@ describe('TenantSettingsView — деградация при недоступн�
     const wrapper = mountInsideBoundary()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Налоговые ставки не заданы')
+    expect(wrapper.text()).toContain('Ставки не заданы')
     expect(wrapper.text()).not.toContain('Нет связи с сервером')
   })
 
@@ -215,3 +215,4 @@ describe('TenantSettingsView — деградация при недоступн�
     expect(wrapper.text()).not.toContain('Не удалось отобразить раздел')
   })
 })
+

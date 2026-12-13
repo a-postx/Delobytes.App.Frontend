@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, nextTick } from 'vue'
 import TaxProfileCard from '@/components/features/TaxProfileCard.vue'
@@ -100,6 +100,25 @@ const PassthroughStub = defineComponent({
   template: '<div @click="$emit(\'click\')"><slot /></div>',
 })
 
+/**
+ * Поповер истории рендерится в портал и только когда открыт. Для проверок содержимого
+ * стаб всегда показывает слот: список версий есть в DOM, триггер остаётся кнопкой.
+ */
+const PopoverStub = defineComponent({
+  props: { open: Boolean },
+  emits: ['update:open'],
+  template: '<div data-stub="popover"><slot /></div>',
+})
+
+const PopoverTriggerStub = defineComponent({
+  emits: ['click'],
+  template: '<span data-stub="popover-trigger" @click="$emit(\'click\')"><slot /></span>',
+})
+
+const PopoverContentStub = defineComponent({
+  template: '<div data-stub="popover-content"><slot /></div>',
+})
+
 const globalStubs = {
   Card: CardStub,
   CardHeader: CardStub,
@@ -131,6 +150,9 @@ const globalStubs = {
   AlertDialogDescription: PassthroughStub,
   AlertDialogAction: PassthroughStub,
   AlertDialogCancel: PassthroughStub,
+  Popover: PopoverStub,
+  PopoverTrigger: PopoverTriggerStub,
+  PopoverContent: PopoverContentStub,
 }
 
 const PROFILE_OLD: TenantTaxProfileItem = {
@@ -205,6 +227,17 @@ const findConfirmButton = (wrapper: VueWrapper) =>
     .findAll('button')
     .find((button) => button.text() === 'Удалить')
 
+/**
+ * Создание версии доступно из шапки, а в пустом состоянии — из блока «Задать ставку».
+ * Тест не должен зависеть от того, есть ли уже ставки в фикстуре.
+ */
+const openCreateDialog = async (wrapper: VueWrapper): Promise<void> => {
+  const button = findButton(wrapper, 'Изменить ставку') ?? findButton(wrapper, 'Задать ставку')
+
+  await button!.trigger('click')
+  await nextTick()
+}
+
 describe('TaxProfileCard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -227,26 +260,47 @@ describe('TaxProfileCard', () => {
       expect(wrapper.text()).toContain('Налоговые настройки')
     })
 
-    it('renders every version with regime, rate, VAT and start date', async () => {
+    it('renders the current rate and every version in the history', async () => {
       vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
-        profilesResponse([PROFILE_NEW, PROFILE_OLD], { latestId: PROFILE_NEW.id }),
+        profilesResponse([PROFILE_NEW, PROFILE_OLD], {
+          activeId: PROFILE_OLD.id,
+          latestId: PROFILE_NEW.id,
+        }),
       )
 
       const wrapper = await mountCard()
       const text: string = wrapper.text()
 
       expect(text).toContain('УСН «Доходы»')
-      expect(text).toContain('Ставка 7 %')
-      expect(text).toContain('Ставка 6 %')
-      expect(text).toContain('НДС: 5%')
-      expect(text).toContain('НДС: Без НДС')
+      expect(text).toContain('6 %')
+      expect(text).toContain('7 %')
+      expect(text).toContain('НДС 5%')
+      expect(text).toContain('Без НДС')
+      expect(text).toContain('Действует с')
       expect(text).toContain('01.01.2026')
       expect(text).toContain('01.01.2025')
     })
 
+    it('shows the scheduled version next to the current one', async () => {
+      vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
+        profilesResponse([PROFILE_SCHEDULED, PROFILE_OLD], {
+          activeId: PROFILE_OLD.id,
+          latestId: PROFILE_SCHEDULED.id,
+        }),
+      )
+
+      const wrapper = await mountCard()
+      const text: string = wrapper.text()
+
+      expect(text).toContain('Действует с')
+      expect(text).toContain('01.01.2025')
+      expect(text).toContain('Следующая версия')
+      expect(text).toContain('8 % с 01.09.2026')
+    })
+
     it('marks the version the backend reports as active, not the newest one', async () => {
       // Ключевой контракт: «текущая» версия приходит с бэкенда. Здесь активна старая версия,
-      // а назначенная (PROFILE_NEW) — будущая, и бейджа у неё быть не должно.
+      // а назначенная (PROFILE_NEW) — будущая, и бейджа «Действует» у неё быть не должно.
       vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
         profilesResponse([PROFILE_NEW, PROFILE_OLD], {
           activeId: PROFILE_OLD.id,
@@ -258,8 +312,8 @@ describe('TaxProfileCard', () => {
       const rows = wrapper.findAll('li')
 
       expect(rows).toHaveLength(2)
-      expect(rows[0].text()).not.toContain('Текущий')
-      expect(rows[1].text()).toContain('Текущий')
+      expect(rows[0].text()).not.toContain('Действует')
+      expect(rows[1].text()).toContain('Действует')
     })
 
     it('renders the versions in the order the API returned them', async () => {
@@ -279,17 +333,18 @@ describe('TaxProfileCard', () => {
       const wrapper = await mountCard()
 
       expect(wrapper.findAll('li')).toHaveLength(0)
-      expect(wrapper.text()).toContain('Налоговые ставки не заданы')
+      expect(wrapper.text()).toContain('Ставки не заданы')
     })
   })
 
   describe('permissions', () => {
-    it('hides the create button for a non-administrator', async () => {
+    it('hides the create buttons for a non-administrator', async () => {
       mockCanEdit(false)
 
       const wrapper = await mountCard()
 
-      expect(findButton(wrapper, 'Добавить ставку')).toBeUndefined()
+      expect(findButton(wrapper, 'Изменить ставку')).toBeUndefined()
+      expect(findButton(wrapper, 'Задать ставку')).toBeUndefined()
     })
 
     it('hides the delete buttons for a non-administrator', async () => {
@@ -316,8 +371,7 @@ describe('TaxProfileCard', () => {
     it('opens the dialog with the rate in percent and defaults to today', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       expect(dialog.exists()).toBe(true)
@@ -334,8 +388,7 @@ describe('TaxProfileCard', () => {
 
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       expect(wrapper.find('[data-stub="dialog"]').find('input[type="date"]').element.value).toBe(
         '2026-01-02'
@@ -345,8 +398,7 @@ describe('TaxProfileCard', () => {
     it('sends the rate as a percentage number, not as a share', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       await dialog.find('input[type="number"]').setValue('6')
@@ -361,8 +413,7 @@ describe('TaxProfileCard', () => {
     it('accepts a fractional rate entered with a dot', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       await dialog.find('input[type="number"]').setValue('7.5')
@@ -377,8 +428,7 @@ describe('TaxProfileCard', () => {
     it('treats a comma as unusable because the field is numeric', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       const rateInput = dialog.find('input[type="number"]')
@@ -399,8 +449,7 @@ describe('TaxProfileCard', () => {
     it('rejects a rate above 100 without calling the API', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       await dialog.find('input[type="number"]').setValue('150')
@@ -416,8 +465,7 @@ describe('TaxProfileCard', () => {
     it('rejects an empty rate', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       await findDialogButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
@@ -428,8 +476,7 @@ describe('TaxProfileCard', () => {
     it('reports success and reloads the list', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       await dialog.find('input[type="number"]').setValue('6')
@@ -446,8 +493,7 @@ describe('TaxProfileCard', () => {
 
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dialog = wrapper.find('[data-stub="dialog"]')
       await dialog.find('input[type="number"]').setValue('6')
@@ -471,8 +517,7 @@ describe('TaxProfileCard', () => {
 
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dateInput = wrapper.find('[data-stub="dialog"]').find('input[type="date"]')
 
@@ -483,8 +528,7 @@ describe('TaxProfileCard', () => {
     it('does not suggest a minimum date when there are no versions yet', async () => {
       const wrapper = await mountCard()
 
-      await findButton(wrapper, 'Добавить ставку')!.trigger('click')
-      await nextTick()
+      await openCreateDialog(wrapper)
 
       const dateInput = wrapper.find('[data-stub="dialog"]').find('input[type="date"]')
 
@@ -493,7 +537,7 @@ describe('TaxProfileCard', () => {
   })
 
   describe('deleting a version', () => {
-    it('enables deleting only the version the backend reports as deletable', async () => {
+    it('offers deleting only the version the backend reports as deletable', async () => {
       vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
         profilesResponse([PROFILE_SCHEDULED, PROFILE_OLD], {
           activeId: PROFILE_OLD.id,
@@ -504,23 +548,20 @@ describe('TaxProfileCard', () => {
 
       const wrapper = await mountCard()
       const rows = wrapper.findAll('li')
-      const buttons = rows.map((row) => row.findAll('button'))
 
-      expect(buttons[0][0].attributes('disabled')).toBeUndefined()
-      expect(buttons[1][0].attributes('disabled')).toBeDefined()
+      expect(rows[0].findAll('button')).toHaveLength(1)
+      expect(rows[1].findAll('button')).toHaveLength(0)
     })
 
-    it('disables deleting every version when the backend reports nothing deletable', async () => {
+    it('hides the delete action when the backend reports nothing deletable', async () => {
       // Последняя версия уже вступила в силу — удалять её нельзя, и решает это бэкенд.
       vi.mocked(tenantTaxProfilesApi.getAll).mockResolvedValue(
         profilesResponse([PROFILE_NEW], { activeId: PROFILE_NEW.id, latestId: PROFILE_NEW.id }),
       )
 
       const wrapper = await mountCard()
-      const button = wrapper.findAll('li')[0].findAll('button')[0]
 
-      expect(button.attributes('disabled')).toBeDefined()
-      expect(button.attributes('title')).toContain('ещё не вступившую в силу')
+      expect(wrapper.findAll('li')[0].findAll('button')).toHaveLength(0)
     })
 
     it('requires confirmation before deleting', async () => {
@@ -605,3 +646,4 @@ describe('TaxProfileCard', () => {
     })
   })
 })
+
