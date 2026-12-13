@@ -351,7 +351,9 @@ describe('Catalogs API - Stage 7 & 8', () => {
 
       const result = await workRatesApi.getAll()
 
-      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/work-rates')
+      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/work-rates', {
+        signal: undefined,
+      })
       expect(result).toEqual(mockResponse)
       expect(result.items[0].activeVersion?.dailyWage).toBe(2000)
     })
@@ -449,7 +451,9 @@ describe('Catalogs API - Stage 7 & 8', () => {
 
       const result = await productWorkRatesApi.getAll()
 
-      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/product-work-rates')
+      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/product-work-rates', {
+        signal: undefined,
+      })
       expect(result).toEqual(mockResponse)
       expect(result.items[0].assemblyRatePerDay).toBe(100)
     })

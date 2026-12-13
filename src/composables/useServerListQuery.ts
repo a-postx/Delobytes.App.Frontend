@@ -29,7 +29,10 @@ export interface ServerListPage<Item, Counts> {
 export interface UseServerListQueryOptions<Status extends string, Sort extends string, Item, Counts>
   extends UseListQueryStateOptions<Status, Sort> {
   /** Запрос одной страницы. Адрес — единственный источник аргументов, поэтому их даёт composable. */
-  fetchPage: (request: ServerListRequest<Status, Sort>) => Promise<ServerListPage<Item, Counts>>
+  fetchPage: (
+    request: ServerListRequest<Status, Sort>,
+    signal?: AbortSignal,
+  ) => Promise<ServerListPage<Item, Counts>>
   fallbackMessage: string
   /** Счётчики вкладок до первого ответа: подписи рисуются сразу, без «мигания» нулей. */
   initialCounts: Counts
@@ -81,14 +84,14 @@ export function useServerListQuery<Status extends string, Sort extends string, I
   const state = useListQueryState<Status, Sort>(options)
 
   const resource = useAsyncResource<ServerListPage<Item, Counts>>({
-    fetcher: () => options.fetchPage({
+    fetcher: (signal) => options.fetchPage({
       status: state.status.value,
       search: state.search.value,
       page: state.page.value,
       pageSize: state.pageSize.value,
       sort: state.sort.value,
       direction: state.direction.value,
-    }),
+    }, signal),
     fallbackMessage: options.fallbackMessage,
   })
 

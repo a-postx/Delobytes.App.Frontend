@@ -2,6 +2,9 @@ import axios, { type AxiosInstance, type AxiosError } from 'axios'
 import { resolveApiBaseUrl } from '@/config/apiBackends'
 import { REDIRECT_QUERY_KEY, rememberRedirect, isSafeRedirect } from '@/utils/redirect'
 
+export const DEFAULT_API_TIMEOUT_MS: number = 30000
+export const HEAVY_API_TIMEOUT_MS: number = 60000
+
 class ApiClient {
   private client: AxiosInstance
 
@@ -10,7 +13,7 @@ class ApiClient {
     
     this.client = axios.create({
       baseURL,
-      timeout: 10000,
+      timeout: DEFAULT_API_TIMEOUT_MS,
       headers: {
         'Content-Type': 'application/json'
       }

@@ -51,17 +51,17 @@ const open = computed<boolean>({
 })
 
 const details = useAsyncResource<FinanceProductDetailsResponse>({
-  fetcher: () => financeProductsApi.getDetails(props.productId!, {
+  fetcher: (signal) => financeProductsApi.getDetails(props.productId!, {
     from: props.from,
     to: props.to,
     channelId: props.channelId ?? undefined,
     completeness: 'all',
-  }),
+  }, signal),
   fallbackMessage: 'Не удалось загрузить карточку товара',
 })
 
 const catalog = useAsyncResource<GetProductResponse>({
-  fetcher: () => catalogProductsApi.getById(props.productId!),
+  fetcher: (signal) => catalogProductsApi.getById(props.productId!, signal),
   fallbackMessage: 'Не удалось загрузить товар',
 })
 

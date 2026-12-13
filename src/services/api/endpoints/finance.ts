@@ -1,4 +1,4 @@
-import { axiosInstance } from '../client'
+import { axiosInstance, HEAVY_API_TIMEOUT_MS } from '../client'
 import type {
   GetPnlOverviewParams,
   GetPnlProductRankingParams,
@@ -26,8 +26,12 @@ function buildQuery(params: Record<string, string | number | undefined>): Record
 }
 
 export const financePnlApi = {
-  getSummary: async (params: GetPnlSummaryParams): Promise<PnlSummaryResponse> => {
+  getSummary: async (
+    params: GetPnlSummaryParams,
+    signal?: AbortSignal,
+  ): Promise<PnlSummaryResponse> => {
     const response = await axiosInstance.get<PnlSummaryResponse>('/api/finance/pnl-summary', {
+      signal,
       params: buildQuery({
         channelId: params.channelId,
         from: params.from,
@@ -42,10 +46,12 @@ export const financePnlApi = {
 
   getProductRanking: async (
     params: GetPnlProductRankingParams,
+    signal?: AbortSignal,
   ): Promise<PnlProductRankingResponse> => {
     const response = await axiosInstance.get<PnlProductRankingResponse>(
       '/api/finance/pnl-product-ranking',
       {
+        signal,
         params: buildQuery({
           channelId: params.channelId,
           from: params.from,
@@ -61,8 +67,10 @@ export const financePnlApi = {
     return response.data
   },
 
-  getFreshness: async (): Promise<PnlFeedFreshnessResponse> => {
-    const response = await axiosInstance.get<PnlFeedFreshnessResponse>('/api/finance/freshness')
+  getFreshness: async (signal?: AbortSignal): Promise<PnlFeedFreshnessResponse> => {
+    const response = await axiosInstance.get<PnlFeedFreshnessResponse>('/api/finance/freshness', {
+      signal,
+    })
     return response.data
   },
 
@@ -71,8 +79,13 @@ export const financePnlApi = {
    * One request keeps every block on the same snapshot instead of five reads that may see a
    * different import.
    */
-  getOverview: async (params: GetPnlOverviewParams): Promise<PnlOverviewResponse> => {
+  getOverview: async (
+    params: GetPnlOverviewParams,
+    signal?: AbortSignal,
+  ): Promise<PnlOverviewResponse> => {
     const response = await axiosInstance.get<PnlOverviewResponse>('/api/finance/overview', {
+      signal,
+      timeout: HEAVY_API_TIMEOUT_MS,
       params: buildQuery({
         channelId: params.channelId,
         from: params.from,

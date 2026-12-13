@@ -68,7 +68,7 @@ const channelCount = computed<number>(() => product.value?.channelLinks?.length 
  */
 const channelLinks: UseAsyncResource<GetProductChannelLinksResponse> =
   useAsyncResource<GetProductChannelLinksResponse>({
-    fetcher: () => catalogProductsApi.getChannelLinks(productId.value),
+    fetcher: (signal) => catalogProductsApi.getChannelLinks(productId.value, signal),
     fallbackMessage: 'Не удалось загрузить каналы продаж',
   })
 

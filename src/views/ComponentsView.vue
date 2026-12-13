@@ -94,7 +94,7 @@ const list = useServerListQuery<StatusFilterValue, ComponentSortKey, ComponentIt
     pageSize,
     sort,
     direction,
-  }) => componentsApi.getAll({
+  }, signal) => componentsApi.getAll({
     isActive: status === 'all' ? undefined : status === 'active',
     search: search ?? undefined,
     page,
@@ -102,7 +102,7 @@ const list = useServerListQuery<StatusFilterValue, ComponentSortKey, ComponentIt
     sortBy: sort,
     sortDir: direction,
     includeCounts: true,
-  }),
+  }, signal),
   fallbackMessage: 'Не удалось загрузить компоненты',
   initialCounts: { active: 0, inactive: 0, all: 0 },
 })

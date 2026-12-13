@@ -84,10 +84,10 @@ interface CombinedJobsResult {
  * и наоборот. Каждый сам показывает свой сбой, поэтому один запрос не обнуляет второй.
  */
 const jobsResource = useAsyncResource<CombinedJobsResult>({
-  fetcher: async () => {
+fetcher: async (signal) => {
     const [wildberries, ozon] = await Promise.all([
-      integrationsApi.getProductImports(PRODUCTS_IMPORT_JOB_TYPE),
-      integrationsApi.getProductImports(OZON_PRODUCTS_IMPORT_JOB_TYPE),
+      integrationsApi.getProductImports(PRODUCTS_IMPORT_JOB_TYPE, signal),
+      integrationsApi.getProductImports(OZON_PRODUCTS_IMPORT_JOB_TYPE, signal),
     ])
     return { jobs: mergeJobs(wildberries, ozon) }
   },
@@ -95,7 +95,7 @@ const jobsResource = useAsyncResource<CombinedJobsResult>({
 })
 
 const connectionsResource = useAsyncResource<Connection[]>({
-  fetcher: () => integrationsApi.getConnections(),
+  fetcher: (signal) => integrationsApi.getConnections(signal),
   fallbackMessage: 'Не удалось загрузить подключения',
 })
 

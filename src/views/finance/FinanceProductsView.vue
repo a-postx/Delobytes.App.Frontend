@@ -131,7 +131,7 @@ watch(searchInput, (value: string) => {
 })
 
 const table = useAsyncResource<FinanceProductTableResponse>({
-  fetcher: () => financeProductsApi.getTable({
+  fetcher: (signal) => financeProductsApi.getTable({
     from: currentRange.value.from,
     to: currentRange.value.to,
     channelId: channelId.value ?? undefined,
@@ -142,17 +142,17 @@ const table = useAsyncResource<FinanceProductTableResponse>({
     sortDir: direction.value,
     page: page.value,
     pageSize: pageSize.value,
-  }),
+  }, signal),
   fallbackMessage: 'Не удалось загрузить товары',
 })
 
 const channels = useAsyncResource<GetChannelsResponse>({
-  fetcher: () => channelsApi.getAll(),
+  fetcher: (signal) => channelsApi.getAll(signal),
   fallbackMessage: 'Не удалось загрузить каналы продаж',
 })
 
 const freshness = useAsyncResource<PnlFeedFreshnessResponse>({
-  fetcher: () => financePnlApi.getFreshness(),
+  fetcher: (signal) => financePnlApi.getFreshness(signal),
   fallbackMessage: 'Не удалось загрузить свежесть данных',
 })
 

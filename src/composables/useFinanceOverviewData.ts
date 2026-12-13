@@ -62,20 +62,20 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   const { timeZone } = useTenantToday()
 
   const channels: UseAsyncResource<GetChannelsResponse> = useAsyncResource<GetChannelsResponse>({
-    fetcher: () => channelsApi.getAll(),
+    fetcher: (signal) => channelsApi.getAll(signal),
     fallbackMessage: 'Не удалось загрузить каналы продаж',
   })
 
   const freshness: UseAsyncResource<PnlFeedFreshnessResponse> =
     useAsyncResource<PnlFeedFreshnessResponse>({
-      fetcher: () => financePnlApi.getFreshness(),
+      fetcher: (signal) => financePnlApi.getFreshness(signal),
       fallbackMessage: 'Не удалось загрузить свежесть данных',
     })
 
   // The totals, their comparison, the channels and the remarks come from one response, so the
   // blocks of the page cannot describe different snapshots of the same period.
   const overview: UseAsyncResource<PnlOverviewResponse> = useAsyncResource<PnlOverviewResponse>({
-    fetcher: () => {
+    fetcher: (signal) => {
       const params: GetPnlOverviewParams = {
         channelId: filters.channelId.value ?? undefined,
         from: filters.currentRange.value.from,
@@ -84,13 +84,13 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
         compareTo: filters.comparisonRange.value.to,
         completeness: 'all',
       }
-      return financePnlApi.getOverview(params)
+      return financePnlApi.getOverview(params, signal)
     },
     fallbackMessage: 'Не удалось загрузить обзор финансов',
   })
 
   const series = useAsyncResource<PnlSummaryResponse>({
-    fetcher: () => {
+    fetcher: (signal) => {
       const params: GetPnlSummaryParams = {
         channelId: filters.channelId.value ?? undefined,
         from: filters.currentRange.value.from,
@@ -99,13 +99,13 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
         groupBy: 'None',
         completeness: 'all',
       }
-      return financePnlApi.getSummary(params)
+      return financePnlApi.getSummary(params, signal)
     },
     fallbackMessage: 'Не удалось загрузить динамику',
   })
 
-  function rankingFetcher(sortDir: 'asc' | 'desc'): () => Promise<PnlProductRankingResponse> {
-    return () => {
+  function rankingFetcher(sortDir: 'asc' | 'desc'): (signal: AbortSignal) => Promise<PnlProductRankingResponse> {
+    return (signal: AbortSignal) => {
       const params: GetPnlProductRankingParams = {
         channelId: filters.channelId.value ?? undefined,
         from: filters.currentRange.value.from,
@@ -116,7 +116,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
         take: 5,
         coverage: 'complete',
       }
-      return financePnlApi.getProductRanking(params)
+      return financePnlApi.getProductRanking(params, signal)
     }
   }
 

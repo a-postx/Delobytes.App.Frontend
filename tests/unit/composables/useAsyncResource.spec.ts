@@ -11,7 +11,9 @@ vi.mock('vue-sonner', () => ({
 }))
 
 import { useAsyncResource, useResourceItems } from '@/composables/useAsyncResource'
-import { ref } from 'vue'
+import type { UseAsyncResource } from '@/composables/useAsyncResource'
+import { effectScope, ref } from 'vue'
+import { flushPromises } from '@vue/test-utils'
 
 const serverError = (message = 'Сбой сервера'): unknown => ({
   response: { status: 500, data: { message } },
@@ -129,6 +131,96 @@ describe('useAsyncResource', () => {
 
     expect(resource.data.value).toEqual({ value: 2 })
     expect(resource.error.value).toBeNull()
+  })
+
+  it('aborts the previous attempt once a newer load supersedes it', async () => {
+    const signals: AbortSignal[] = []
+    const pending = [defer<{ value: number }>(), defer<{ value: number }>()]
+
+    const resource = useAsyncResource<{ value: number }>({
+      fetcher: (signal) => {
+        signals.push(signal)
+        return pending[signals.length - 1].promise
+      },
+      fallbackMessage: 'Не удалось загрузить данные',
+    })
+
+    const firstLoad = resource.load()
+    expect(signals[0].aborted).toBe(false)
+
+    const secondLoad = resource.load()
+    expect(signals[0].aborted).toBe(true)
+    expect(signals[1].aborted).toBe(false)
+
+    pending[1].resolve({ value: 2 })
+    await secondLoad
+    pending[0].resolve({ value: 1 })
+    await firstLoad
+
+    expect(resource.data.value).toEqual({ value: 2 })
+  })
+
+  it('reset() aborts the request in flight', () => {
+    let captured: AbortSignal | null = null
+
+    const resource = useAsyncResource<{ value: number }>({
+      fetcher: (signal) => {
+        captured = signal
+        return new Promise<{ value: number }>(() => {})
+      },
+      fallbackMessage: 'Не удалось загрузить данные',
+    })
+
+    void resource.load()
+    expect(captured?.aborted).toBe(false)
+
+    resource.reset()
+    expect(captured?.aborted).toBe(true)
+  })
+
+  it('aborts the in-flight request when the owning scope is disposed', () => {
+    const scope = effectScope()
+    let captured: AbortSignal | null = null
+
+    scope.run(() => {
+      const resource = useAsyncResource<{ value: number }>({
+        fetcher: (signal) => {
+          captured = signal
+          return new Promise<{ value: number }>(() => {})
+        },
+        fallbackMessage: 'Не удалось загрузить данные',
+      })
+
+      void resource.load()
+    })
+
+    expect(captured?.aborted).toBe(false)
+    scope.stop()
+    expect(captured?.aborted).toBe(true)
+  })
+
+  it('does not report an aborted request as an error on scope disposal', async () => {
+    const scope = effectScope()
+    let resource: UseAsyncResource<{ value: number }> | null = null
+
+    scope.run(() => {
+      resource = useAsyncResource<{ value: number }>({
+        fetcher: (signal) => new Promise<{ value: number }>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(Object.assign(new Error('canceled'), { code: 'ERR_CANCELED' }))
+          })
+        }),
+        fallbackMessage: 'Не удалось загрузить данные',
+      })
+
+      void resource.load()
+    })
+
+    scope.stop()
+    await flushPromises()
+
+    expect(resource?.error.value).toBeNull()
+    expect(resource?.status.value).toBe('pending')
   })
 
   it('sets loading=true for the duration of an immediate load', () => {

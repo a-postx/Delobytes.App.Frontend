@@ -82,7 +82,7 @@ const list = useServerListQuery<StatusFilterValue, SupplierSortKey, SupplierItem
     pageSize,
     sort,
     direction,
-  }) => suppliersApi.getAll({
+  }, signal) => suppliersApi.getAll({
     isActive: status === 'all' ? undefined : status === 'active',
     search: search ?? undefined,
     page,
@@ -90,7 +90,7 @@ const list = useServerListQuery<StatusFilterValue, SupplierSortKey, SupplierItem
     sortBy: sort,
     sortDir: direction,
     includeCounts: true,
-  }),
+  }, signal),
   fallbackMessage: 'Не удалось загрузить поставщиков',
   initialCounts: { active: 0, inactive: 0, all: 0 },
 })

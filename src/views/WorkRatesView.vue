@@ -85,7 +85,7 @@ const list = useServerListQuery<StatusFilterValue, WorkRateSortKey, WorkRateItem
     pageSize,
     sort,
     direction,
-  }) => workRatesApi.getAll({
+  }, signal) => workRatesApi.getAll({
     isActive: status === 'all' ? undefined : status === 'active',
     search: search ?? undefined,
     page,
@@ -93,7 +93,7 @@ const list = useServerListQuery<StatusFilterValue, WorkRateSortKey, WorkRateItem
     sortBy: sort,
     sortDir: direction,
     includeCounts: true,
-  }),
+  }, signal),
   fallbackMessage: 'Не удалось загрузить ставки работ',
   initialCounts: { active: 0, inactive: 0, all: 0 },
 })

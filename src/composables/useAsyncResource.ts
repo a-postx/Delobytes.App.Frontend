@@ -1,4 +1,4 @@
-import { computed, ref, shallowRef } from 'vue'
+import { computed, getCurrentScope, onScopeDispose, ref, shallowRef } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import { useApiCall } from '@/composables/useApiCall'
 import { useNotification } from '@/composables/useNotification'
@@ -8,8 +8,8 @@ import type { ApiError } from '@/types/errors'
 export type AsyncResourceStatus = 'pending' | 'success' | 'error'
 
 export interface UseAsyncResourceOptions<T> {
-  /** Запрос данных. Может бросать — ресурс это перехватит. */
-  fetcher: () => Promise<T>
+  /** Запрос данных. Может бросать — ресурс это перехватит. Сигнал отменяет попытку, которую обогнала новая. */
+  fetcher: (signal: AbortSignal) => Promise<T>
   /** Сообщение, если бэкенд не вернул своё. */
   fallbackMessage: string
   /** Загрузить сразу при создании ресурса. */
@@ -111,6 +111,7 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
 
   let latestRequestId = 0
   let inFlight: Promise<T | null> | null = null
+  let abortController: AbortController | null = null
 
   const isInitialLoading: ComputedRef<boolean> = computed<boolean>(
     () => status.value === 'pending' && fetching.value,
@@ -125,11 +126,20 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
     () => status.value === 'error' && data.value !== null,
   )
 
-  async function run(requestId: number): Promise<T | null> {
-    const call = useApiCall<T>({ fallbackMessage, showErrorToast: 'refetch' })
-    const result: T | null = await call.executeSafe(fetcher)
+  function abortInFlight(): void {
+    if (abortController !== null) {
+      abortController.abort()
+      abortController = null
+    }
+  }
 
-    if (requestId !== latestRequestId) {
+  async function run(requestId: number, signal: AbortSignal): Promise<T | null> {
+    const call = useApiCall<T>({ fallbackMessage, showErrorToast: 'refetch' })
+    const result: T | null = await call.executeSafe(() => fetcher(signal))
+
+    // Отменённая попытка — не сбой: отмена приходит от нас же (новая загрузка, reset,
+    // размонтирование) и не должна ни переводить ресурс в error, ни показывать toast.
+    if (requestId !== latestRequestId || signal.aborted) {
       return null
     }
 
@@ -157,9 +167,17 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
     latestRequestId += 1
     const requestId: number = latestRequestId
 
+    abortInFlight()
+    const controller = new AbortController()
+    abortController = controller
+
     fetching.value = true
 
-    const current: Promise<T | null> = run(requestId).finally(() => {
+    const current: Promise<T | null> = run(requestId, controller.signal).finally(() => {
+      if (abortController === controller) {
+        abortController = null
+      }
+
       // Более свежий запрос уже владеет флагом — гасить его нельзя.
       if (requestId === latestRequestId) {
         fetching.value = false
@@ -175,6 +193,7 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
   }
 
   function reset(): void {
+    abortInFlight()
     latestRequestId += 1
     inFlight = null
     data.value = null
@@ -182,6 +201,10 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
     fetching.value = false
     error.value = null
     lastUpdatedAt.value = null
+  }
+
+  if (getCurrentScope() !== undefined) {
+    onScopeDispose(abortInFlight)
   }
 
   if (immediate) {

@@ -479,7 +479,7 @@ describe('WorkRatesView list state in the address', () => {
       expect(workRatesApi.getAll).toHaveBeenLastCalledWith(expect.objectContaining({
         search: 'сборка',
         page: 1,
-      }))
+      }), expect.anything())
     } finally {
       vi.useRealTimers()
     }

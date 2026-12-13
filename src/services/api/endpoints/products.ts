@@ -24,6 +24,7 @@ export const catalogProductsApi = {
   getAll: async (
     status?: ProductStatus,
     params?: GetProductsParams,
+    signal?: AbortSignal,
   ): Promise<GetProductsResponse> => {
     const query: Record<string, string | number | boolean> = {}
     if (status !== undefined) {
@@ -54,12 +55,16 @@ export const catalogProductsApi = {
     }
     const response = await axiosInstance.get<GetProductsResponse>('/api/catalogs/products', {
       params: query,
+      signal,
     })
     return requireItems<GetProductsResponse>(response.data, 'товары')
   },
 
-  getById: async (id: string): Promise<GetProductResponse> => {
-    const response = await axiosInstance.get<GetProductResponse>(`/api/catalogs/products/${id}`)
+  getById: async (id: string, signal?: AbortSignal): Promise<GetProductResponse> => {
+    const response = await axiosInstance.get<GetProductResponse>(
+      `/api/catalogs/products/${id}`,
+      { signal },
+    )
     return response.data
   },
 
@@ -67,9 +72,10 @@ export const catalogProductsApi = {
    * Содержимое привязок к каналам: баркоды, фото и габариты карточек, как их отдал канал.
    * Карточка товара этих данных не содержит — вкладка «Каналы продаж» читает их при открытии.
    */
-  getChannelLinks: async (id: string): Promise<GetProductChannelLinksResponse> => {
+  getChannelLinks: async (id: string, signal?: AbortSignal): Promise<GetProductChannelLinksResponse> => {
     const response = await axiosInstance.get<GetProductChannelLinksResponse>(
       `/api/catalogs/products/${id}/channel-links`,
+      { signal },
     )
     return requireItems<GetProductChannelLinksResponse>(response.data, 'каналы продаж товара')
   },

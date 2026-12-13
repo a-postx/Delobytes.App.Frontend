@@ -381,8 +381,10 @@ export interface UpdateProductWorkRateRequest {
 // ---------- API objects ----------
 
 export const channelsApi = {
-  getAll: async (): Promise<GetChannelsResponse> => {
-    const response = await axiosInstance.get<GetChannelsResponse>('/api/catalogs/channels')
+  getAll: async (signal?: AbortSignal): Promise<GetChannelsResponse> => {
+    const response = await axiosInstance.get<GetChannelsResponse>('/api/catalogs/channels', {
+      signal,
+    })
     return requireItems<GetChannelsResponse>(response.data, 'каналы продаж')
   },
 
@@ -402,7 +404,7 @@ export const suppliersApi = {
    * Ключи с `undefined` не попадают в query: axios сериализовал бы их пустой строкой, и бэкенд
    * прочитал бы это как реальный фильтр.
    */
-  getAll: async (params?: GetSuppliersParams): Promise<GetSuppliersResponse> => {
+  getAll: async (params?: GetSuppliersParams, signal?: AbortSignal): Promise<GetSuppliersResponse> => {
     const query: Record<string, string | number | boolean> = {}
     if (params) {
       if (params.isActive !== undefined) {
@@ -430,6 +432,7 @@ export const suppliersApi = {
 
     const response = await axiosInstance.get<GetSuppliersResponse>('/api/catalogs/suppliers', {
       params: query,
+      signal,
     })
     return requireItems<GetSuppliersResponse>(response.data, 'поставщики')
   },
@@ -455,7 +458,7 @@ export const componentsApi = {
    * Ключи с `undefined` не попадают в query: axios сериализовал бы их пустой строкой, и бэкенд
    * прочитал бы это как реальный фильтр.
    */
-  getAll: async (params?: GetComponentsParams): Promise<GetComponentsResponse> => {
+  getAll: async (params?: GetComponentsParams, signal?: AbortSignal): Promise<GetComponentsResponse> => {
     const query: Record<string, string | number | boolean> = {}
     if (params) {
       if (params.isActive !== undefined) {
@@ -483,6 +486,7 @@ export const componentsApi = {
 
     const response = await axiosInstance.get<GetComponentsResponse>('/api/catalogs/components', {
       params: query,
+      signal,
     })
     return requireItems<GetComponentsResponse>(response.data, 'компоненты')
   },
@@ -515,7 +519,7 @@ export const workRatesApi = {
    * не попадают в query: axios сериализовал бы их пустой строкой, и бэкенд прочитал бы это как
    * реальный фильтр.
    */
-  getAll: async (params?: GetWorkRatesParams): Promise<GetWorkRatesResponse> => {
+  getAll: async (params?: GetWorkRatesParams, signal?: AbortSignal): Promise<GetWorkRatesResponse> => {
     const query: Record<string, string | number | boolean> = {}
     if (params) {
       if (params.isActive !== undefined) {
@@ -542,8 +546,8 @@ export const workRatesApi = {
     }
 
     const response = Object.keys(query).length > 0
-      ? await axiosInstance.get<GetWorkRatesResponse>('/api/catalogs/work-rates', { params: query })
-      : await axiosInstance.get<GetWorkRatesResponse>('/api/catalogs/work-rates')
+      ? await axiosInstance.get<GetWorkRatesResponse>('/api/catalogs/work-rates', { params: query, signal })
+      : await axiosInstance.get<GetWorkRatesResponse>('/api/catalogs/work-rates', { signal })
     return requireItems<GetWorkRatesResponse>(response.data, 'ставки работ')
   },
 
@@ -570,7 +574,7 @@ export const productWorkRatesApi = {
    * Отсутствующие поля параметров не попадают в query: axios иначе сериализовал бы `undefined`
    * в пустое значение, и бэкенд прочитал бы его как явный фильтр.
    */
-  getAll: async (params?: GetProductWorkRatesParams): Promise<GetProductWorkRatesResponse> => {
+  getAll: async (params?: GetProductWorkRatesParams, signal?: AbortSignal): Promise<GetProductWorkRatesResponse> => {
     const query: Record<string, string | number | boolean> = {}
     if (params) {
       if (params.search !== undefined) {
@@ -599,8 +603,8 @@ export const productWorkRatesApi = {
     // Пустой набор параметров уходит без query: axios сериализовал бы `{}` в пустую строку,
     // и адрес разошёлся бы с вызовом без параметров. Пагинация на бэкенде всё равно применяется.
     const response = Object.keys(query).length > 0
-      ? await axiosInstance.get<GetProductWorkRatesResponse>(url, { params: query })
-      : await axiosInstance.get<GetProductWorkRatesResponse>(url)
+      ? await axiosInstance.get<GetProductWorkRatesResponse>(url, { params: query, signal })
+      : await axiosInstance.get<GetProductWorkRatesResponse>(url, { signal })
     return requireItems<GetProductWorkRatesResponse>(response.data, 'нормы выработки')
   },
 

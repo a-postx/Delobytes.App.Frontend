@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('@/services/api/client', () => ({
+  axiosInstance: {
+    get: vi.fn(),
+  },
+  HEAVY_API_TIMEOUT_MS: 60000,
+}))
+
+import { axiosInstance } from '@/services/api/client'
+import { financePnlApi } from '@/services/api/endpoints/finance'
+
+const ax = axiosInstance as unknown as {
+  get: ReturnType<typeof vi.fn>
+}
+
+type RequestConfig = { signal?: AbortSignal; timeout?: number }
+
+function lastConfig(): RequestConfig {
+  return ax.get.mock.calls.at(-1)?.[1] as RequestConfig
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  ax.get.mockResolvedValue({ data: {} })
+})
+
+describe('financePnlApi signal forwarding', () => {
+  it('forwards the abort signal to the overview request and keeps the heavy timeout', async () => {
+    const controller = new AbortController()
+
+    await financePnlApi.getOverview(
+      { from: '2025-12-01', to: '2025-12-31', completeness: 'all' },
+      controller.signal,
+    )
+
+    const config = lastConfig()
+
+    expect(config.signal).toBe(controller.signal)
+    expect(config.timeout).toBe(60000)
+  })
+
+  it('forwards the abort signal to the summary request', async () => {
+    const controller = new AbortController()
+
+    await financePnlApi.getSummary(
+      {
+        from: '2025-12-01',
+        to: '2025-12-31',
+        granularity: 'Month',
+        groupBy: 'None',
+        completeness: 'all',
+      },
+      controller.signal,
+    )
+
+    expect(lastConfig().signal).toBe(controller.signal)
+  })
+
+  it('forwards the abort signal to the product ranking request', async () => {
+    const controller = new AbortController()
+
+    await financePnlApi.getProductRanking(
+      {
+        from: '2025-12-01',
+        to: '2025-12-31',
+        completeness: 'all',
+        sortBy: 'margin',
+        sortDir: 'desc',
+        take: 5,
+        coverage: 'complete',
+      },
+      controller.signal,
+    )
+
+    expect(lastConfig().signal).toBe(controller.signal)
+  })
+
+  it('forwards the abort signal to the freshness request', async () => {
+    const controller = new AbortController()
+
+    await financePnlApi.getFreshness(controller.signal)
+
+    expect(lastConfig().signal).toBe(controller.signal)
+  })
+})

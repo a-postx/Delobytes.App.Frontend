@@ -37,8 +37,10 @@ export const integrationsApi = {
     return requireItems<ChannelsResponse>(response.data, 'каналы интеграций').items
   },
 
-  getConnections: async (): Promise<Connection[]> => {
-    const response = await axiosInstance.get<ConnectionsResponse>('/api/integrations/connections')
+  getConnections: async (signal?: AbortSignal): Promise<Connection[]> => {
+    const response = await axiosInstance.get<ConnectionsResponse>('/api/integrations/connections', {
+      signal,
+    })
     return requireItems<ConnectionsResponse>(response.data, 'подключения интеграций').items
   },
 
@@ -113,9 +115,13 @@ export const integrationsApi = {
   },
 
   /** Задачи импорта карточек одного типа (унифицированный Jobs API, отфильтрованный по типу). */
-  getProductImports: async (type: ProductImportJobType): Promise<GetProductImportsResponse> => {
+  getProductImports: async (
+    type: ProductImportJobType,
+    signal?: AbortSignal,
+  ): Promise<GetProductImportsResponse> => {
     const response = await axiosInstance.get<GetProductImportsResponse>('/api/integrations/jobs', {
       params: { type },
+      signal,
     })
     return response.data
   },

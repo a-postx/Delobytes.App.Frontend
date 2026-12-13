@@ -168,7 +168,7 @@ describe('ProductWorkRatesView — загрузка справочника ст�
       pageSize: 50,
       sortBy: 'name',
       sortDir: 'asc',
-    })
+    }, expect.anything())
     expect(rateTrigger(wrapper).text()).toContain('Сборщик')
     expect(rateTrigger(wrapper).text()).toContain('день')
   })

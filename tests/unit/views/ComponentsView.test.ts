@@ -131,7 +131,7 @@ describe('ComponentsView', () => {
       page: 1,
       pageSize: 25,
       includeCounts: true,
-    }))
+    }), expect.anything())
     // Поставщики грузятся только при открытии выбора в диалоге, а не вместе со страницей.
     expect(suppliersApi.getAll).not.toHaveBeenCalled()
     expect(wrapper.find('[data-test="data-grid"]').exists()).toBe(true)

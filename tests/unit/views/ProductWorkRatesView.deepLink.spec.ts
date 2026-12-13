@@ -139,7 +139,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
       status: 'All',
       search: 'SKU-1',
       page: 1,
-    }))
+    }), expect.anything())
     wrapper.unmount()
   })
 
@@ -170,7 +170,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
 
-    expect(getRates).toHaveBeenCalledWith(expect.objectContaining({ status: 'Active', search: undefined }))
+    expect(getRates).toHaveBeenCalledWith(expect.objectContaining({ status: 'Active', search: undefined }), expect.anything())
     const grid = wrapper.findComponent(DataGridStub)
     expect(grid.props('expanded')).toEqual({})
     expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
@@ -191,7 +191,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
     // Статус, выбранный пользователем в фильтре, остаётся в адресе и в состоянии.
     expect(routerReplace).toHaveBeenCalledWith({ query: { status: 'all' } })
     expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
-    expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined }))
+    expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined }), expect.anything())
     wrapper.unmount()
   })
 
@@ -209,7 +209,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
       await flushPromises()
 
       expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
-      expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'шкаф' }))
+      expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'шкаф' }), expect.anything())
       wrapper.unmount()
     } finally {
       vi.useRealTimers()
@@ -248,7 +248,7 @@ describe('ProductWorkRatesView list state in the address', () => {
       expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({
         search: 'шкаф',
         page: 1,
-      }))
+      }), expect.anything())
       wrapper.unmount()
     } finally {
       vi.useRealTimers()
@@ -267,7 +267,7 @@ describe('ProductWorkRatesView list state in the address', () => {
       search: 'шкаф',
       status: 'Inactive',
       page: 2,
-    }))
+    }), expect.anything())
     wrapper.unmount()
   })
 })

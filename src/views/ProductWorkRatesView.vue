@@ -172,7 +172,7 @@ const list = useServerListQuery<StatusFilterValue, ProductWorkRateSortKey, Produ
     pageSize,
     sort,
     direction,
-  }) => productWorkRatesApi.getAll({
+  }, signal) => productWorkRatesApi.getAll({
     status: statusByFilter[status],
     // Бэкенд принимает единственный `search`: ввод в поле заменяет контекст входа, а не складывается с ним.
     search: search ?? (skuContext.value || undefined),
@@ -181,7 +181,7 @@ const list = useServerListQuery<StatusFilterValue, ProductWorkRateSortKey, Produ
     sortBy: sort,
     sortDir: direction,
     includeCounts: true,
-  }),
+  }, signal),
   fallbackMessage: 'Не удалось загрузить данные',
   initialCounts: { active: 0, inactive: 0, all: 0 },
   onLoaded: () => {
@@ -266,13 +266,13 @@ const isNewRateDateInPast = computed<boolean>(() => {
 const ACTIVE_WORK_RATES_PAGE_SIZE = 50
 
 const workRatesResource = useAsyncResource<GetWorkRatesResponse>({
-  fetcher: () => workRatesApi.getAll({
+  fetcher: (signal) => workRatesApi.getAll({
     isActive: true,
     page: 1,
     pageSize: ACTIVE_WORK_RATES_PAGE_SIZE,
     sortBy: 'name',
     sortDir: 'asc',
-  }),
+  }, signal),
   fallbackMessage: 'Не удалось загрузить ставки работ',
   immediate: false,
 })

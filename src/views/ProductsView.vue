@@ -105,7 +105,7 @@ const list = useServerListQuery<'active' | 'all' | 'archived', ProductSortKey, P
     pageSize,
     sort,
     direction,
-  }) => catalogProductsApi.getAll(
+  }, signal) => catalogProductsApi.getAll(
     status === 'all' ? undefined : statusByFilter[status],
     {
       page,
@@ -115,6 +115,7 @@ const list = useServerListQuery<'active' | 'all' | 'archived', ProductSortKey, P
       includeCounts: true,
       search: search ?? undefined,
     },
+    signal,
   ),
   fallbackMessage: 'Не удалось загрузить товары',
   initialCounts: { active: 0, archived: 0, all: 0 },
