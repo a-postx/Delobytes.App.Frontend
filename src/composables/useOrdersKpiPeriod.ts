@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
-import { fetchOrdersChart } from '@/composables/useOrdersChartQuery'
+import { fetchOrdersChart, ORDERS_CHART_CACHE_TTL_MS } from '@/composables/useOrdersChartQuery'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { extractErrorMessage } from '@/composables/useApi'
 import { formatFullDate, getTenantToday, toIsoDate } from '@/utils/dateRange'
@@ -19,6 +19,8 @@ interface PeriodStore {
   current: Ref<OrdersChartTotals | null>
   previous: Ref<OrdersChartTotals | null>
   previousRangeLabel: Ref<string>
+  /** Момент последнего успешного снимка; 0 — снимка ещё не было. */
+  loadedAt: number
 }
 
 export interface OrdersKpiPeriod {
@@ -53,6 +55,7 @@ function getStore(key: string): PeriodStore {
     current: ref(null),
     previous: ref(null),
     previousRangeLabel: ref(''),
+    loadedAt: 0,
   }
 
   stores.set(key, created)
@@ -102,6 +105,7 @@ async function loadPeriod(key: string, days: number): Promise<void> {
     store.previousRangeLabel.value = rangeLabel
     store.previous.value = previousResponse.totals
     store.current.value = currentResponse.totals
+    store.loadedAt = Date.now()
   } catch (err: unknown) {
     store.errorMessage.value = extractErrorMessage(err)
   } finally {
@@ -113,7 +117,13 @@ export function useOrdersKpiPeriod(days: number): OrdersKpiPeriod {
   const key: string = storeKey(days)
   const store: PeriodStore = getStore(key)
 
-  if (!store.loading.value && store.current.value === null && store.errorMessage.value === null) {
+  // Снимок живёт в модуле дольше компонента, поэтому при возврате на экран его нужно
+  // перезапросить. Ошибку без данных не повторяем автоматически: это делает retry у карточки.
+  const isStale: boolean =
+    store.loadedAt === 0 || Date.now() - store.loadedAt >= ORDERS_CHART_CACHE_TTL_MS
+  const mayLoad: boolean = store.current.value !== null || store.errorMessage.value === null
+
+  if (!store.loading.value && isStale && mayLoad) {
     void loadPeriod(key, days)
   }
 

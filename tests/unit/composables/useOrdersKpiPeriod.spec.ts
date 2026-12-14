@@ -1,14 +1,15 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, watchEffect } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { useOrdersKpiPeriod, resetOrdersKpiPeriods } from '@/composables/useOrdersKpiPeriod'
-import { fetchOrdersChart } from '@/composables/useOrdersChartQuery'
+import { fetchOrdersChart, ORDERS_CHART_CACHE_TTL_MS } from '@/composables/useOrdersChartQuery'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import type { CurrentUser } from '@/types'
 import type { GetOrdersChartResponse, OrdersChartTotals } from '@/types/sales'
 
 vi.mock('@/composables/useOrdersChartQuery', () => ({
   fetchOrdersChart: vi.fn(),
+  ORDERS_CHART_CACHE_TTL_MS: 60_000,
 }))
 
 vi.mock('@/composables/useCurrentUser', () => ({
@@ -66,6 +67,10 @@ describe('useOrdersKpiPeriod', () => {
     } as unknown as ReturnType<typeof useCurrentUser>)
 
     vi.mocked(fetchOrdersChart).mockResolvedValue(chartResponse(totals(0, 0, 0)))
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   it('загружает период один раз на все карточки ряда', async () => {
@@ -170,5 +175,64 @@ describe('useOrdersKpiPeriod', () => {
     await flushPromises()
 
     expect(fetchOrdersChart).toHaveBeenCalledTimes(4)
+  })
+
+  it('не перезапрашивает снимок, пока он не старше TTL', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    vi.mocked(fetchOrdersChart).mockResolvedValue(currentPeriod)
+
+    useOrdersKpiPeriod(7)
+    await flushPromises()
+
+    nowSpy.mockReturnValue(1_000_000 + ORDERS_CHART_CACHE_TTL_MS - 1)
+
+    useOrdersKpiPeriod(7)
+    await flushPromises()
+
+    expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
+  })
+
+  it('тихо перезапрашивает устаревший снимок, сохраняя старые числа до ответа', async () => {
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
+    vi.mocked(fetchOrdersChart)
+      .mockResolvedValueOnce(currentPeriod)
+      .mockResolvedValueOnce(previousPeriod)
+
+    const period = useOrdersKpiPeriod(7)
+    await flushPromises()
+
+    expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
+    expect(period.totals.value).toEqual(currentPeriod.totals)
+
+    nowSpy.mockReturnValue(1_000_000 + ORDERS_CHART_CACHE_TTL_MS)
+
+    vi.mocked(fetchOrdersChart)
+      .mockResolvedValueOnce(chartResponse(totals(20, 2000, 7)))
+      .mockResolvedValueOnce(chartResponse(totals(10, 1000, 7)))
+
+    useOrdersKpiPeriod(7)
+
+    // Старые числа остаются на экране, скелетон не возвращается.
+    expect(period.isInitialLoading.value).toBe(false)
+    expect(period.totals.value).toEqual(currentPeriod.totals)
+
+    await flushPromises()
+
+    expect(fetchOrdersChart).toHaveBeenCalledTimes(4)
+    expect(period.totals.value?.quantity).toBe(20)
+  })
+
+  it('не повторяет автоматически ошибку, при которой данных нет', async () => {
+    vi.mocked(fetchOrdersChart).mockRejectedValue(new Error('Нет связи с сервером'))
+
+    useOrdersKpiPeriod(7)
+    await flushPromises()
+
+    expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
+
+    useOrdersKpiPeriod(7)
+    await flushPromises()
+
+    expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
   })
 })

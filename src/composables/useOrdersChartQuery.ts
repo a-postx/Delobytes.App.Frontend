@@ -1,7 +1,7 @@
 import { salesOrdersApi } from '@/services/api'
 import type { GetOrdersChartParams, GetOrdersChartResponse } from '@/types/sales'
 
-const TTL_MS = 60_000
+export const ORDERS_CHART_CACHE_TTL_MS = 60_000
 
 interface CacheEntry {
   promise: Promise<GetOrdersChartResponse>
@@ -32,7 +32,7 @@ export function fetchOrdersChart(params: GetOrdersChartParams): Promise<GetOrder
     throw err
   })
 
-  cache.set(key, { promise, expiresAt: now + TTL_MS })
+  cache.set(key, { promise, expiresAt: now + ORDERS_CHART_CACHE_TTL_MS })
 
   return promise
 }
