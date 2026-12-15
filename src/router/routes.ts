@@ -1,34 +1,35 @@
 ﻿import type { RouteRecordRaw } from 'vue-router'
-import AppLayout from '@/layouts/AppLayout.vue'
 import { NavGroup } from '@/router/navGroups'
-import HomeView from '@/views/HomeView.vue'
-import ApiConnectionTestView from '@/views/ApiConnectionTestView.vue'
-import LoginView from '@/views/LoginView.vue'
-import RegisterView from '@/views/RegisterView.vue'
-import CheckEmailView from '@/views/CheckEmailView.vue'
-import ConfirmEmailView from '@/views/ConfirmEmailView.vue'
-import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
-import ResetPasswordView from '@/views/ResetPasswordView.vue'
-import SetupTenantView from '@/views/SetupTenantView.vue'
-import SettingsView from '@/views/SettingsView.vue'
-import TenantSettingsView from '@/views/TenantSettingsView.vue'
-import SalesChannelsView from '@/views/SalesChannelsView.vue'
-import OAuthCallbackView from '@/views/OAuthCallbackView.vue'
-import AcceptInvitationView from '@/views/AcceptInvitationView.vue'
-import ComponentsView from '@/views/ComponentsView.vue'
-import SuppliersView from '@/views/SuppliersView.vue'
-import ProductsView from '@/views/ProductsView.vue'
-import ProductEditView from '@/views/ProductEditView.vue'
-import WorkRatesView from '@/views/WorkRatesView.vue'
-import ProductWorkRatesView from '@/views/ProductWorkRatesView.vue'
-import StepperDemoView from '@/views/StepperDemoView.vue'
-import FinanceOverviewView from '@/views/finance/FinanceOverviewView.vue'
-import FinanceProductsView from '@/views/finance/FinanceProductsView.vue'
-import FinanceStubView from '@/views/finance/FinanceStubView.vue'
-import ProductImportsView from '@/views/ProductImportsView.vue'
-import OfertaView from '@/views/OfertaView.vue'
-import PrivacyPolicyView from '@/views/PrivacyPolicyView.vue'
-import NotFoundView from '@/views/NotFoundView.vue'
+
+const AppLayout = () => import('@/layouts/AppLayout.vue')
+const HomeView = () => import('@/views/HomeView.vue')
+const ApiConnectionTestView = () => import('@/views/ApiConnectionTestView.vue')
+const LoginView = () => import('@/views/LoginView.vue')
+const RegisterView = () => import('@/views/RegisterView.vue')
+const CheckEmailView = () => import('@/views/CheckEmailView.vue')
+const ConfirmEmailView = () => import('@/views/ConfirmEmailView.vue')
+const ForgotPasswordView = () => import('@/views/ForgotPasswordView.vue')
+const ResetPasswordView = () => import('@/views/ResetPasswordView.vue')
+const SetupTenantView = () => import('@/views/SetupTenantView.vue')
+const SettingsView = () => import('@/views/SettingsView.vue')
+const TenantSettingsView = () => import('@/views/TenantSettingsView.vue')
+const SalesChannelsView = () => import('@/views/SalesChannelsView.vue')
+const OAuthCallbackView = () => import('@/views/OAuthCallbackView.vue')
+const AcceptInvitationView = () => import('@/views/AcceptInvitationView.vue')
+const ComponentsView = () => import('@/views/ComponentsView.vue')
+const SuppliersView = () => import('@/views/SuppliersView.vue')
+const ProductsView = () => import('@/views/ProductsView.vue')
+const ProductEditView = () => import('@/views/ProductEditView.vue')
+const WorkRatesView = () => import('@/views/WorkRatesView.vue')
+const ProductWorkRatesView = () => import('@/views/ProductWorkRatesView.vue')
+const StepperDemoView = () => import('@/views/StepperDemoView.vue')
+const FinanceOverviewView = () => import('@/views/finance/FinanceOverviewView.vue')
+const FinanceProductsView = () => import('@/views/finance/FinanceProductsView.vue')
+const FinanceStubView = () => import('@/views/finance/FinanceStubView.vue')
+const ProductImportsView = () => import('@/views/ProductImportsView.vue')
+const OfertaView = () => import('@/views/OfertaView.vue')
+const PrivacyPolicyView = () => import('@/views/PrivacyPolicyView.vue')
+const NotFoundView = () => import('@/views/NotFoundView.vue')
 
 /**
  * Конфигурация маршрутов вынесена отдельно от создания роутера,

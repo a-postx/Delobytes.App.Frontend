@@ -56,6 +56,15 @@ async function mountAt(component: unknown, path: string) {
   return { wrapper, router }
 }
 
+async function waitForPath(router: Router, path: string): Promise<void> {
+  await vi.waitFor(
+    () => {
+      expect(router.currentRoute.value.path).toBe(path)
+    },
+    { timeout: 15000, interval: 50 },
+  )
+}
+
 describe('гард: адрес возврата', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -124,7 +133,7 @@ describe('гард: адрес возврата', () => {
 
     expect(router.currentRoute.value.name).toBe('suppliers')
     expect(sessionStorage.getItem(REDIRECT_STORAGE_KEY)).toBeNull()
-  })
+  }, 30000)
 })
 
 describe('LoginView: возврат после входа', () => {
@@ -153,19 +162,15 @@ describe('LoginView: возврат после входа', () => {
     const { wrapper, router } = await mountAt(RegisterView, '/register?redirect=/catalogs/components')
 
     await wrapper.findComponent({ name: 'SignupForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/catalogs/components')
-  })
+    await waitForPath(router, '/catalogs/components')
+  }, 30000)
 
   it('игнорирует внешний адрес', async () => {
     const { wrapper, router } = await mountAt(RegisterView, '/register?redirect=//evil.com')
 
     await wrapper.findComponent({ name: 'SignupForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/')
-  })
+    await waitForPath(router, '/')
+  }, 30000)
 })
 
 describe('SetupTenantView: возврат после создания пространства', () => {
@@ -188,17 +193,13 @@ describe('SetupTenantView: возврат после создания прост
     const { wrapper, router } = await mountAt(SetupTenantView, '/setup-tenant')
 
     await wrapper.findComponent({ name: 'CreateTenantForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/catalogs/suppliers')
-  })
+    await waitForPath(router, '/catalogs/suppliers')
+  }, 30000)
 
   it('уходит на главную, если адрес возврата не сохранялся', async () => {
     const { wrapper, router } = await mountAt(SetupTenantView, '/setup-tenant')
 
     await wrapper.findComponent({ name: 'CreateTenantForm' }).vm.$emit('submit')
-    await flushPromises()
-
-    expect(router.currentRoute.value.path).toBe('/')
-  })
+    await waitForPath(router, '/')
+  }, 30000)
 })
