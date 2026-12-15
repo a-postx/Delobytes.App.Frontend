@@ -6,11 +6,11 @@ import SetupTenantView from '@/views/SetupTenantView.vue'
 // ── Shared mocks ────────────────────────────────────────────────────────────
 
 let postMock: ReturnType<typeof vi.fn>
-let extractErrorMessageMock: ReturnType<typeof vi.fn>
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: () => ({ post: postMock }),
-  extractErrorMessage: (...args: unknown[]) => extractErrorMessageMock(...args),
+vi.mock('@/services/api', () => ({
+  authApi: {
+    createTenant: (...args: unknown[]) => postMock(...args),
+  },
 }))
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -52,7 +52,6 @@ describe('SetupTenantView: экран создания собственного 
       accessToken: 'new-token',
       tenantId: 'new-tenant',
     })
-    extractErrorMessageMock = vi.fn((_error: unknown, fallback: string) => fallback)
   })
 
   // ── Форма и вход без сессии ───────────────────────────────────────────────

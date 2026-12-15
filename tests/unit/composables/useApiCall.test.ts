@@ -1,15 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { ref } from 'vue'
 import { useApiCall } from '@/composables/useApiCall'
-import * as useApiModule from '@/composables/useApi'
 import * as notificationModule from '@/composables/useNotification'
-import type { ApiError } from '@/types/errors'
-
-vi.mock('@/composables/useApi', () => ({
-  extractErrorCode: vi.fn(),
-  extractErrorMessage: vi.fn(),
-  extractFieldErrors: vi.fn(),
-}))
 
 vi.mock('@/composables/useNotification', () => ({
   useNotification: vi.fn(),
@@ -78,10 +70,6 @@ describe('useApiCall', () => {
       },
     }
 
-    vi.mocked(useApiModule.extractErrorCode).mockReturnValue('common.not_found')
-    vi.mocked(useApiModule.extractErrorMessage).mockReturnValue('Ресурс не найден')
-    vi.mocked(useApiModule.extractFieldErrors).mockReturnValue(null)
-
     const apiCall = vi.fn().mockRejectedValue(mockError)
     const { data, loading, error, execute } = useApiCall()
 
@@ -112,10 +100,6 @@ describe('useApiCall', () => {
       },
     }
 
-    vi.mocked(useApiModule.extractErrorCode).mockReturnValue('common.forbidden')
-    vi.mocked(useApiModule.extractErrorMessage).mockReturnValue('Недостаточно прав')
-    vi.mocked(useApiModule.extractFieldErrors).mockReturnValue(null)
-
     const apiCall = vi.fn().mockRejectedValue(mockError)
     const { execute } = useApiCall({ showErrorToast: false })
 
@@ -138,10 +122,6 @@ describe('useApiCall', () => {
         status: 409,
       },
     }
-
-    vi.mocked(useApiModule.extractErrorCode).mockReturnValue('common.conflict')
-    vi.mocked(useApiModule.extractErrorMessage).mockReturnValue('Конфликт при выполнении операции')
-    vi.mocked(useApiModule.extractFieldErrors).mockReturnValue(null)
 
     const customHandler = vi.fn()
     const apiCall = vi.fn().mockRejectedValue(mockError)
@@ -172,10 +152,6 @@ describe('useApiCall', () => {
       },
     }
 
-    vi.mocked(useApiModule.extractErrorCode).mockReturnValue(null)
-    vi.mocked(useApiModule.extractErrorMessage).mockReturnValue('Кастомное сообщение')
-    vi.mocked(useApiModule.extractFieldErrors).mockReturnValue(null)
-
     const apiCall = vi.fn().mockRejectedValue(mockError)
     const { execute } = useApiCall({
       fallbackMessage: 'Кастомное сообщение',
@@ -204,13 +180,6 @@ describe('useApiCall', () => {
         status: 422,
       },
     }
-
-    vi.mocked(useApiModule.extractErrorCode).mockReturnValue('common.validation_failed')
-    vi.mocked(useApiModule.extractErrorMessage).mockReturnValue('Проверьте данные')
-    vi.mocked(useApiModule.extractFieldErrors).mockReturnValue({
-      email: ['Email обязателен'],
-      password: ['Пароль слишком короткий'],
-    })
 
     const apiCall = vi.fn().mockRejectedValue(mockError)
     const { error, execute } = useApiCall()

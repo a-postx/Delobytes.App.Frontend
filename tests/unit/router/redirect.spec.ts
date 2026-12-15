@@ -18,16 +18,9 @@ let registerMock: ReturnType<typeof vi.fn>
 vi.mock('@/services/api', () => ({
   authApi: {
     register: (...args: unknown[]) => registerMock(...args),
+    createTenant: (...args: unknown[]) => postMock(...args),
     resendConfirmation: vi.fn(),
   },
-}))
-
-vi.mock('@/composables/useApi', () => ({
-  useApi: () => ({ post: postMock, get: vi.fn(), put: vi.fn(), delete: vi.fn(), execute: vi.fn() }),
-  extractErrorCode: (error: unknown) =>
-    (error as { response?: { data?: { code?: string } } })?.response?.data?.code ?? null,
-  extractErrorMessage: (error: unknown, fallback: string) =>
-    (error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback,
 }))
 
 vi.mock('@/composables/useCurrentUser', () => ({

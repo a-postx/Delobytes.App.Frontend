@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import type { ComputedRef } from 'vue'
 import { apiClient, healthApi } from '@/services/api'
-import { useApi } from '@/composables/useApi'
+import { useApiCall } from '@/composables/useApiCall'
+import { failureMessage } from '@/composables/useApiFailureCopy'
+import type { HealthStatus } from '@/types'
 import {
   Card,
   CardContent,
@@ -11,11 +15,19 @@ import {
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 
-const { data: statusResult, loading: statusLoading, error: statusError, execute, reset } = useApi()
+const {
+  data: statusResult,
+  loading: statusLoading,
+  error: statusError,
+  executeSafe,
+} = useApiCall<HealthStatus>({ showErrorToast: false })
+
+const statusErrorText: ComputedRef<string | null> = computed<string | null>(() =>
+  statusError.value ? failureMessage(statusError.value) : null,
+)
 
 const testStatus = async (): Promise<void> => {
-  reset()
-  await execute(() => healthApi.checkStatus())
+  await executeSafe(() => healthApi.checkStatus())
 }
 </script>
 
@@ -58,14 +70,14 @@ const testStatus = async (): Promise<void> => {
         </div>
 
         <div
-          v-if="statusError"
+          v-if="statusErrorText"
           class="rounded-md border border-destructive/40 bg-destructive/10 p-4"
         >
           <p class="text-sm font-semibold text-destructive">
             Ошибка
           </p>
           <p class="mt-1 text-sm text-destructive/80">
-            {{ statusError }}
+            {{ statusErrorText }}
           </p>
         </div>
 

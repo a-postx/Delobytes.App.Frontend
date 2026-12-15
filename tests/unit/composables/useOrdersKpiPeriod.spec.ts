@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, watchEffect } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { useOrdersKpiPeriod, resetOrdersKpiPeriods } from '@/composables/useOrdersKpiPeriod'
@@ -16,7 +16,7 @@ vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
 }))
 
-vi.mock('@/composables/useApi', () => ({
+vi.mock('@/services/api/errors', () => ({
   extractErrorMessage: (error: unknown, fallback = 'Произошла ошибка. Попробуйте ещё раз.'): string =>
     (error as { message?: string } | null)?.message ?? fallback,
 }))

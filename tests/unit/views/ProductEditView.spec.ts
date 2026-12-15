@@ -16,13 +16,6 @@ vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: () => ({ canWrite: computed(() => true) }),
 }))
 
-vi.mock('@/composables/useApi', () => ({
-  // Mirrors the real priority: the server message wins over the fallback.
-  extractErrorCode: () => undefined,
-  extractErrorMessage: (error: any, fallback: string): string =>
-    error?.response?.data?.message || fallback,
-  extractFieldErrors: () => undefined,
-}))
 
 const routeParams = ref<Record<string, string>>({ id: 'product-1' })
 const routeQuery = ref<Record<string, string>>({})

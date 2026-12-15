@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { extractErrorCode, extractErrorMessage } from '@/composables/useApi'
+import { extractErrorCode, extractErrorMessage } from '@/services/api/errors'
 import { resolveRedirectTarget } from '@/utils/redirect'
 import { authApi } from '@/services/api'
 import SignupForm from '@/components/auth/SignupForm.vue'

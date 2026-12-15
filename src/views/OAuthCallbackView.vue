@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useApi } from '@/composables/useApi'
+import { authApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { consumeRedirect } from '@/utils/redirect'
 import { readPendingInvitationToken } from '@/utils/pendingInvitation'
@@ -10,7 +11,6 @@ import AuthWaitingScreen from '@/components/auth/AuthWaitingScreen.vue'
 
 const route = useRoute()
 const router = useRouter()
-const { post } = useApi()
 const { fetchCurrentUser } = useCurrentUser()
 
 const provider: OAuthProviderConfig = resolveOAuthProvider(route.meta.oauthProvider)
@@ -50,7 +50,7 @@ onMounted(async () => {
   try {
     const redirectUri = `${window.location.origin}${provider.callbackPath}`
 
-    const response = await post(provider.apiPath, {
+    const response = await authApi.completeOAuthCallback(provider.id, {
       code,
       redirectUri,
     })
@@ -69,15 +69,16 @@ onMounted(async () => {
     if (response.requiresTenantSetup) {
       void router.push('/setup-tenant')
     } else {
-      localStorage.setItem('tenantId', response.tenantId)
+      if (response.tenantId) {
+        localStorage.setItem('tenantId', response.tenantId)
+      }
 
       await fetchCurrentUser()
 
       void router.replace(returnTarget)
     }
   } catch (err: unknown) {
-    const apiError = err as { response?: { data?: { message?: string } } }
-    error.value = apiError.response?.data?.message || `Не удалось выполнить вход через ${provider.displayName}.`
+    error.value = extractErrorMessage(err, `Не удалось выполнить вход через ${provider.displayName}.`)
   }
 })
 </script>

@@ -11,8 +11,10 @@ import { REDIRECT_STORAGE_KEY } from '@/utils/redirect'
 let postMock: ReturnType<typeof vi.fn>
 let fetchCurrentUserMock: ReturnType<typeof vi.fn>
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: () => ({ post: postMock }),
+vi.mock('@/services/api', () => ({
+  authApi: {
+    completeOAuthCallback: (...args: unknown[]) => postMock(...args),
+  },
 }))
 
 vi.mock('@/composables/useCurrentUser', () => ({

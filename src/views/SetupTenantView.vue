@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { useApi, extractErrorMessage } from '@/composables/useApi'
+import { authApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { resolveRedirectTarget, DEFAULT_REDIRECT } from '@/utils/redirect'
 import { readPendingInvitationToken } from '@/utils/pendingInvitation'
 import CreateTenantForm from '@/components/auth/CreateTenantForm.vue'
 
 const router = useRouter()
-const { post } = useApi()
 
 const tenantName = ref('')
 const loading = ref(false)
@@ -42,10 +42,7 @@ const handleSetup = async () => {
   error.value = ''
 
   try {
-    // userId is now extracted from JWT token by backend
-    const response = await post('/api/auth/create-tenant', {
-      tenantName: tenantName.value.trim()
-    })
+    const response = await authApi.createTenant(tenantName.value.trim())
 
     localStorage.setItem('accessToken', response.accessToken)
     localStorage.setItem('tenantId', response.tenantId)

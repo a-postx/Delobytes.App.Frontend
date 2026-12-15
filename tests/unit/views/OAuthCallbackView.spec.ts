@@ -11,11 +11,13 @@ import {
 
 // ── Mocks ────────────────────────────────────────────────────────────────────
 
-let useApiMock: () => { post: ReturnType<typeof vi.fn> }
+let oauthCallbackMock: ReturnType<typeof vi.fn>
 let useCurrentUserMock: () => { fetchCurrentUser: ReturnType<typeof vi.fn> }
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: () => useApiMock(),
+vi.mock('@/services/api', () => ({
+  authApi: {
+    completeOAuthCallback: (...args: unknown[]) => oauthCallbackMock(...args),
+  },
 }))
 
 vi.mock('@/composables/useCurrentUser', () => ({
@@ -87,7 +89,7 @@ describe('OAuthCallbackView', () => {
     sessionStorage.clear()
     localStorage.clear()
 
-    useApiMock = () => ({ post: vi.fn() })
+    oauthCallbackMock = vi.fn()
     useCurrentUserMock = () => ({ fetchCurrentUser: vi.fn() })
   })
 
@@ -150,7 +152,7 @@ describe('OAuthCallbackView', () => {
 
     it('показывает индикатор загрузки до ответа бэкенда', async () => {
       const postMock = vi.fn(() => new Promise(() => { /* never resolves */ }))
-      useApiMock = () => ({ post: postMock })
+      oauthCallbackMock = postMock
 
       sessionStorage.setItem(provider.stateStorageKey, 'valid-state')
       setQueryParams({ code: 'code', state: 'valid-state' })
@@ -172,7 +174,7 @@ describe('OAuthCallbackView', () => {
         tenantId: `tenant-${provider.id}`,
         requiresTenantSetup: false,
       })
-      useApiMock = () => ({ post: postMock })
+      oauthCallbackMock = postMock
 
       const fetchMock = vi.fn().mockResolvedValue(undefined)
       useCurrentUserMock = () => ({ fetchCurrentUser: fetchMock })
@@ -197,7 +199,7 @@ describe('OAuthCallbackView', () => {
         tenantId: 't',
         requiresTenantSetup: false,
       })
-      useApiMock = () => ({ post: postMock })
+      oauthCallbackMock = postMock
 
       const fetchMock = vi.fn().mockResolvedValue(undefined)
       useCurrentUserMock = () => ({ fetchCurrentUser: fetchMock })
@@ -209,7 +211,7 @@ describe('OAuthCallbackView', () => {
       await flushPromises()
 
       expect(postMock).toHaveBeenCalledOnce()
-      expect(postMock).toHaveBeenCalledWith(provider.apiPath, {
+      expect(postMock).toHaveBeenCalledWith(provider.id, {
         code: `${provider.id}-code`,
         redirectUri: `http://localhost:3000${provider.callbackPath}`,
       })
@@ -221,7 +223,7 @@ describe('OAuthCallbackView', () => {
         userId: 'new-user',
         requiresTenantSetup: true,
       })
-      useApiMock = () => ({ post: postMock })
+      oauthCallbackMock = postMock
 
       sessionStorage.setItem(provider.stateStorageKey, 'st')
       setQueryParams({ code: 'code', state: 'st' })
@@ -239,7 +241,7 @@ describe('OAuthCallbackView', () => {
         tenantId: null,
         requiresTenantSetup: true,
       })
-      useApiMock = () => ({ post: postMock })
+      oauthCallbackMock = postMock
 
       sessionStorage.setItem(provider.stateStorageKey, 'st')
       sessionStorage.setItem('pendingInvitationToken', `invite-${provider.id}`)
@@ -257,7 +259,7 @@ describe('OAuthCallbackView', () => {
       const postMock = vi.fn().mockRejectedValue({
         response: { data: { message: 'Провайдер недоступен' } },
       })
-      useApiMock = () => ({ post: postMock })
+      oauthCallbackMock = postMock
 
       sessionStorage.setItem(provider.stateStorageKey, 'st')
       setQueryParams({ code: 'code', state: 'st' })
@@ -270,7 +272,7 @@ describe('OAuthCallbackView', () => {
 
     it('показывает запасное сообщение, если бэкенд не вернул текст', async () => {
       const postMock = vi.fn().mockRejectedValue(new Error('Network Error'))
-      useApiMock = () => ({ post: postMock })
+      oauthCallbackMock = postMock
 
       sessionStorage.setItem(provider.stateStorageKey, 'st')
       setQueryParams({ code: 'code', state: 'st' })

@@ -1,11 +1,24 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import type { ComputedRef } from 'vue'
 import { apiClient, healthApi } from '@/services/api'
-import { useApi } from '@/composables/useApi'
+import { useApiCall } from '@/composables/useApiCall'
+import { failureMessage } from '@/composables/useApiFailureCopy'
+import type { HealthStatus } from '@/types'
 
-const { data: statusResult, loading: statusLoading, error: statusError, execute } = useApi()
+const {
+  data: statusResult,
+  loading: statusLoading,
+  error: statusError,
+  executeSafe,
+} = useApiCall<HealthStatus>({ showErrorToast: false })
 
-const testStatus = async () => {
-  await execute(() => healthApi.checkStatus())
+const statusErrorText: ComputedRef<string | null> = computed<string | null>(() =>
+  statusError.value ? failureMessage(statusError.value) : null,
+)
+
+const testStatus = async (): Promise<void> => {
+  await executeSafe(() => healthApi.checkStatus())
 }
 </script>
 
@@ -31,14 +44,14 @@ const testStatus = async () => {
     </div>
 
     <div
-      v-if="statusError"
+      v-if="statusErrorText"
       class="mb-4 p-4 bg-red-50 border border-red-200 rounded"
     >
       <p class="text-red-800 font-semibold">
         Error:
       </p>
       <p class="text-red-600">
-        {{ statusError }}
+        {{ statusErrorText }}
       </p>
     </div>
 

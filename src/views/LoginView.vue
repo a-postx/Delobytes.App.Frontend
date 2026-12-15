@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useApi, extractErrorCode } from '@/composables/useApi'
+import { authApi } from '@/services/api'
+import { toApiError } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { resolveRedirectTarget, rememberRedirect } from '@/utils/redirect'
 import { readPendingInvitationToken } from '@/utils/pendingInvitation'
@@ -13,7 +14,6 @@ const EMAIL_CONFIRMATION_REQUIRED_CODE = 'identity.user.email_confirmation_requi
 
 const route = useRoute()
 const router = useRouter()
-const { post } = useApi()
 const { fetchCurrentUser } = useCurrentUser()
 
 const email = ref('')
@@ -40,10 +40,7 @@ const handleLogin = async () => {
   confirmationRequired.value = false
 
   try {
-    const response = await post('/api/auth/login', {
-      email: email.value,
-      password: password.value
-    })
+    const response = await authApi.login(email.value, password.value)
 
     if (response.requiresTenantSetup) {
       localStorage.setItem('accessToken', response.accessToken)
@@ -52,7 +49,9 @@ const handleLogin = async () => {
     } else {
       localStorage.setItem('accessToken', response.accessToken)
       localStorage.setItem('userId', response.userId)
-      localStorage.setItem('tenantId', response.tenantId)
+      if (response.tenantId) {
+        localStorage.setItem('tenantId', response.tenantId)
+      }
 
       await fetchCurrentUser()
 
@@ -65,12 +64,12 @@ const handleLogin = async () => {
       }
     }
   } catch (err: unknown) {
-    const apiError = err as { response?: { data?: { message?: string } } }
-    error.value = apiError.response?.data?.message || 'Неверный email или пароль.'
+    const apiError = toApiError(err, 'Неверный email или пароль.')
+    error.value = apiError.message
 
     // Аккаунт существует и пароль верный, но срок подтверждения адреса истёк.
     // Токен не сохраняется: сессии не было.
-    if (extractErrorCode(err) === EMAIL_CONFIRMATION_REQUIRED_CODE) {
+    if (apiError.code === EMAIL_CONFIRMATION_REQUIRED_CODE) {
       confirmationRequired.value = true
     }
   } finally {

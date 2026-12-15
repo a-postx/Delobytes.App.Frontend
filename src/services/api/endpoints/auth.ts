@@ -14,7 +14,56 @@ export interface RegisterResponse {
   emailConfirmationRequired: boolean
 }
 
+export interface LoginResponse {
+  accessToken: string
+  userId: string
+  tenantId: string | null
+  requiresTenantSetup: boolean
+}
+
+export interface OAuthCallbackRequest {
+  code: string
+  redirectUri: string
+}
+
+export interface CreateTenantResponse {
+  accessToken: string
+  tenantId: string
+}
+
+export type OAuthProviderId = 'google' | 'yandex'
+
 export const authApi = {
+  login: async (email: string, password: string): Promise<LoginResponse> => {
+    const response = await axiosInstance.post<LoginResponse>('/api/auth/login', {
+      email,
+      password,
+    })
+
+    return response.data
+  },
+
+  completeOAuthCallback: async (
+    provider: OAuthProviderId,
+    request: OAuthCallbackRequest,
+  ): Promise<LoginResponse> => {
+    const response = await axiosInstance.post<LoginResponse>(
+      `/api/auth/${provider}/callback`,
+      request,
+    )
+
+    return response.data
+  },
+
+  createTenant: async (tenantName: string): Promise<CreateTenantResponse> => {
+    const response = await axiosInstance.post<CreateTenantResponse>(
+      '/api/auth/create-tenant',
+      { tenantName },
+    )
+
+    return response.data
+  },
+
   register: async (email: string, password: string): Promise<RegisterResponse> => {
     const response = await axiosInstance.post<RegisterResponse>('/api/auth/register', {
       email,

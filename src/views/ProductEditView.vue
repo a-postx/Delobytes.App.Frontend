@@ -18,7 +18,7 @@ import SaveBar from '@/components/draft/SaveBar.vue'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { toast } from 'vue-sonner'
 import { catalogProductsApi } from '@/services/api'
-import { extractErrorCode, extractErrorMessage } from '@/composables/useApi'
+import { toApiError } from '@/services/api/errors'
 import { describeFailure, failureMessage } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import { useAsyncResource } from '@/composables/useAsyncResource'
@@ -146,19 +146,14 @@ const loadProduct = async (): Promise<void> => {
   try {
     product.value = await catalogProductsApi.getById(productId.value)
   } catch (error: unknown) {
-    const status: number = (error as { response?: { status?: number } })?.response?.status ?? 0
+    const apiError: ApiError = toApiError(error, FALLBACK_LOAD_MESSAGE)
 
     // Бэкенд сообщает об отсутствии товара через 404: это состояние страницы, а не сбой загрузки.
-    if (status === 404) {
+    if (apiError.status === 404) {
       notFound.value = true
       return
     }
 
-    const apiError: ApiError = {
-      code: extractErrorCode(error) ?? 'common.unexpected_error',
-      message: extractErrorMessage(error, FALLBACK_LOAD_MESSAGE),
-      status,
-    }
     loadError.value = describeFailure(apiError, FALLBACK_LOAD_MESSAGE)
     toast.error(apiError.message)
   } finally {

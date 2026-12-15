@@ -49,7 +49,7 @@ import type {
 } from '@/types/bom'
 import { COMPONENT_CATEGORY_LABELS } from '@/types/bom'
 import { useCurrentUser } from '@/composables/useCurrentUser'
-import { extractErrorMessage } from '@/composables/useApi'
+import { extractErrorMessage } from '@/services/api/errors'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { useBomChanges } from '@/composables/useBomChanges'

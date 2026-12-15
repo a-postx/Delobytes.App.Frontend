@@ -16,12 +16,6 @@ vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: () => ({ canWrite: computed(() => true) }),
 }))
 
-vi.mock('@/composables/useApi', () => ({
-  extractErrorCode: () => undefined,
-  extractErrorMessage: (error: any, fallback: string): string =>
-    error?.response?.data?.message || fallback,
-}))
-
 vi.mock('@/composables/useApiFailureCopy', () => ({
   describeFailure: () => ({ title: 'err', description: 'err' }),
 }))

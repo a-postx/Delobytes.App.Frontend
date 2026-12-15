@@ -1,5 +1,5 @@
 import { ref, readonly } from 'vue'
-import { extractErrorCode, extractErrorMessage, extractFieldErrors } from '@/composables/useApi'
+import { toApiError } from '@/services/api/errors'
 import { useNotification } from '@/composables/useNotification'
 import { failureMessage } from '@/composables/useApiFailureCopy'
 import type { ApiError } from '@/types/errors'
@@ -64,23 +64,6 @@ export function useApiCall<T>(options: UseApiCallOptions = {}) {
   const data = ref<T | null>(null)
 
   /**
-   * Преобразует исключение в ApiError.
-   *
-   * `status: 0` — ответ не получен (сеть, таймаут, DNS, CORS). Подставлять сюда 500 нельзя:
-   * именно это превращало недоступный сервер в «ошибку сервера» и мешало различать их в текстах.
-   */
-  function toApiError(err: unknown): ApiError {
-    const responseStatus: number | undefined = (err as { response?: { status?: number } })?.response?.status
-
-    return {
-      code: extractErrorCode(err) ?? 'common.unexpected_error',
-      message: extractErrorMessage(err, fallbackMessage),
-      status: responseStatus ?? 0,
-      errors: extractFieldErrors(err) ?? undefined,
-    }
-  }
-
-  /**
    * Выполняет API-вызов с автоматической обработкой ошибок
    * @param apiCall Функция, выполняющая запрос к API
    * @returns Результат вызова или null при ошибке
@@ -96,7 +79,7 @@ export function useApiCall<T>(options: UseApiCallOptions = {}) {
       data.value = result
       return result
     } catch (err: unknown) {
-      const apiError: ApiError = toApiError(err)
+      const apiError: ApiError = toApiError(err, fallbackMessage)
 
       error.value = apiError
 

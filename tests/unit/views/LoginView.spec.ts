@@ -6,10 +6,10 @@ import LoginView from '@/views/LoginView.vue'
 const postMock = vi.fn()
 const fetchCurrentUserMock = vi.fn()
 
-vi.mock('@/composables/useApi', () => ({
-  useApi: () => ({ post: (...args: unknown[]) => postMock(...args) }),
-  extractErrorCode: (error: unknown) =>
-    (error as { response?: { data?: { code?: string } } })?.response?.data?.code ?? null,
+vi.mock('@/services/api', () => ({
+  authApi: {
+    login: (...args: unknown[]) => postMock(...args),
+  },
 }))
 
 vi.mock('@/composables/useCurrentUser', () => ({
