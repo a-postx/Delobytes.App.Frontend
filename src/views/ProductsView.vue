@@ -1,28 +1,7 @@
 ﻿<script setup lang="ts">
 import { ref, onMounted, computed, watch, onUnmounted, h } from 'vue'
-import type { ComputedRef } from 'vue'
-import { Plus, Trash2, Archive, Undo2, Package, MoreHorizontal, X as XIcon, Download } from 'lucide-vue-next'
-import {
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  AlertDialogRoot,
-  AlertDialogPortal,
-} from 'reka-ui'
-import {
-  AlertDialogOverlay,
-  AlertDialogContent,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog'
+import type { ComputedRef, Ref } from 'vue'
+import { Plus, Trash2, Archive, Undo2, Package, MoreHorizontal, Download, AlertTriangle } from 'lucide-vue-next'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -30,42 +9,32 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Label } from '@/components/ui/label'
-import { Badge } from '@/components/ui/badge'
-import { Spinner } from '@/components/ui/spinner'
 import { StatusFilter } from '@/components/ui/status-filter'
 import { SearchInput } from '@/components/ui/search-input'
 import {
   DATA_GRID_PAGE_SIZES,
   DataGrid,
   type ColumnDef,
-  type DataGridPaginationState,
   type RowSelectionState,
-  type SortingState,
   type VisibilityState,
 } from '@/components/ui/data-grid'
 import ProductStatusBadge from '@/components/products/ProductStatusBadge.vue'
 import ProductChannelBadges from '@/components/products/ProductChannelBadges.vue'
+import ProductCreateDialog from '@/components/products/ProductCreateDialog.vue'
+import ConfirmActionDialog from '@/components/draft/ConfirmActionDialog.vue'
 import { toast } from 'vue-sonner'
 import { catalogProductsApi, integrationsApi } from '@/services/api'
-import type {
-  ProductItem,
-  ProductSortKey,
-  CreateProductRequest,
-  ProductBarcode,
-  PackingUnit,
-} from '@/types/products'
+import type { ProductItem, ProductSortKey } from '@/types/products'
 import type { Connection } from '@/types'
 import { ProductStatus, PRODUCT_SORT_KEYS, isProductSortKey } from '@/types/products'
+import { useColumnVisibilityPreference } from '@/composables/useColumnVisibilityPreference'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useServerListQuery } from '@/composables/useServerListQuery'
+import { useServerListGrid } from '@/composables/useServerListGrid'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { X } from 'lucide-vue-next'
 
 const { canWrite } = useCurrentUser()
 const router = useRouter()
@@ -154,90 +123,15 @@ const isSaving = ref<boolean>(false)
 const isDeleting = ref<boolean>(false)
 const deletingProductIds = ref<Set<string>>(new Set())
 
-const columnVisibility = ref<VisibilityState>({})
+const columnVisibility: Ref<VisibilityState> = useColumnVisibilityPreference('delobytes.products.columns')
 const rowSelection = ref<RowSelectionState>({})
 
-/**
- * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
- * и порядка у него нет, иначе Back показал бы не то, что записано в адресе.
- */
-const paginationModel = computed<DataGridPaginationState>(() => ({
-  pageIndex: list.page.value - 1,
-  pageSize: list.pageSize.value,
-}))
-
-const sortingModel = computed<SortingState>(() => [
-  { id: list.sort.value, desc: list.direction.value === 'desc' },
-])
-
-const handlePaginationChange = (next: DataGridPaginationState): void => {
-  list.setPage(next.pageIndex + 1, next.pageSize)
-}
-
-const handleSortingChange = (next: SortingState): void => {
-  const first = next[0]
-  if (first === undefined || !isProductSortKey(first.id)) {
-    return
-  }
-
-  list.setSort(first.id, first.desc ? 'desc' : 'asc')
-}
-
-const COLUMN_VISIBILITY_KEY = 'delobytes.products.columns'
-
-const readStoredColumnVisibility = (): VisibilityState => {
-  try {
-    const raw = localStorage.getItem(COLUMN_VISIBILITY_KEY)
-    if (!raw) {
-      return {}
-    }
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {}
-    }
-    return parsed as VisibilityState
-  } catch {
-    // Повреждённое значение в хранилище не должно ломать страницу: откатываемся к умолчаниям.
-    return {}
-  }
-}
-
-columnVisibility.value = readStoredColumnVisibility()
-
-watch(columnVisibility, (value: VisibilityState) => {
-  localStorage.setItem(COLUMN_VISIBILITY_KEY, JSON.stringify(value))
-}, { deep: true })
-
-// Поля ввода всегда дают строку, поэтому габариты в форме — это PackingUnit
-// с текстовыми значениями; числами они становятся на отправке.
-type PackingUnitForm = {
-  [K in keyof Required<PackingUnit>]: string
-}
-
-interface FormData {
-  sku: string
-  name: string
-  description: string
-  barcodes: ProductBarcode[]
-  packingUnit: PackingUnitForm
-}
-
-const emptyForm = (): FormData => ({
-  sku: '',
-  name: '',
-  description: '',
-  barcodes: [],
-  packingUnit: {
-    lengthCm: '',
-    widthCm: '',
-    heightCm: '',
-    weightKg: ''
-  }
-})
-
-const form = ref<FormData>(emptyForm())
-
-const newBarcode = ref({ value: '', type: '', isDefault: false })
+const {
+  paginationModel,
+  sortingModel,
+  handlePaginationChange,
+  handleSortingChange,
+} = useServerListGrid(list, isProductSortKey)
 
 let pollingInterval: number | null = null
 
@@ -518,9 +412,11 @@ onUnmounted(() => {
 })
 
 const openCreate = (): void => {
-  form.value = emptyForm()
-  newBarcode.value = { value: '', type: '', isDefault: false }
   createDialogOpen.value = true
+}
+
+const handleProductCreated = async (): Promise<void> => {
+  await list.reload()
 }
 
 const openDelete = (item: ProductItem): void => {
@@ -536,59 +432,6 @@ const openArchive = (item: ProductItem): void => {
 const openRestore = (item: ProductItem): void => {
   restoreTarget.value = item
   restoreDialogOpen.value = true
-}
-
-const addBarcode = (): void => {
-  if (!newBarcode.value.value.trim()) {
-    toast.error('Введите значение баркода')
-    return
-  }
-  form.value.barcodes.push({ ...newBarcode.value })
-  newBarcode.value = { value: '', type: '', isDefault: false }
-}
-
-const removeBarcode = (index: number): void => {
-  form.value.barcodes.splice(index, 1)
-}
-
-const handleCreate = async (): Promise<void> => {
-  if (!form.value.sku.trim()) { toast.error('Введите SKU'); return }
-  if (!form.value.name.trim()) { toast.error('Введите название'); return }
-
-  isSaving.value = true
-  try {
-    const payload: CreateProductRequest = {
-      sku: form.value.sku.trim(),
-      name: form.value.name.trim(),
-      description: form.value.description.trim() || undefined,
-    }
-
-    if (form.value.barcodes.length > 0) {
-      payload.barcodes = form.value.barcodes.map(b => ({
-        value: b.value.trim(),
-        type: b.type?.trim() || undefined,
-        isDefault: b.isDefault
-      }))
-    }
-
-    if (form.value.packingUnit.lengthCm && form.value.packingUnit.widthCm && form.value.packingUnit.heightCm) {
-      payload.packingUnit = {
-        lengthCm: parseFloat(form.value.packingUnit.lengthCm),
-        widthCm: parseFloat(form.value.packingUnit.widthCm),
-        heightCm: parseFloat(form.value.packingUnit.heightCm),
-        weightKg: form.value.packingUnit.weightKg ? parseFloat(form.value.packingUnit.weightKg) : undefined
-      }
-    }
-
-    await catalogProductsApi.create(payload)
-    toast.success('Товар добавлен')
-    createDialogOpen.value = false
-    await list.reload()
-  } catch {
-    toast.error('Не удалось создать товар')
-  } finally {
-    isSaving.value = false
-  }
 }
 
 const handleDelete = async (): Promise<void> => {
@@ -644,9 +487,6 @@ const handleRestore = async (): Promise<void> => {
   }
 }
 
-const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[560px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto'
-const fieldClass = 'flex flex-col gap-1'
-const inputClass = 'mt-1'
 </script>
 
 <template>
@@ -767,310 +607,48 @@ const inputClass = 'mt-1'
       -->
     </DataGrid>
 
-    <!-- Create Dialog -->
-    <DialogRoot v-model:open="createDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <div class="flex items-start justify-between mb-4">
-            <div>
-              <DialogTitle class="text-lg font-semibold">
-                Добавить товар
-              </DialogTitle>
-              <DialogDescription class="text-sm text-muted-foreground mt-1">
-                Создайте новый товар в каталоге
-              </DialogDescription>
-            </div>
-            <DialogClose as-child>
-              <Button
-                variant="ghost"
-                size="sm"
-                class="size-8 p-0"
-              >
-                <X class="size-4" />
-              </Button>
-            </DialogClose>
-          </div>
+    <ProductCreateDialog
+      v-model:open="createDialogOpen"
+      @created="handleProductCreated"
+    />
 
-          <div class="flex flex-col gap-4">
-            <div :class="fieldClass">
-              <Label for="create-sku">SKU *</Label>
-              <Input 
-                id="create-sku" 
-                v-model="form.sku" 
-                placeholder="PROD-001" 
-                :class="inputClass"
-              />
-            </div>
+    <ConfirmActionDialog
+      v-model:open="deleteDialogOpen"
+      title="Удалить товар?"
+      confirm-label="Удалить"
+      loading-label="Удаление..."
+      :loading="isDeleting"
+      variant="destructive"
+      :icon="AlertTriangle"
+      @confirm="handleDelete"
+    >
+      Вы действительно хотите удалить товар <strong>{{ deleteTarget?.name }}</strong>?
+      <br>
+      Система проверит историю продаж. Если товар продавался, удаление будет отклонено.
+    </ConfirmActionDialog>
 
-            <div :class="fieldClass">
-              <Label for="create-name">Название *</Label>
-              <Input 
-                id="create-name" 
-                v-model="form.name" 
-                placeholder="Название товара" 
-                :class="inputClass"
-              />
-            </div>
+    <ConfirmActionDialog
+      v-model:open="archiveDialogOpen"
+      title="Архивировать товар?"
+      confirm-label="Архивировать"
+      loading-label="Архивирование..."
+      :loading="isSaving"
+      :icon="Archive"
+      @confirm="handleArchive"
+    >
+      Товар <strong>{{ archiveTarget?.name }}</strong> будет перемещён в архив.
+    </ConfirmActionDialog>
 
-            <div :class="fieldClass">
-              <Label for="create-description">Описание</Label>
-              <Textarea 
-                id="create-description" 
-                v-model="form.description" 
-                placeholder="Краткое описание" 
-                :rows="3"
-                :class="inputClass"
-              />
-            </div>
-
-            <div :class="fieldClass">
-              <Label>Баркоды товара</Label>
-              <div class="flex flex-col gap-2 mt-1">
-                <div
-                  v-if="form.barcodes.length > 0"
-                  class="flex flex-col gap-2 mb-2"
-                >
-                  <div 
-                    v-for="(barcode, idx) in form.barcodes" 
-                    :key="idx"
-                    class="flex items-center gap-2 p-2 bg-muted rounded-md"
-                  >
-                    <Badge
-                      variant="secondary"
-                      class="flex-shrink-0"
-                    >
-                      {{ barcode.value }}
-                    </Badge>
-                    <span
-                      v-if="barcode.type"
-                      class="text-xs text-muted-foreground"
-                    >{{ barcode.type }}</span>
-                    <Button 
-                      variant="ghost" 
-                      size="icon" 
-                      class="size-6 ml-auto" 
-                      @click="removeBarcode(idx)"
-                    >
-                      <XIcon class="size-3" />
-                    </Button>
-                  </div>
-                </div>
-                <div class="flex gap-2">
-                  <Input 
-                    v-model="newBarcode.value" 
-                    placeholder="Значение баркода" 
-                    class="flex-1"
-                  />
-                  <Input 
-                    v-model="newBarcode.type" 
-                    placeholder="Тип (опц.)" 
-                    class="w-32"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    @click="addBarcode"
-                  >
-                    <Plus class="size-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <div :class="fieldClass">
-              <Label>Габариты упаковки (см, кг)</Label>
-              <div class="flex gap-2 mt-1">
-                <Input 
-                  v-model="form.packingUnit.lengthCm" 
-                  placeholder="Длина" 
-                  type="number" 
-                  step="0.01"
-                />
-                <Input 
-                  v-model="form.packingUnit.widthCm" 
-                  placeholder="Ширина" 
-                  type="number" 
-                  step="0.01"
-                />
-              </div>
-              <div class="flex gap-2 mt-1">
-                <Input 
-                  v-model="form.packingUnit.heightCm" 
-                  placeholder="Высота" 
-                  type="number" 
-                  step="0.01"
-                />
-                <Input 
-                  v-model="form.packingUnit.weightKg" 
-                  placeholder="Вес" 
-                  type="number" 
-                  step="0.01"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="flex justify-end gap-3 mt-6">
-            <DialogClose as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </DialogClose>
-            <Button
-              :disabled="isSaving"
-              @click="handleCreate"
-            >
-              <Spinner
-                v-if="isSaving"
-                class="mr-2"
-              />
-              {{ isSaving ? 'Сохранение...' : 'Создать' }}
-            </Button>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- Delete Dialog -->
-    <AlertDialogRoot v-model:open="deleteDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[480px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
-          <div class="flex flex-col gap-4">
-            <div class="flex items-start gap-3">
-              <div class="mt-1">
-                <AlertTriangle class="size-5 text-destructive" />
-              </div>
-              <div class="flex-1">
-                <AlertDialogTitle class="text-lg font-semibold">
-                  Удалить товар?
-                </AlertDialogTitle>
-                <AlertDialogDescription class="text-sm text-muted-foreground mt-2">
-                  Вы действительно хотите удалить товар <strong>{{ deleteTarget?.name }}</strong>?
-                  <br>
-                  Система проверит историю продаж. Если товар продавался, удаление будет отклонено.
-                </AlertDialogDescription>
-              </div>
-            </div>
-            <div class="flex justify-end gap-3 mt-2">
-              <AlertDialogCancel as-child>
-                <Button
-                  variant="outline"
-                  :disabled="isDeleting"
-                >
-                  Отмена
-                </Button>
-              </AlertDialogCancel>
-              <AlertDialogAction as-child>
-                <Button
-                  variant="destructive"
-                  :disabled="isDeleting"
-                  @click="handleDelete"
-                >
-                  <Spinner
-                    v-if="isDeleting"
-                    class="mr-2"
-                  />
-                  {{ isDeleting ? 'Удаление...' : 'Удалить' }}
-                </Button>
-              </AlertDialogAction>
-            </div>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
-
-    <!-- Archive Dialog -->
-    <AlertDialogRoot v-model:open="archiveDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[480px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
-          <div class="flex flex-col gap-4">
-            <div class="flex items-start gap-3">
-              <div class="mt-1">
-                <Archive class="size-5 text-muted-foreground" />
-              </div>
-              <div class="flex-1">
-                <AlertDialogTitle class="text-lg font-semibold">
-                  Архивировать товар?
-                </AlertDialogTitle>
-                <AlertDialogDescription class="text-sm text-muted-foreground mt-2">
-                  Товар <strong>{{ archiveTarget?.name }}</strong> будет перемещён в архив.
-                </AlertDialogDescription>
-              </div>
-            </div>
-            <div class="flex justify-end gap-3 mt-2">
-              <AlertDialogCancel as-child>
-                <Button
-                  variant="outline"
-                  :disabled="isSaving"
-                >
-                  Отмена
-                </Button>
-              </AlertDialogCancel>
-              <AlertDialogAction as-child>
-                <Button
-                  :disabled="isSaving"
-                  @click="handleArchive"
-                >
-                  <Spinner
-                    v-if="isSaving"
-                    class="mr-2"
-                  />
-                  {{ isSaving ? 'Архивирование...' : 'Архивировать' }}
-                </Button>
-              </AlertDialogAction>
-            </div>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
-
-    <!-- Restore Dialog -->
-    <AlertDialogRoot v-model:open="restoreDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[85vh] w-[90vw] max-w-[480px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
-          <div class="flex flex-col gap-4">
-            <div class="flex items-start gap-3">
-              <div class="mt-1">
-                <Undo2 class="size-5 text-muted-foreground" />
-              </div>
-              <div class="flex-1">
-                <AlertDialogTitle class="text-lg font-semibold">
-                  Восстановить товар?
-                </AlertDialogTitle>
-                <AlertDialogDescription class="text-sm text-muted-foreground mt-2">
-                  Товар <strong>{{ restoreTarget?.name }}</strong> будет возвращён в активные.
-                </AlertDialogDescription>
-              </div>
-            </div>
-            <div class="flex justify-end gap-3 mt-2">
-              <AlertDialogCancel as-child>
-                <Button
-                  variant="outline"
-                  :disabled="isSaving"
-                >
-                  Отмена
-                </Button>
-              </AlertDialogCancel>
-              <AlertDialogAction as-child>
-                <Button
-                  :disabled="isSaving"
-                  @click="handleRestore"
-                >
-                  <Spinner
-                    v-if="isSaving"
-                    class="mr-2"
-                  />
-                  {{ isSaving ? 'Восстановление...' : 'Восстановить' }}
-                </Button>
-              </AlertDialogAction>
-            </div>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
+    <ConfirmActionDialog
+      v-model:open="restoreDialogOpen"
+      title="Восстановить товар?"
+      confirm-label="Восстановить"
+      loading-label="Восстановление..."
+      :loading="isSaving"
+      :icon="Undo2"
+      @confirm="handleRestore"
+    >
+      Товар <strong>{{ restoreTarget?.name }}</strong> будет возвращён в активные.
+    </ConfirmActionDialog>
   </div>
 </template>

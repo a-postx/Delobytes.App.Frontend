@@ -9,72 +9,39 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Badge } from '@/components/ui/badge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  AlertDialogRoot,
-  AlertDialogPortal,
-  AlertDialogOverlay,
-  AlertDialogContent,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import TaxProfileFormDialog from '@/components/features/TaxProfileFormDialog.vue'
+import ConfirmActionDialog from '@/components/draft/ConfirmActionDialog.vue'
 import { usePermissions } from '@/composables/usePermissions'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useApiCall } from '@/composables/useApiCall'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
-import {
-  TAX_REGIME_OPTIONS,
-  TaxRegime,
-  tenantTaxProfilesApi,
-} from '@/services/api'
+import { tenantTaxProfilesApi } from '@/services/api'
 import type {
-  CreateTenantTaxProfileRequest,
-  CreateTenantTaxProfileResponse,
   GetTenantTaxProfilesResponse,
   TenantTaxProfileItem,
 } from '@/services/api'
 import { VatType } from '@/types'
 import { toast } from 'vue-sonner'
+import {
+  dayBefore,
+  formatValidFrom,
+  regimeLabel,
+  vatMeta,
+} from '@/components/features/taxProfileFormat'
 
 const { canEditTenantSettings } = usePermissions()
-
-const VAT_TYPE_OPTIONS: { value: VatType; label: string }[] = [
-  { value: VatType.None, label: 'Без НДС' },
-  { value: VatType.Five, label: '5%' },
-  { value: VatType.Seven, label: '7%' },
-]
 
 const items: Ref<TenantTaxProfileItem[]> = ref([])
 const activeId: Ref<string | null> = ref(null)
 const nextValidFrom: Ref<string | null> = ref(null)
 const deletableId: Ref<string | null> = ref(null)
 const isLoading: Ref<boolean> = ref(true)
-const isSaving: Ref<boolean> = ref(false)
 const isDeleting: Ref<boolean> = ref(false)
 
 const historyOpen: Ref<boolean> = ref(false)
@@ -89,74 +56,11 @@ function today(): string {
   return getTenantTodayIso()
 }
 
-const form = ref<{
-  regime: TaxRegime
-  ratePercent: string | number
-  vat: VatType
-  validFrom: string
-}>({
-  regime: TaxRegime.UsnIncome,
-  ratePercent: '',
-  vat: VatType.None,
-  validFrom: today(),
-})
-
-const vatLabel = (vat: VatType): string =>
-  VAT_TYPE_OPTIONS.find((option) => option.value === vat)?.label ?? '—'
-
-const vatMeta = (vat: VatType): string =>
-  vat === VatType.None ? 'Без НДС' : `ННДС ${vatLabel(vat)}`
-
-const regimeLabel = (regime: TaxRegime): string =>
-  TAX_REGIME_OPTIONS.find((option) => option.value === regime)?.label ?? '—'
-
-const parseIsoDate = (value: string): Date | null => {
-  const [year, month, day] = value.split('-')
-
-  if (!year || !month || !day) {
-    return null
-  }
-
-  const date = new Date(Number(year), Number(month) - 1, Number(day))
-
-  return Number.isNaN(date.getTime()) ? null : date
-}
-
-const formatValidFrom = (value: string): string => {
-  const date: Date | null = parseIsoDate(value)
-
-  return date ? date.toLocaleDateString('ru-RU') : value
-}
-
-/**
- * День перед датой из ISO-строки: версия действует до начала следующей,
- * поэтому конец периода в истории — это день перед её `validFrom`.
- */
-const dayBefore = (value: string): string => {
-  const date: Date | null = parseIsoDate(value)
-
-  if (!date) {
-    return value
-  }
-
-  date.setDate(date.getDate() - 1)
-
-  const year: number = date.getFullYear()
-  const month: string = String(date.getMonth() + 1).padStart(2, '0')
-  const day: string = String(date.getDate()).padStart(2, '0')
-
-  return `${year}-${month}-${day}`
-}
-
 const {
   executeSafe: fetchProfiles,
   error: fetchError,
 } = useApiCall<GetTenantTaxProfilesResponse>({
   fallbackMessage: 'Не удалось загрузить налоговые настройки',
-})
-
-const { execute: createProfile } = useApiCall<CreateTenantTaxProfileResponse>({
-  fallbackMessage: 'Не удалось добавить ставку',
 })
 
 const { execute: removeProfile } = useApiCall({
@@ -269,13 +173,11 @@ const periodLabel = (item: TenantTaxProfileItem, index: number): string => {
 }
 
 const openCreate = (): void => {
-  form.value = {
-    regime: TaxRegime.UsnIncome,
-    ratePercent: '',
-    vat: VatType.None,
-    validFrom: nextValidFrom.value || today(),
-  }
   createDialogOpen.value = true
+}
+
+const handleDialogSaved = async (): Promise<void> => {
+  await loadItems()
 }
 
 const openDelete = (item: TenantTaxProfileItem): void => {
@@ -286,83 +188,6 @@ const openDelete = (item: TenantTaxProfileItem): void => {
   historyOpen.value = false
   deleteTarget.value = item
   deleteDialogOpen.value = true
-}
-
-/**
- * Ставка вводится в процентах: 6 — это 6 %, а не доля 0,06.
- *
- * Поле объявлено как type="number", поэтому v-model отдаёт уже число, а не строку:
- * строковые методы к нему неприменимы. Обрабатываем оба варианта.
- */
-const parseRate = (value: string | number): number | null => {
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value) || value < 0 || value > 100) {
-      return null
-    }
-
-    return value
-  }
-
-  const normalized: string = value.trim()
-
-  if (normalized === '') {
-    return null
-  }
-
-  const parsed: number = Number.parseFloat(normalized.replace(',', '.'))
-
-  if (Number.isNaN(parsed) || parsed < 0 || parsed > 100) {
-    return null
-  }
-
-  return parsed
-}
-
-const handleCreate = async (): Promise<void> => {
-  if (!canEditTenantSettings.value) {
-    return
-  }
-
-  if (!form.value.validFrom) {
-    toast.error('Укажите дату начала действия')
-    return
-  }
-
-  const rate: number | null = parseRate(form.value.ratePercent)
-
-  if (rate === null) {
-    toast.error('Ставка вводится в процентах и должна быть от 0 до 100')
-    return
-  }
-
-  const payload: CreateTenantTaxProfileRequest = {
-    regime: form.value.regime,
-    ratePercent: rate,
-    vat: form.value.vat,
-    validFrom: form.value.validFrom,
-  }
-
-  isSaving.value = true
-
-  try {
-    const result: CreateTenantTaxProfileResponse | null = await createProfile(
-      () => tenantTaxProfilesApi.create(payload),
-    )
-
-    // Дата не позже последней версии: решение принимает бэкенд, здесь только текст для человека.
-    if (result?.conflict) {
-      toast.error('Дата начала должна быть позже последней существующей версии')
-      return
-    }
-
-    toast.success('Ставка добавлена')
-    createDialogOpen.value = false
-    await loadItems()
-  } catch {
-    // Ошибка уже обработана в useApiCall
-  } finally {
-    isSaving.value = false
-  }
 }
 
 const handleDelete = async (): Promise<void> => {
@@ -384,18 +209,6 @@ const handleDelete = async (): Promise<void> => {
   }
 }
 
-const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[480px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto'
-const fieldClass = 'flex flex-col gap-1'
-const inputClass = 'mt-1'
-
-/**
- * Список Select рендерится в портал, то есть вне узла диалога. У него z-50, а оверлей
- * и контент диалога — z-[99] и z-[100], поэтому список уходит под них. Вдобавок
- * модальный диалог задаёт body { pointer-events: none } и возвращает их только
- * контенту диалога — на портал это не распространяется, и пункты не кликаются.
- * Поднимаем список выше диалога и явно включаем ему pointer-events.
- */
-const selectContentClass = 'z-[110] pointer-events-auto'
 </script>
 
 <template>
@@ -601,138 +414,23 @@ const selectContentClass = 'z-[110] pointer-events-auto'
       </p>
     </CardContent>
 
-    <!-- Создание версии -->
-    <DialogRoot v-model:open="createDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <DialogTitle class="text-lg font-semibold">
-            Новые ставки налогов
-          </DialogTitle>
-          <DialogDescription class="mt-1 text-sm text-muted-foreground">
-            Введите налоговый режим и применяемые ставки.
-          </DialogDescription>
+    <TaxProfileFormDialog
+      v-model:open="createDialogOpen"
+      :next-valid-from="nextValidFrom"
+      @saved="handleDialogSaved"
+    />
 
-          <div class="mt-4 flex flex-col gap-3">
-            <div :class="fieldClass">
-              <Label>Режим</Label>
-              <Select v-model="form.regime">
-                <SelectTrigger class="mt-1 w-full">
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent :class="selectContentClass">
-                  <SelectItem
-                    v-for="option in TAX_REGIME_OPTIONS"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div :class="fieldClass">
-              <Label>Ставка, %</Label>
-              <Input
-                v-model="form.ratePercent"
-                :class="inputClass"
-                type="number"
-                inputmode="decimal"
-                min="0"
-                max="100"
-                step="1"
-                placeholder=""
-              />
-            </div>
-
-            <div :class="fieldClass">
-              <Label>Невозвратный НДС</Label>
-              <Select v-model="form.vat">
-                <SelectTrigger class="mt-1 w-full">
-                  <SelectValue placeholder="—" />
-                </SelectTrigger>
-                <SelectContent :class="selectContentClass">
-                  <SelectItem
-                    v-for="option in VAT_TYPE_OPTIONS"
-                    :key="option.value"
-                    :value="option.value"
-                  >
-                    {{ option.label }}
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div :class="fieldClass">
-              <Label>Дата начала действия</Label>
-              <Input
-                v-model="form.validFrom"
-                :class="inputClass"
-                type="date"
-                :min="nextValidFrom ?? ''"
-              />
-              <p
-                v-if="nextValidFrom"
-                class="text-xs text-muted-foreground"
-              >
-                Доступны даты начиная с {{ formatValidFrom(nextValidFrom ?? '') }}: более ранняя дата изменила бы уже закрытые периоды.
-              </p>
-            </div>
-          </div>
-
-          <div class="mt-6 flex justify-end gap-2">
-            <DialogClose as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </DialogClose>
-            <Button
-              :disabled="isSaving"
-              @click="handleCreate"
-            >
-              <Spinner
-                v-if="isSaving"
-                size="sm"
-                class="mr-2"
-              />
-              Сохранить
-            </Button>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- Удаление последней версии -->
-    <AlertDialogRoot v-model:open="deleteDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 z-[100]">
-          <AlertDialogTitle class="text-lg font-semibold">
-            Удалить ставку?
-          </AlertDialogTitle>
-          <AlertDialogDescription class="mt-2 text-sm text-muted-foreground">
-            Ставка {{ deleteTarget?.ratePercent }} % — {{ vatMeta(deleteTarget?.vat ?? VatType.None) }} будет удалена без возможности восстановления.
-          </AlertDialogDescription>
-          <div class="flex justify-end gap-2 mt-6">
-            <AlertDialogCancel as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </AlertDialogCancel>
-            <AlertDialogAction as-child>
-              <Button
-                variant="destructive"
-                :disabled="isDeleting"
-                @click="handleDelete"
-              >
-                Удалить
-              </Button>
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
+    <ConfirmActionDialog
+      v-model:open="deleteDialogOpen"
+      title="Удалить ставку?"
+      confirm-label="Удалить"
+      :loading="isDeleting"
+      variant="destructive"
+      @confirm="handleDelete"
+    >
+      Ставка {{ deleteTarget?.ratePercent }} % — {{ vatMeta(deleteTarget?.vat ?? VatType.None) }}
+      будет удалена без возможности восстановления.
+    </ConfirmActionDialog>
   </Card>
 </template>
 

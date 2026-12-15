@@ -42,6 +42,24 @@ export interface WorkRateEditFormState {
   validFrom: string
 }
 
+export interface ProductWorkRateRateFallback {
+  id: string
+  name: string
+  dailyWage: number
+}
+
+/**
+ * Данные, с которыми открывается диалог новой нормы: пустая форма, новая версия строки
+ * или завод нормы конкретному товару.
+ */
+export interface ProductWorkRateCreatePreset {
+  productId: string
+  lockedProductName: string
+  workRateId: string
+  rateFallback: ProductWorkRateRateFallback | null
+  assemblyRatePerDay: number
+}
+
 /**
  * `validFrom` приходит как `YYYY-MM-DD` без времени. Лексикографическое сравнение таких строк
  * совпадает с хронологическим порядком, поэтому даты разбираем без `Date` (см. {@link formatIsoDate}).

@@ -15,13 +15,17 @@ let postMock: ReturnType<typeof vi.fn>
 let fetchCurrentUserMock: ReturnType<typeof vi.fn>
 let registerMock: ReturnType<typeof vi.fn>
 
-vi.mock('@/services/api', () => ({
-  authApi: {
-    register: (...args: unknown[]) => registerMock(...args),
-    createTenant: (...args: unknown[]) => postMock(...args),
-    resendConfirmation: vi.fn(),
-  },
-}))
+vi.mock('@/services/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/api')>()
+  return {
+    ...actual,
+    authApi: {
+      register: (...args: unknown[]) => registerMock(...args),
+      createTenant: (...args: unknown[]) => postMock(...args),
+      resendConfirmation: vi.fn(),
+    },
+  }
+})
 
 vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: () => ({ fetchCurrentUser: fetchCurrentUserMock }),

@@ -1,72 +1,48 @@
 ﻿<script setup lang="ts">
-import { ref, computed, watch, h } from 'vue'
-import type { ComputedRef } from 'vue'
+import { ref, computed, h } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import { Plus, Trash2, PackageOpen, Pencil, Undo2, Tag } from 'lucide-vue-next'
-import {
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  AlertDialogRoot,
-  AlertDialogPortal,
-} from 'reka-ui'
-import {
-  AlertDialogOverlay,
-  AlertDialogContent,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Spinner } from '@/components/ui/spinner'
 import { StatusFilter } from '@/components/ui/status-filter'
 import { SearchInput } from '@/components/ui/search-input'
 import {
   DataGrid,
   DATA_GRID_PAGE_SIZES,
   type ColumnDef,
-  type DataGridPaginationState,
   type RowSelectionState,
-  type SortingState,
   type VisibilityState,
 } from '@/components/ui/data-grid'
+import ComponentCreateDialog from '@/components/features/ComponentCreateDialog.vue'
+import ComponentEditDialog from '@/components/features/ComponentEditDialog.vue'
+import ComponentPriceDialog from '@/components/features/ComponentPriceDialog.vue'
+import ConfirmActionDialog from '@/components/draft/ConfirmActionDialog.vue'
 import { toast } from 'vue-sonner'
 import {
   COMPONENT_SORT_KEYS,
   componentsApi,
-  Unit,
   isComponentSortKey,
 } from '@/services/api'
 import type {
   ComponentItem,
   ComponentSortKey,
   ComponentStatusCounts,
-  CreateComponentRequest,
-  CreateComponentPriceRequest,
-  UpdateComponentRequest,
 } from '@/services/api'
 import type { ComponentCategory } from '@/types/bom'
-import { COMPONENT_CATEGORY_LABELS } from '@/types/bom'
-import SupplierCombobox from '@/components/products/SupplierCombobox.vue'
+import { useColumnVisibilityPreference } from '@/composables/useColumnVisibilityPreference'
 import { useCurrentUser } from '@/composables/useCurrentUser'
-import { useTenantToday } from '@/composables/useTenantToday'
 import { useApiCall } from '@/composables/useApiCall'
 import { useServerListQuery } from '@/composables/useServerListQuery'
+import { useServerListGrid } from '@/composables/useServerListGrid'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { formatIsoDateOnly } from '@/utils/format'
-import { X } from 'lucide-vue-next'
+import {
+  componentCategoryLabel,
+  componentUnitLabel,
+} from '@/components/features/componentFormOptions'
 
 const { canWrite } = useCurrentUser()
 const { formatMoney } = useTenantMoney()
@@ -123,31 +99,12 @@ const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null
     : null,
 )
 
-/**
- * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
- * и порядка у него нет, иначе Back показал бы не то, что записано в адресе.
- */
-const paginationModel = computed<DataGridPaginationState>(() => ({
-  pageIndex: list.page.value - 1,
-  pageSize: list.pageSize.value,
-}))
-
-const sortingModel = computed<SortingState>(() => [
-  { id: list.sort.value, desc: list.direction.value === 'desc' },
-])
-
-const handlePaginationChange = (next: DataGridPaginationState): void => {
-  list.setPage(next.pageIndex + 1, next.pageSize)
-}
-
-/** Сортировать можно только по белому списку полей сервера, остальное — не запрос, а клик мимо. */
-const handleSortingChange = (next: SortingState): void => {
-  const first = next[0]
-  if (first === undefined || !isComponentSortKey(first.id)) {
-    return
-  }
-  list.setSort(first.id, first.desc ? 'desc' : 'asc')
-}
+const {
+  paginationModel,
+  sortingModel,
+  handlePaginationChange,
+  handleSortingChange,
+} = useServerListGrid(list, isComponentSortKey)
 
 const createDialogOpen = ref<boolean>(false)
 const editDialogOpen = ref<boolean>(false)
@@ -162,100 +119,14 @@ const restoreTarget = ref<ComponentItem | null>(null)
 const isSaving = ref<boolean>(false)
 const isDeleting = ref<boolean>(false)
 
-const columnVisibility = ref<VisibilityState>({})
+const columnVisibility: Ref<VisibilityState> = useColumnVisibilityPreference('delobytes.components.columns')
 const rowSelection = ref<RowSelectionState>({})
-
-const COLUMN_VISIBILITY_KEY = 'delobytes.components.columns'
-
-const readStoredColumnVisibility = (): VisibilityState => {
-  try {
-    const raw = localStorage.getItem(COLUMN_VISIBILITY_KEY)
-    if (!raw) {
-      return {}
-    }
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {}
-    }
-    return parsed as VisibilityState
-  } catch {
-    // Повреждённое значение в хранилище не должно ломать страницу: откатываемся к умолчаниям.
-    return {}
-  }
-}
-
-columnVisibility.value = readStoredColumnVisibility()
-
-watch(columnVisibility, (value: VisibilityState) => {
-  localStorage.setItem(COLUMN_VISIBILITY_KEY, JSON.stringify(value))
-}, { deep: true })
-
-const { todayIso } = useTenantToday()
-
-const today = (): string => todayIso()
-
-const form = ref({
-  name: '',
-  description: '',
-  unit: Unit.Piece,
-  quantity: 1,
-  category: 'Material' as ComponentCategory,
-  pricePerUnit: '' as number | string,
-  supplierId: '' as string,
-  validFrom: today(),
-})
-
-const editForm = ref({
-  name: '',
-  description: '',
-  unit: Unit.Piece,
-  category: 'Material' as ComponentCategory,
-})
-
-/**
- * Подпись выбранного поставщика: комбобокс знает только id, а карточка должна показывать
- * название, даже если поставщик не попал в загруженную страницу поиска.
- */
-const formSupplierName = ref<string>('')
-const priceSupplierName = ref<string>('')
-
-/**
- * Единицу можно менять только пока у компонента нет цен: сохранённая цена описывает количество
- * в этой единице, и состав товаров задаётся в ней же. Бэкенд проверяет то же правило и отвечает 409.
- */
-const isUnitLocked = computed<boolean>(() => editTarget.value?.activePrice != null)
-
-const priceForm = ref({
-  pricePerUnit: '' as number | string,
-  quantity: 1,
-  supplierId: '' as string,
-  validFrom: today(),
-})
 
 const filterOptions = computed(() => [
   { value: 'active', label: 'Активные', count: statusCounts.value.active },
   { value: 'all', label: 'Все', count: statusCounts.value.all },
   { value: 'inactive', label: 'Неактивные', count: statusCounts.value.inactive },
 ])
-
-const unitOptions = [
-  { value: Unit.Piece, label: 'шт.' },
-  { value: Unit.Kg, label: 'кг' },
-  { value: Unit.Meter, label: 'м' },
-  { value: Unit.Liter, label: 'л' },
-  { value: Unit.Ml, label: 'мл' },
-  { value: Unit.Gram, label: 'г' },
-]
-
-const unitLabel = (u: Unit): string => unitOptions.find(o => o.value === u)?.label ?? 'шт.'
-
-const categoryOptions = [
-  { value: 'Material' as ComponentCategory, label: COMPONENT_CATEGORY_LABELS.Material },
-  { value: 'Logistics' as ComponentCategory, label: COMPONENT_CATEGORY_LABELS.Logistics },
-  { value: 'Packaging' as ComponentCategory, label: COMPONENT_CATEGORY_LABELS.Packaging },
-]
-
-const categoryLabel = (c: ComponentCategory): string => COMPONENT_CATEGORY_LABELS[c] ?? COMPONENT_CATEGORY_LABELS.Material
 
 const categoryBadgeVariant: Record<ComponentCategory, 'secondary' | 'warning' | 'success'> = {
   Material: 'secondary',
@@ -273,11 +144,6 @@ const formatQuantity = (value: number): string =>
 /** Введённая цена относится к введённому количеству, поэтому цена единицы — частное. */
 const unitPriceOf = (price: { pricePerUnit: number; quantity: number }): number =>
   price.quantity > 0 ? price.pricePerUnit / price.quantity : 0
-
-const isPriceDateInPast = computed<boolean>(() => {
-  if (!priceForm.value.validFrom) return false
-  return priceForm.value.validFrom < today()
-})
 
 /** id колонок, которые принимает меню видимости; заданы явно, чтобы совпадать с whitelist. */
 const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
@@ -298,7 +164,7 @@ const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
       enableHiding: true,
       meta: { title: 'Единица' },
       header: 'Единица',
-      cell: ({ row }) => h('span', { class: 'text-sm' }, unitLabel(row.original.unit)),
+      cell: ({ row }) => h('span', { class: 'text-sm' }, componentUnitLabel(row.original.unit)),
     },
     {
       id: 'category',
@@ -310,7 +176,7 @@ const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
       cell: ({ row }) => h(
         Badge,
         { variant: categoryBadgeVariant[row.original.category] ?? 'secondary' },
-        () => categoryLabel(row.original.category),
+        () => componentCategoryLabel(row.original.category),
       ),
     },
     {
@@ -481,18 +347,6 @@ const renderActions = (item: ComponentItem): unknown => {
   ])
 }
 
-const { execute: createComponent } = useApiCall({
-  fallbackMessage: 'Не удалось создать компонент',
-})
-
-const { execute: updateComponent } = useApiCall({
-  fallbackMessage: 'Не удалось обновить компонент',
-})
-
-const { execute: addComponentPrice } = useApiCall({
-  fallbackMessage: 'Не удалось добавить цену',
-})
-
 const { execute: deleteComponent } = useApiCall({
   fallbackMessage: 'Не удалось деактивировать компонент',
 })
@@ -501,45 +355,17 @@ const { execute: restoreComponent } = useApiCall({
   fallbackMessage: 'Не удалось восстановить компонент',
 })
 
-const resetForm = (): void => {
-  form.value = {
-    name: '',
-    description: '',
-    unit: Unit.Piece,
-    quantity: 1,
-    category: 'Material',
-    pricePerUnit: '',
-    supplierId: '',
-    validFrom: today(),
-  }
-  formSupplierName.value = ''
-}
-
 const openCreate = (): void => {
-  resetForm()
   createDialogOpen.value = true
 }
 
 const openEdit = (item: ComponentItem): void => {
   editTarget.value = item
-  editForm.value = {
-    name: item.name,
-    description: item.description ?? '',
-    unit: item.unit,
-    category: item.category ?? 'Material',
-  }
   editDialogOpen.value = true
 }
 
 const openNewPrice = (item: ComponentItem): void => {
   priceTarget.value = item
-  priceForm.value = {
-    pricePerUnit: item.activePrice?.pricePerUnit ?? '',
-    quantity: item.activePrice?.quantity ?? 1,
-    supplierId: item.activePrice?.supplierId ?? '',
-    validFrom: today(),
-  }
-  priceSupplierName.value = item.activePrice?.supplierName ?? ''
   priceDialogOpen.value = true
 }
 
@@ -553,95 +379,8 @@ const openRestore = (item: ComponentItem): void => {
   restoreDialogOpen.value = true
 }
 
-const handleCreate = async (): Promise<void> => {
-  if (!form.value.name.trim()) { toast.error('Введите название'); return }
-  if (form.value.pricePerUnit === '') { toast.error('Укажите цену'); return }
-  if (Number(form.value.pricePerUnit) < 0) { toast.error('Цена не может быть отрицательной'); return }
-  if (!Number(form.value.quantity) || Number(form.value.quantity) <= 0) { toast.error('Укажите количество больше нуля'); return }
-  if (!form.value.validFrom) { toast.error('Укажите дату начала действия цены'); return }
-  isSaving.value = true
-  try {
-    const payload: CreateComponentRequest = {
-      name: form.value.name.trim(),
-      description: form.value.description.trim() || undefined,
-      unit: form.value.unit,
-      category: form.value.category,
-      pricePerUnit: Number(form.value.pricePerUnit),
-      quantity: Number(form.value.quantity),
-      supplierId: form.value.supplierId || undefined,
-      validFrom: form.value.validFrom,
-    }
-    await createComponent(() => componentsApi.create(payload))
-    toast.success('Компонент добавлен')
-    createDialogOpen.value = false
-    await list.reload()
-  } catch {
-    // Ошибка уже обработана в useApiCall
-  } finally {
-    isSaving.value = false
-  }
-}
-
-const handleUpdate = async (): Promise<void> => {
-  if (!editTarget.value) return
-  if (!editForm.value.name.trim()) {
-    toast.error('Введите название')
-    return
-  }
-  isSaving.value = true
-  try {
-    const payload: UpdateComponentRequest = {
-      name: editForm.value.name.trim(),
-      description: editForm.value.description.trim() || undefined,
-      unit: editForm.value.unit,
-      category: editForm.value.category,
-    }
-    await updateComponent(() => componentsApi.update(editTarget.value!.id, payload))
-    toast.success('Компонент обновлён')
-    editDialogOpen.value = false
-    await list.reload()
-  } catch {
-    // Ошибка уже обработана в useApiCall
-  } finally {
-    isSaving.value = false
-  }
-}
-
-const handleCreatePrice = async (): Promise<void> => {
-  if (!priceTarget.value) return
-  if (priceForm.value.pricePerUnit === '') {
-    toast.error('Укажите цену')
-    return
-  }
-  if (Number(priceForm.value.pricePerUnit) < 0) {
-    toast.error('Цена не может быть отрицательной')
-    return
-  }
-  if (!Number(priceForm.value.quantity) || Number(priceForm.value.quantity) <= 0) {
-    toast.error('Укажите количество больше нуля')
-    return
-  }
-  if (!priceForm.value.validFrom) {
-    toast.error('Укажите дату начала действия')
-    return
-  }
-  isSaving.value = true
-  try {
-    const payload: CreateComponentPriceRequest = {
-      pricePerUnit: Number(priceForm.value.pricePerUnit),
-      quantity: Number(priceForm.value.quantity),
-      supplierId: priceForm.value.supplierId || undefined,
-      validFrom: priceForm.value.validFrom,
-    }
-    await addComponentPrice(() => componentsApi.createPrice(priceTarget.value!.id, payload))
-    toast.success('Новая цена добавлена')
-    priceDialogOpen.value = false
-    await list.reload()
-  } catch {
-    // Ошибка уже обработана в useApiCall
-  } finally {
-    isSaving.value = false
-  }
+const handleDialogSaved = async (): Promise<void> => {
+  await list.reload()
 }
 
 const handleDelete = async (): Promise<void> => {
@@ -674,10 +413,6 @@ const handleRestore = async (): Promise<void> => {
   }
 }
 
-const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[520px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto'
-const inputClass = 'mt-1'
-const fieldClass = 'flex flex-col gap-1'
-const selectClass = 'flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/[var(--focus-ring-alpha)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 mt-1'
 </script>
 
 <template>
@@ -776,449 +511,45 @@ const selectClass = 'flex h-10 w-full rounded-md border border-input bg-backgrou
       </template>
     </DataGrid>
 
-    <!-- Create Dialog -->
-    <DialogRoot v-model:open="createDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <div class="flex items-start justify-between mb-4">
-            <div>
-              <DialogTitle class="text-lg font-semibold">
-                Добавить компонент
-              </DialogTitle>
-              <DialogDescription class="text-sm text-muted-foreground mt-1">
-                Укажите название и параметры компонента и его первую цену
-              </DialogDescription>
-            </div>
-            <DialogClose as-child>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-              >
-                <X class="size-4" />
-              </Button>
-            </DialogClose>
-          </div>
+    <ComponentCreateDialog
+      v-model:open="createDialogOpen"
+      @saved="handleDialogSaved"
+    />
 
-          <div class="flex flex-col gap-4">
-            <div :class="fieldClass">
-              <Label for="create-name">Название *</Label>
-              <Input
-                id="create-name"
-                v-model="form.name"
-                placeholder=""
-                :class="inputClass"
-              />
-            </div>
+    <ComponentEditDialog
+      v-model:open="editDialogOpen"
+      :component="editTarget"
+      @saved="handleDialogSaved"
+    />
 
-            <div :class="fieldClass">
-              <Label for="create-description">Описание</Label>
-              <Input
-                id="create-description"
-                v-model="form.description"
-                placeholder=""
-                :class="inputClass"
-              />
-            </div>
+    <ComponentPriceDialog
+      v-model:open="priceDialogOpen"
+      :component="priceTarget"
+      @saved="handleDialogSaved"
+    />
 
-            <div class="grid grid-cols-2 gap-4">
-              <div :class="fieldClass">
-                <Label for="create-unit">Единица измерения *</Label>
-                <select
-                  id="create-unit"
-                  v-model.number="form.unit"
-                  :class="selectClass"
-                >
-                  <option
-                    v-for="opt in unitOptions"
-                    :key="opt.value"
-                    :value="opt.value"
-                  >
-                    {{ opt.label }}
-                  </option>
-                </select>
-              </div>
+    <ConfirmActionDialog
+      v-model:open="deleteDialogOpen"
+      title="Деактивировать компонент?"
+      confirm-label="Деактивировать"
+      :loading="isDeleting"
+      variant="destructive"
+      @confirm="handleDelete"
+    >
+      Компонент "{{ deleteTarget?.name }}" будет деактивирован и скрыт из основного списка.
+      Вы сможете восстановить его позже.
+    </ConfirmActionDialog>
 
-              <div :class="fieldClass">
-                <Label for="create-quantity">Количество *</Label>
-                <Input
-                  id="create-quantity"
-                  v-model.number="form.quantity"
-                  type="number"
-                  step="0.000001"
-                  min="0"
-                  placeholder="1"
-                  :class="inputClass"
-                />
-              </div>
-            </div>
-
-            <!-- Количество и цена вводятся вместе: цена относится ко всему количеству, а не к единице -->
-            <p class="-mt-2 text-xs text-muted-foreground">
-              Например, 150 шт за 100 ₽ — укажите количество 150 и цену за количество 100.
-              В составе товара количество указывается в той же единице.
-            </p>
-
-            <div class="grid grid-cols-2 gap-4">
-              <div :class="fieldClass">
-                <Label for="create-price">Цена за количество *</Label>
-                <Input
-                  id="create-price"
-                  v-model.number="form.pricePerUnit"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  :class="inputClass"
-                />
-              </div>
-
-              <div :class="fieldClass">
-                <Label for="create-category">Категория *</Label>
-                <select
-                  id="create-category"
-                  v-model="form.category"
-                  :class="selectClass"
-                >
-                  <option
-                    v-for="opt in categoryOptions"
-                    :key="opt.value"
-                    :value="opt.value"
-                  >
-                    {{ opt.label }}
-                  </option>
-                </select>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-2 gap-4">
-              <div :class="fieldClass">
-                <Label for="create-supplier">Поставщик</Label>
-                <SupplierCombobox
-                  v-model="form.supplierId"
-                  :selected-name="formSupplierName"
-                  class="mt-1"
-                  @select="formSupplierName = $event.name"
-                />
-              </div>
-
-              <div :class="fieldClass">
-                <Label for="create-valid-from">Цена действует с *</Label>
-                <Input
-                  id="create-valid-from"
-                  v-model="form.validFrom"
-                  type="date"
-                  :class="inputClass"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div class="flex justify-end gap-2 mt-6">
-            <DialogClose as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </DialogClose>
-            <Button
-              :disabled="isSaving"
-              class="gap-2"
-              @click="handleCreate"
-            >
-              <Spinner
-                v-if="isSaving"
-                class="size-4"
-              />
-              Создать
-            </Button>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- Edit Dialog -->
-    <DialogRoot v-model:open="editDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <div class="flex items-start justify-between mb-4">
-            <div>
-              <DialogTitle class="text-lg font-semibold">
-                Редактировать компонент
-              </DialogTitle>
-              <DialogDescription class="text-sm text-muted-foreground mt-1">
-                Изменение категории влияет на распределение затрат в последующих расчётах себестоимости
-              </DialogDescription>
-            </div>
-            <DialogClose as-child>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-              >
-                <X class="size-4" />
-              </Button>
-            </DialogClose>
-          </div>
-
-          <div class="flex flex-col gap-4">
-            <div :class="fieldClass">
-              <Label for="edit-name">Название *</Label>
-              <Input
-                id="edit-name"
-                v-model="editForm.name"
-                placeholder=""
-                :class="inputClass"
-              />
-            </div>
-
-            <div :class="fieldClass">
-              <Label for="edit-description">Описание</Label>
-              <Input
-                id="edit-description"
-                v-model="editForm.description"
-                placeholder=""
-                :class="inputClass"
-              />
-            </div>
-
-            <div class="grid grid-cols-2 gap-4">
-              <div :class="fieldClass">
-                <Label for="edit-unit">Единица измерения *</Label>
-                <select
-                  id="edit-unit"
-                  v-model.number="editForm.unit"
-                  :class="selectClass"
-                  :disabled="isUnitLocked"
-                >
-                  <option
-                    v-for="opt in unitOptions"
-                    :key="opt.value"
-                    :value="opt.value"
-                  >
-                    {{ opt.label }}
-                  </option>
-                </select>
-                <p
-                  v-if="isUnitLocked"
-                  class="text-xs text-muted-foreground mt-1"
-                >
-                  Единицу нельзя изменить: сохранённые цены и состав товаров заданы в ней
-                </p>
-              </div>
-
-              <div :class="fieldClass">
-                <Label for="edit-category">Категория *</Label>
-                <select
-                  id="edit-category"
-                  v-model="editForm.category"
-                  :class="selectClass"
-                >
-                  <option
-                    v-for="opt in categoryOptions"
-                    :key="opt.value"
-                    :value="opt.value"
-                  >
-                    {{ opt.label }}
-                  </option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          <div class="flex justify-end gap-2 mt-6">
-            <DialogClose as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </DialogClose>
-            <Button
-              :disabled="isSaving"
-              class="gap-2"
-              @click="handleUpdate"
-            >
-              <Spinner
-                v-if="isSaving"
-                class="size-4"
-              />
-              Сохранить
-            </Button>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- New Price Dialog -->
-    <DialogRoot v-model:open="priceDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <div class="flex items-start justify-between mb-4">
-            <div>
-              <DialogTitle class="text-lg font-semibold">
-                Новая цена
-              </DialogTitle>
-              <DialogDescription class="text-sm text-muted-foreground mt-1">
-                Компонент «{{ priceTarget?.name }}»: текущая активная цена будет закрыта, вместо неё будет создана новая
-              </DialogDescription>
-            </div>
-            <DialogClose as-child>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-              >
-                <X class="size-4" />
-              </Button>
-            </DialogClose>
-          </div>
-
-          <div class="flex flex-col gap-4">
-            <div class="grid grid-cols-2 gap-4">
-              <div :class="fieldClass">
-                <Label for="price-value">Цена за количество *</Label>
-                <Input
-                  id="price-value"
-                  v-model.number="priceForm.pricePerUnit"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  :class="inputClass"
-                />
-              </div>
-
-              <div :class="fieldClass">
-                <Label for="price-quantity">Количество *</Label>
-                <Input
-                  id="price-quantity"
-                  v-model.number="priceForm.quantity"
-                  type="number"
-                  step="0.000001"
-                  min="0"
-                  placeholder="1"
-                  :class="inputClass"
-                />
-              </div>
-            </div>
-
-            <div :class="fieldClass">
-              <Label for="price-supplier">Поставщик</Label>
-              <SupplierCombobox
-                v-model="priceForm.supplierId"
-                :selected-name="priceSupplierName"
-                class="mt-1"
-                @select="priceSupplierName = $event.name"
-              />
-            </div>
-
-            <div :class="fieldClass">
-              <Label for="price-valid-from">Действует с *</Label>
-              <Input
-                id="price-valid-from"
-                v-model="priceForm.validFrom"
-                type="date"
-                :class="inputClass"
-              />
-              <p
-                v-if="isPriceDateInPast"
-                class="text-xs text-warning mt-1"
-              >
-                Дата в прошлом изменит стоимость компонента в прошлых расчётах
-              </p>
-            </div>
-          </div>
-
-          <div class="flex justify-end gap-2 mt-6">
-            <DialogClose as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </DialogClose>
-            <Button
-              :disabled="isSaving"
-              class="gap-2"
-              @click="handleCreatePrice"
-            >
-              <Spinner
-                v-if="isSaving"
-                class="size-4"
-              />
-              Сохранить
-            </Button>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- Delete Confirm -->
-    <AlertDialogRoot v-model:open="deleteDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
-          <AlertDialogTitle class="text-lg font-semibold">
-            Деактивировать компонент?
-          </AlertDialogTitle>
-          <AlertDialogDescription class="text-sm text-muted-foreground mt-2">
-            Компонент "{{ deleteTarget?.name }}" будет деактивирован и скрыт из основного списка. Вы сможете восстановить его позже.
-          </AlertDialogDescription>
-          <div class="flex justify-end gap-2 mt-6">
-            <AlertDialogCancel as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </AlertDialogCancel>
-            <AlertDialogAction as-child>
-              <Button
-                :disabled="isDeleting"
-                variant="destructive"
-                class="gap-2"
-                @click="handleDelete"
-              >
-                <Spinner
-                  v-if="isDeleting"
-                  class="size-4"
-                />
-                Деактивировать
-              </Button>
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
-
-    <!-- Restore Confirm -->
-    <AlertDialogRoot v-model:open="restoreDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent class="bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[420px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100]">
-          <AlertDialogTitle class="text-lg font-semibold">
-            Восстановить компонент?
-          </AlertDialogTitle>
-          <AlertDialogDescription class="text-sm text-muted-foreground mt-2">
-            Компонент "{{ restoreTarget?.name }}" снова станет активным вместе с его последней ценой.
-          </AlertDialogDescription>
-          <div class="flex justify-end gap-2 mt-6">
-            <AlertDialogCancel as-child>
-              <Button variant="outline">
-                Отмена
-              </Button>
-            </AlertDialogCancel>
-            <AlertDialogAction as-child>
-              <Button
-                :disabled="isSaving"
-                class="gap-2"
-                @click="handleRestore"
-              >
-                <Spinner
-                  v-if="isSaving"
-                  class="size-4"
-                />
-                Восстановить
-              </Button>
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
+    <ConfirmActionDialog
+      v-model:open="restoreDialogOpen"
+      title="Восстановить компонент?"
+      confirm-label="Восстановить"
+      :loading="isSaving"
+      variant="success"
+      @confirm="handleRestore"
+    >
+      Компонент "{{ restoreTarget?.name }}" снова станет активным вместе с его последней ценой.
+    </ConfirmActionDialog>
   </div>
 </template>
 

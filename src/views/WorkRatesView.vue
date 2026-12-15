@@ -1,58 +1,34 @@
 ﻿<script setup lang="ts">
-import { ref, computed, watch, h } from 'vue'
-import type { ComputedRef } from 'vue'
-import { Plus, Trash2, Hammer, Undo2, Pencil, Tag, X } from 'lucide-vue-next'
-import {
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogOverlay,
-  DialogPortal,
-  DialogRoot,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import {
-  AlertDialogRoot,
-  AlertDialogPortal,
-} from 'reka-ui'
-import {
-  AlertDialogOverlay,
-  AlertDialogContent,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogAction,
-  AlertDialogCancel,
-} from '@/components/ui/alert-dialog'
+import { ref, computed, h } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
+import { Plus, Trash2, Hammer, Undo2, Pencil, Tag } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Spinner } from '@/components/ui/spinner'
 import { SearchInput } from '@/components/ui/search-input'
 import { StatusFilter } from '@/components/ui/status-filter'
 import {
   DataGrid,
   DATA_GRID_PAGE_SIZES,
   type ColumnDef,
-  type DataGridPaginationState,
   type RowSelectionState,
-  type SortingState,
   type VisibilityState,
 } from '@/components/ui/data-grid'
+import WorkRateFormDialog from '@/components/features/WorkRateFormDialog.vue'
+import WorkRateVersionDialog from '@/components/features/WorkRateVersionDialog.vue'
+import ConfirmActionDialog from '@/components/draft/ConfirmActionDialog.vue'
 import { toast } from 'vue-sonner'
 import { WORK_RATE_SORT_KEYS, workRatesApi, isWorkRateSortKey } from '@/services/api'
 import type {
   WorkRateItem,
   WorkRateSortKey,
   WorkRateStatusCounts,
-  CreateWorkRateRequest,
   UpdateWorkRateRequest,
-  CreateWorkRateVersionRequest,
 } from '@/services/api'
+import { useColumnVisibilityPreference } from '@/composables/useColumnVisibilityPreference'
 import { useCurrentUser } from '@/composables/useCurrentUser'
-import { useTenantToday } from '@/composables/useTenantToday'
 import { useApiCall } from '@/composables/useApiCall'
 import { useServerListQuery } from '@/composables/useServerListQuery'
+import { useServerListGrid } from '@/composables/useServerListGrid'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -114,59 +90,15 @@ const failureCopy: ComputedRef<FailureCopy | null> = computed<FailureCopy | null
     : null,
 )
 
-/**
- * Грид читает состояние из адреса и пишет изменения обратно в query: своей копии страницы
- * и порядка у него нет, иначе Back показал бы не то, что записано в адресе.
- */
-const paginationModel = computed<DataGridPaginationState>(() => ({
-  pageIndex: list.page.value - 1,
-  pageSize: list.pageSize.value,
-}))
+const {
+  paginationModel,
+  sortingModel,
+  handlePaginationChange,
+  handleSortingChange,
+} = useServerListGrid(list, isWorkRateSortKey)
 
-const sortingModel = computed<SortingState>(() => [
-  { id: list.sort.value, desc: list.direction.value === 'desc' },
-])
-
-const handlePaginationChange = (next: DataGridPaginationState): void => {
-  list.setPage(next.pageIndex + 1, next.pageSize)
-}
-
-/** Сортировать можно только по белому списку полей сервера, остальное — не запрос, а клик мимо. */
-const handleSortingChange = (next: SortingState): void => {
-  const first = next[0]
-  if (first === undefined || !isWorkRateSortKey(first.id)) {
-    return
-  }
-  list.setSort(first.id, first.desc ? 'desc' : 'asc')
-}
-
-const columnVisibility = ref<VisibilityState>({})
+const columnVisibility: Ref<VisibilityState> = useColumnVisibilityPreference('delobytes.work-rates.columns')
 const rowSelection = ref<RowSelectionState>({})
-
-const COLUMN_VISIBILITY_KEY = 'delobytes.work-rates.columns'
-
-const readStoredColumnVisibility = (): VisibilityState => {
-  try {
-    const raw = localStorage.getItem(COLUMN_VISIBILITY_KEY)
-    if (!raw) {
-      return {}
-    }
-    const parsed: unknown = JSON.parse(raw)
-    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {}
-    }
-    return parsed as VisibilityState
-  } catch {
-    // Повреждённое значение в хранилище не должно ломать страницу: откатываемся к умолчаниям.
-    return {}
-  }
-}
-
-columnVisibility.value = readStoredColumnVisibility()
-
-watch(columnVisibility, (value: VisibilityState) => {
-  localStorage.setItem(COLUMN_VISIBILITY_KEY, JSON.stringify(value))
-}, { deep: true })
 
 const filterOptions = computed(() => [
   { value: 'active', label: 'Активные', count: statusCounts.value.active },
@@ -186,21 +118,6 @@ const deleteTarget = ref<WorkRateItem | null>(null)
 const restoreTarget = ref<WorkRateItem | null>(null)
 const isSaving = ref<boolean>(false)
 const isDeleting = ref<boolean>(false)
-
-const { todayIso } = useTenantToday()
-
-const today = (): string => todayIso()
-
-const form = ref({ name: '', dailyWage: 0, validFrom: '' })
-
-const editForm = ref({ name: '' })
-
-const versionForm = ref({ dailyWage: 0, validFrom: today() })
-
-const isVersionDateInPast = computed<boolean>(() => {
-  if (!versionForm.value.validFrom) return false
-  return versionForm.value.validFrom < today()
-})
 
 const formatDate = (d: string): string =>
   new Date(d).toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -349,10 +266,6 @@ const renderActions = (item: WorkRateItem): unknown => {
   ])
 }
 
-const { execute: createWorkRate } = useApiCall({
-  fallbackMessage: 'Не удалось создать ставку работ',
-})
-
 const { execute: deleteWorkRate } = useApiCall({
   fallbackMessage: 'Не удалось деактивировать ставку работ',
 })
@@ -361,27 +274,17 @@ const { execute: updateWorkRate } = useApiCall({
   fallbackMessage: 'Не удалось обновить ставку работ',
 })
 
-const { execute: addWorkRateVersion } = useApiCall({
-  fallbackMessage: 'Не удалось добавить новую ставку',
-})
-
 const openCreate = (): void => {
-  form.value = { name: '', dailyWage: 0, validFrom: today() }
   createDialogOpen.value = true
 }
 
 const openEdit = (item: WorkRateItem): void => {
   editTarget.value = item
-  editForm.value = { name: item.name }
   editDialogOpen.value = true
 }
 
 const openNewVersion = (item: WorkRateItem): void => {
   priceTarget.value = item
-  versionForm.value = {
-    dailyWage: item.activeVersion?.dailyWage ?? 0,
-    validFrom: today(),
-  }
   priceDialogOpen.value = true
 }
 
@@ -395,75 +298,8 @@ const openRestore = (item: WorkRateItem): void => {
   restoreDialogOpen.value = true
 }
 
-const handleCreate = async (): Promise<void> => {
-  if (!form.value.name.trim()) { toast.error('Введите название'); return }
-  if (!form.value.validFrom) { toast.error('Укажите дату начала действия'); return }
-  isSaving.value = true
-  try {
-    const payload: CreateWorkRateRequest = {
-      name: form.value.name.trim(),
-      dailyWage: Number(form.value.dailyWage),
-      validFrom: form.value.validFrom,
-    }
-    await createWorkRate(() => workRatesApi.create(payload))
-    toast.success('Ставка работ добавлена')
-    createDialogOpen.value = false
-    await list.reload()
-  } catch {
-    // Ошибка уже обработана в useApiCall
-  } finally {
-    isSaving.value = false
-  }
-}
-
-const handleUpdate = async (): Promise<void> => {
-  if (!editTarget.value) return
-  if (!editForm.value.name.trim()) {
-    toast.error('Введите название')
-    return
-  }
-  isSaving.value = true
-  try {
-    const payload: UpdateWorkRateRequest = {
-      name: editForm.value.name.trim(),
-      isActive: editTarget.value.isActive,
-    }
-    await updateWorkRate(() => workRatesApi.update(editTarget.value!.id, payload))
-    toast.success('Ставка работ обновлена')
-    editDialogOpen.value = false
-    await list.reload()
-  } catch {
-    // Ошибка уже обработана в useApiCall
-  } finally {
-    isSaving.value = false
-  }
-}
-
-const handleCreateVersion = async (): Promise<void> => {
-  if (!priceTarget.value) return
-  if (Number(versionForm.value.dailyWage) <= 0) {
-    toast.error('Укажите ставку больше нуля')
-    return
-  }
-  if (!versionForm.value.validFrom) {
-    toast.error('Укажите дату начала действия')
-    return
-  }
-  isSaving.value = true
-  try {
-    const payload: CreateWorkRateVersionRequest = {
-      dailyWage: Number(versionForm.value.dailyWage),
-      validFrom: versionForm.value.validFrom,
-    }
-    await addWorkRateVersion(() => workRatesApi.createVersion(priceTarget.value!.id, payload))
-    toast.success('Новая ставка добавлена')
-    priceDialogOpen.value = false
-    await list.reload()
-  } catch {
-    // Ошибка уже обработана в useApiCall
-  } finally {
-    isSaving.value = false
-  }
+const handleDialogSaved = async (): Promise<void> => {
+  await list.reload()
 }
 
 const handleDelete = async (): Promise<void> => {
@@ -500,9 +336,6 @@ const handleRestore = async (): Promise<void> => {
   }
 }
 
-const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[520px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto'
-const fieldClass = 'flex flex-col gap-1'
-const inputClass = 'mt-1'
 </script>
 
 <template>
@@ -598,295 +431,49 @@ const inputClass = 'mt-1'
       </template>
     </DataGrid>
 
-    <!-- Create Dialog -->
-    <DialogRoot v-model:open="createDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <div class="flex items-center justify-between mb-4">
-            <DialogTitle class="text-lg font-semibold">
-              Добавить ставку работ
-            </DialogTitle>
-            <DialogClose as-child>
-              <button class="p-1 hover:bg-muted rounded-md transition-colors">
-                <X class="size-4" />
-              </button>
-            </DialogClose>
-          </div>
+    <WorkRateFormDialog
+      v-model:open="createDialogOpen"
+      :rate="null"
+      @saved="handleDialogSaved"
+    />
 
-          <DialogDescription class="text-sm text-muted-foreground mb-4">
-            Создайте ставку оплаты труда, которая действует с определённой даты.
-          </DialogDescription>
+    <WorkRateFormDialog
+      v-model:open="editDialogOpen"
+      :rate="editTarget"
+      @saved="handleDialogSaved"
+    />
 
-          <div class="flex flex-col gap-4">
-            <div :class="fieldClass">
-              <Label for="create-name">Название</Label>
-              <Input
-                id="create-name"
-                v-model="form.name"
-                placeholder=""
-                :class="inputClass"
-              />
-            </div>
+    <WorkRateVersionDialog
+      v-model:open="priceDialogOpen"
+      :rate="priceTarget"
+      @saved="handleDialogSaved"
+    />
 
-            <div :class="fieldClass">
-              <Label for="create-wage">Дневная ставка (руб.)</Label>
-              <Input
-                id="create-wage"
-                v-model.number="form.dailyWage"
-                type="number"
-                step="0.01"
-                min="0"
-                :class="inputClass"
-              />
-            </div>
+    <ConfirmActionDialog
+      v-model:open="deleteDialogOpen"
+      title="Деактивировать ставку работ"
+      confirm-label="Деактивировать"
+      loading-label="Деактивация..."
+      :loading="isDeleting"
+      variant="destructive"
+      @confirm="handleDelete"
+    >
+      Вы уверены, что хотите деактивировать ставку «{{ deleteTarget?.name }}»?
+      Запись останется в системе для исторических расчётов, но будет помечена как неактивная.
+    </ConfirmActionDialog>
 
-            <div :class="fieldClass">
-              <Label for="create-validFrom">Действует с</Label>
-              <Input
-                id="create-validFrom"
-                v-model="form.validFrom"
-                type="date"
-                :class="inputClass"
-              />
-            </div>
-
-            <div class="flex gap-2 mt-2">
-              <Button
-                :disabled="isSaving"
-                class="flex-1"
-                @click="handleCreate"
-              >
-                <Spinner
-                  v-if="isSaving"
-                  class="size-4 mr-2"
-                />
-                {{ isSaving ? 'Создание...' : 'Создать' }}
-              </Button>
-              <DialogClose as-child>
-                <Button
-                  variant="outline"
-                  :disabled="isSaving"
-                >
-                  Отмена
-                </Button>
-              </DialogClose>
-            </div>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- Edit Dialog -->
-    <DialogRoot v-model:open="editDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <div class="flex items-center justify-between mb-4">
-            <DialogTitle class="text-lg font-semibold">
-              Редактировать ставку работ
-            </DialogTitle>
-            <DialogClose as-child>
-              <button class="p-1 hover:bg-muted rounded-md transition-colors">
-                <X class="size-4" />
-              </button>
-            </DialogClose>
-          </div>
-
-          <DialogDescription class="text-sm text-muted-foreground mb-4">
-            Укажите новое название.
-          </DialogDescription>
-
-          <div class="flex flex-col gap-4">
-            <div :class="fieldClass">
-              <Label for="edit-name">Название</Label>
-              <Input
-                id="edit-name"
-                v-model="editForm.name"
-                placeholder=""
-                :class="inputClass"
-              />
-            </div>
-
-            <div class="flex gap-2 mt-2">
-              <Button
-                :disabled="isSaving"
-                class="flex-1"
-                @click="handleUpdate"
-              >
-                <Spinner
-                  v-if="isSaving"
-                  class="size-4 mr-2"
-                />
-                {{ isSaving ? 'Сохранение...' : 'Сохранить' }}
-              </Button>
-              <DialogClose as-child>
-                <Button
-                  variant="outline"
-                  :disabled="isSaving"
-                >
-                  Отмена
-                </Button>
-              </DialogClose>
-            </div>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- New Version Dialog -->
-    <DialogRoot v-model:open="priceDialogOpen">
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogContent :class="dialogContentClass">
-          <div class="flex items-center justify-between mb-4">
-            <DialogTitle class="text-lg font-semibold">
-              Новая ставка
-            </DialogTitle>
-            <DialogClose as-child>
-              <button class="p-1 hover:bg-muted rounded-md transition-colors">
-                <X class="size-4" />
-              </button>
-            </DialogClose>
-          </div>
-
-          <DialogDescription class="text-sm text-muted-foreground mb-4">
-            Ставка «{{ priceTarget?.name }}»: новая дневная ставка будет действовать с указанной даты, прежняя версия закроется.
-          </DialogDescription>
-
-          <div class="flex flex-col gap-4">
-            <div :class="fieldClass">
-              <Label for="version-wage">Дневная ставка (руб.)</Label>
-              <Input
-                id="version-wage"
-                v-model.number="versionForm.dailyWage"
-                type="number"
-                step="0.01"
-                min="0"
-                :class="inputClass"
-              />
-            </div>
-
-            <div :class="fieldClass">
-              <Label for="version-validFrom">Действует с</Label>
-              <Input
-                id="version-validFrom"
-                v-model="versionForm.validFrom"
-                type="date"
-                :class="inputClass"
-              />
-              <p
-                v-if="isVersionDateInPast"
-                class="text-xs text-warning mt-1"
-              >
-                Дата в прошлом изменит стоимость работ в прошлых расчётах
-              </p>
-            </div>
-
-            <div class="flex gap-2 mt-2">
-              <Button
-                :disabled="isSaving"
-                class="flex-1"
-                @click="handleCreateVersion"
-              >
-                <Spinner
-                  v-if="isSaving"
-                  class="size-4 mr-2"
-                />
-                {{ isSaving ? 'Сохранение...' : 'Сохранить' }}
-              </Button>
-              <DialogClose as-child>
-                <Button
-                  variant="outline"
-                  :disabled="isSaving"
-                >
-                  Отмена
-                </Button>
-              </DialogClose>
-            </div>
-          </div>
-        </DialogContent>
-      </DialogPortal>
-    </DialogRoot>
-
-    <!-- Delete Dialog -->
-    <AlertDialogRoot v-model:open="deleteDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent :class="dialogContentClass">
-          <AlertDialogTitle class="text-lg font-semibold mb-2">
-            Деактивировать ставку работ
-          </AlertDialogTitle>
-          <AlertDialogDescription class="text-sm text-muted-foreground mb-4">
-            Вы уверены, что хотите деактивировать ставку «{{ deleteTarget?.name }}»?
-            Запись останется в системе для исторических расчётов, но будет помечена как неактивная.
-          </AlertDialogDescription>
-          <div class="flex gap-2">
-            <AlertDialogAction as-child>
-              <Button
-                variant="destructive"
-                :disabled="isDeleting"
-                class="flex-1"
-                @click="handleDelete"
-              >
-                <Spinner
-                  v-if="isDeleting"
-                  class="size-4 mr-2"
-                />
-                {{ isDeleting ? 'Деактивация...' : 'Деактивировать' }}
-              </Button>
-            </AlertDialogAction>
-            <AlertDialogCancel as-child>
-              <Button
-                variant="outline"
-                :disabled="isDeleting"
-              >
-                Отмена
-              </Button>
-            </AlertDialogCancel>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
-
-    <!-- Restore Dialog -->
-    <AlertDialogRoot v-model:open="restoreDialogOpen">
-      <AlertDialogPortal>
-        <AlertDialogOverlay />
-        <AlertDialogContent :class="dialogContentClass">
-          <AlertDialogTitle class="text-lg font-semibold mb-2">
-            Восстановить ставку работ
-          </AlertDialogTitle>
-          <AlertDialogDescription class="text-sm text-muted-foreground mb-4">
-            Вы уверены, что хотите восстановить ставку «{{ restoreTarget?.name }}»?
-            Запись станет активной.
-          </AlertDialogDescription>
-          <div class="flex gap-2">
-            <AlertDialogAction as-child>
-              <Button
-                :disabled="isSaving"
-                class="flex-1"
-                @click="handleRestore"
-              >
-                <Spinner
-                  v-if="isSaving"
-                  class="size-4 mr-2"
-                />
-                {{ isSaving ? 'Восстановление...' : 'Восстановить' }}
-              </Button>
-            </AlertDialogAction>
-            <AlertDialogCancel as-child>
-              <Button
-                variant="outline"
-                :disabled="isSaving"
-              >
-                Отмена
-              </Button>
-            </AlertDialogCancel>
-          </div>
-        </AlertDialogContent>
-      </AlertDialogPortal>
-    </AlertDialogRoot>
+    <ConfirmActionDialog
+      v-model:open="restoreDialogOpen"
+      title="Восстановить ставку работ"
+      confirm-label="Восстановить"
+      loading-label="Восстановление..."
+      :loading="isSaving"
+      variant="success"
+      @confirm="handleRestore"
+    >
+      Вы уверены, что хотите восстановить ставку «{{ restoreTarget?.name }}»?
+      Запись станет активной.
+    </ConfirmActionDialog>
   </div>
 </template>
 

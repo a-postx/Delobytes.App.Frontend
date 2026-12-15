@@ -1,16 +1,11 @@
 ﻿<script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import type { Component, ComputedRef } from 'vue'
+import type { ComputedRef } from 'vue'
 import {
   Boxes,
-  Plus,
-  Trash2,
   Calculator,
   RefreshCw,
   ArrowRight,
-  Minus,
-  TrendingDown,
-  TrendingUp,
   Check,
   X,
   AlertTriangle,
@@ -24,7 +19,6 @@ import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import ErrorState from '@/components/feedback/ErrorState.vue'
 import {
   Table,
   TableBody,
@@ -35,12 +29,8 @@ import {
 } from '@/components/ui/table'
 import { toast } from 'vue-sonner'
 import { bomApi, productCostApi } from '@/services/api'
-import type { ComponentItem, Unit } from '@/services/api'
-import { UNIT_LABELS } from '@/utils/units'
 import type {
-  BomLineItem,
   ProductCostResponse,
-  ComponentCategory,
   CostWarningType,
   PreviewProductBomCostDelta,
   PreviewProductBomCostLine,
@@ -52,15 +42,16 @@ import { useCurrentUser } from '@/composables/useCurrentUser'
 import { extractErrorMessage } from '@/services/api/errors'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { useTenantMoney } from '@/composables/useTenantMoney'
-import { useBomChanges } from '@/composables/useBomChanges'
 import { useDraftSection } from '@/composables/usePageDraft'
 import { useBomCostPreview } from '@/composables/useBomCostPreview'
 import { useProductCostBasis } from '@/composables/useProductCostBasis'
+import { useProductBomRows } from '@/composables/useProductBomRows'
 import { pickLatestCompositionLines } from '@/utils/costBasis'
 import { formatIsoDateOnly } from '@/utils/format'
+import { categoryBadgeVariant, deltaPresentation, roundMoney } from '@/utils/bomPresentation'
 import CostBasisSwitch from './CostBasisSwitch.vue'
 import DirectCostSummary from './DirectCostSummary.vue'
-import ComponentCombobox from './ComponentCombobox.vue'
+import ProductBomLinesEditor from './ProductBomLinesEditor.vue'
 
 const props = defineProps<{ productId: string; productSku?: string }>()
 
@@ -84,202 +75,24 @@ const workRatesLink = computed<{ name: string; query: Record<string, string> }>(
 
 // ---------- BOM state ----------
 
-/**
- * Строка редактора. Количество — строка, потому что так его отдаёт v-model на input[type=number];
- * к числу оно приводится при отправке и при сравнении с серверным составом.
- */
-interface EditableBomRow {
-  key: string
-  componentId: string
-  quantity: number | string
-  /**
-   * Строка добавлена в этом визите и ещё не сохранена. У такой строки нет кнопки удаления смысла
-   * ради: пока состав не записан, её достаточно очистить крестиком внутри поля выбора.
-   */
-  isNew: boolean
-}
+const bom = useProductBomRows(computed<string>(() => props.productId))
 
-const serverLines = ref<BomLineItem[]>([])
-const rows = ref<EditableBomRow[]>([])
-/**
- * Компоненты, выбранные в этом визите. Справочник больше не загружается целиком — только страница
- * результатов поиска, — поэтому выбранную карточку запоминаем здесь: из неё берутся название,
- * единица и категория новой строки до сохранения состава.
- */
-const pickedComponents = ref<Record<string, ComponentItem>>({})
-const isLoadingBom = ref<boolean>(true)
-/**
- * Сбой первой загрузки состава. Пока он есть, редактор не показывает пустой состав: пустая
- * таблица читается как «состав не задан» и приглашает сохранить заведомо неверные данные.
- */
-const bomLoadError = ref<string | null>(null)
-
-const categoryBadgeVariant: Record<ComponentCategory, 'secondary' | 'warning' | 'success'> = {
-  Material: 'secondary',
-  Logistics: 'warning',
-  Packaging: 'success',
-}
-
-/**
- * Карточка компонента для строки BOM. Выбранный в этом визите компонент известен из ответа
- * комбобокса, а сохранённая строка несёт имя, единицу и категорию с сервера — этого достаточно,
- * чтобы не держать в памяти весь справочник. Неизвестен только компонент, которого нет ни в одном
- * из двух источников (например, удалённый из справочника): строка покажет прочерк.
- */
-const componentDisplay = (componentId: string): { name: string; unit: Unit; category: ComponentCategory | null } | null => {
-  const picked = pickedComponents.value[componentId]
-  if (picked) {
-    return { name: picked.name, unit: picked.unit, category: picked.category }
-  }
-  const fromServer = serverLines.value.find(l => l.componentId === componentId)?.component
-  if (fromServer) {
-    return { name: fromServer.name, unit: fromServer.unit, category: fromServer.category }
-  }
-  return null
-}
-
-/** Компоненты, занятые другими строками: их не предлагаем, чтобы не завести дубль. */
-const usedComponentIds = (row: EditableBomRow): string[] =>
-  rows.value
-    .filter(other => other.key !== row.key && other.componentId !== '')
-    .map(other => other.componentId)
-
-/** Запоминает карточку выбранного компонента: из неё строка берёт название, единицу и категорию. */
-const rememberComponent = (component: ComponentItem): void => {
-  pickedComponents.value = { ...pickedComponents.value, [component.id]: component }
-}
-
-/** Выбор компонента в строке: id уходит в строку, карточка — в память для отображения. */
-const setRowComponent = (row: EditableBomRow, componentId: string): void => {
-  row.componentId = componentId
-}
-
-/**
- * Строки API → строки редактора. Общий маппинг для загрузки состава и отмены правок.
- * Сохранённая строка помечается неудаляемой крестиком в поле выбора: у неё есть кнопка удаления строки.
- */
-const toEditableRows = (lines: BomLineItem[]): EditableBomRow[] =>
-  lines.map(line => ({
-    key: line.id,
-    componentId: line.componentId,
-    quantity: line.quantity,
-    isNew: false,
-  }))
-
-const loadBom = async (): Promise<void> => {
-  const resp = await bomApi.getByProduct(props.productId)
-  serverLines.value = resp.items
-  rows.value = toEditableRows(resp.items)
-}
-
-const addRow = (): void => {
-  rows.value.push({
-    key: `new-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    componentId: '',
-    quantity: 1,
-    isNew: true,
-  })
-}
-
-/**
- * Снимок удалённой строки. Позицию берём до удаления: из таблицы строку уже не восстановить.
- * Отдельного состояния в компоненте нет — снимок живёт в замыкании toast, который его показывает.
- */
-interface RemovedBomRow {
-  row: EditableBomRow
-  index: number
-}
-
-const removeRow = (key: string): void => {
-  const index: number = rows.value.findIndex(r => r.key === key)
-  if (index === -1) {
-    return
-  }
-
-  // Копия строки, а не ссылка: исходный объект после удаления остаётся только здесь.
-  const removed: RemovedBomRow = { row: { ...rows.value[index] }, index }
-  const name: string | undefined = componentDisplay(removed.row.componentId)?.name
-
-  rows.value = rows.value.filter(r => r.key !== key)
-
-  toast(
-    name ? `Компонент «${name}» удалён из состава` : 'Компонент удалён из состава',
-    {
-      // 8 секунд вместо стандартных 4: отмена удаления — осознанное действие,
-      // за это время пользователь успевает заметить пропажу строки и вернуть её.
-      duration: 8000,
-      action: {
-        label: 'Отменить',
-        onClick: (): void => restoreRow(removed),
-      },
-    },
-  )
-}
-
-/** Возврат удалённой строки на прежнее место с прежним количеством. */
-const restoreRow = (removed: RemovedBomRow): void => {
-  if (rows.value.some(r => r.key === removed.row.key)) {
-    return
-  }
-
-  const restored: EditableBomRow[] = [...rows.value]
-  restored.splice(removed.index, 0, { ...removed.row })
-  rows.value = restored
-}
-
-// ---------- Отслеживание несохранённых изменений ----------
-
-const serverLinesComparable = computed(() =>
-  serverLines.value.map(line => ({ componentId: line.componentId, quantity: line.quantity })),
-)
-
-const rowsComparable = computed(() =>
-  rows.value.map(row => ({ componentId: row.componentId, quantity: row.quantity })),
-)
-
-const { hasUnsavedChanges } = useBomChanges(serverLinesComparable, rowsComparable)
-
-// ---------- Черновик состава ----------
-
-const draftLines = computed<PreviewProductBomCostLine[]>(() =>
-  rows.value.map(row => ({ componentId: row.componentId, quantity: Number(row.quantity) })),
-)
-
-/**
- * Проверяет черновик теми же правилами, что и сохранение.
- * Иначе предпросмотр показал бы сумму для состава, который бэкенд потом не примет.
- */
-const validateDraft = (): boolean => {
-  for (const row of rows.value) {
-    if (!row.componentId) {
-      toast.error('Выберите компонент во всех строках состава')
-      return false
-    }
-    if (!row.quantity || Number(row.quantity) <= 0) {
-      toast.error('Количество должно быть больше нуля во всех строках')
-      return false
-    }
-  }
-
-  const ids = rows.value.map(r => r.componentId)
-  if (new Set(ids).size !== ids.length) {
-    toast.error('Один компонент нельзя указать в составе дважды')
-    return false
-  }
-
-  return true
-}
-
-/**
- * Отмена правок: строки возвращаются к сохранённому составу.
- * Массив заменяется целиком, а не правится на месте — иначе useBomChanges не увидит
- * новое значение и секция останется помеченной как изменённая.
- */
-const resetDraftChanges = (): void => {
-  rows.value = toEditableRows(serverLines.value)
-  resetPreview()
-  toast.info('Правки отменены — состав возвращён к сохранённому')
-}
+const {
+  rows,
+  isLoadingBom,
+  bomLoadError,
+  hasUnsavedChanges,
+  draftLines,
+  loadBom,
+  resetRowsToServer,
+  validateDraft,
+  addRow,
+  removeRow,
+  componentDisplay,
+  usedComponentIds,
+  rememberComponent,
+  setRowComponent,
+} = bom
 
 // ---------- Сохранение ----------
 
@@ -306,6 +119,17 @@ const handleSaveBom = async (): Promise<boolean> => {
     toast.error(extractErrorMessage(error, 'Не удалось сохранить состав товара'))
     return false
   }
+}
+
+/**
+ * Отмена правок: строки возвращаются к сохранённому составу.
+ * Массив заменяется целиком, а не правится на месте — иначе useBomChanges не увидит
+ * новое значение и секция останется помеченной как изменённая.
+ */
+const resetDraftChanges = (): void => {
+  resetRowsToServer()
+  resetPreview()
+  toast.info('Правки отменены — состав возвращён к сохранённому')
 }
 
 useDraftSection({
@@ -599,26 +423,6 @@ const costReadiness: ComputedRef<CostReadinessRow[]> = computed<CostReadinessRow
   ]
 })
 
-/** Округление до копеек: без него погрешность float даст «+0,00 ₽» с жёлтым бейджем. */
-const roundMoney = (value: number): number => Math.round(value * 100) / 100
-
-interface DeltaPresentation {
-  variant: 'success' | 'warning' | 'secondary'
-  icon: Component
-}
-
-/** Рост себестоимости — предупреждение, снижение — успех, без изменений — нейтральный. */
-const deltaPresentation = (value: number): DeltaPresentation => {
-  const rounded: number = roundMoney(value)
-  if (rounded < 0) {
-    return { variant: 'success', icon: TrendingDown }
-  }
-  if (rounded > 0) {
-    return { variant: 'warning', icon: TrendingUp }
-  }
-  return { variant: 'secondary', icon: Minus }
-}
-
 const deltaText = (value: number): string => {
   const rounded: number = roundMoney(value)
   return `${rounded > 0 ? '+' : ''}${formatMoney(rounded)}`
@@ -717,153 +521,19 @@ onMounted(() => {
       v-if="!isCostSourcePending && !isDirectCostMode"
       class="flex flex-col gap-4"
     >
-      <ErrorState
-        v-if="bomLoadError"
-        variant="compact"
-        title="Не удалось загрузить состав товара"
-        :description="bomLoadError"
-        retry-label="Повторить"
+      <ProductBomLinesEditor
+        :rows="rows"
+        :can-write="canWrite"
+        :is-loading-bom="isLoadingBom"
+        :bom-load-error="bomLoadError"
+        :component-display="componentDisplay"
+        :used-component-ids="usedComponentIds"
+        :set-row-component="setRowComponent"
+        :remember-component="rememberComponent"
+        :remove-row="removeRow"
+        :add-row="addRow"
         @retry="loadComposition"
       />
-
-      <div
-        v-else-if="isLoadingBom"
-        class="flex flex-col gap-3"
-      >
-        <Skeleton
-          v-for="n in 3"
-          :key="n"
-          class="h-12 w-full rounded-lg"
-        />
-      </div>
-
-      <div
-        v-else-if="rows.length === 0"
-        class="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border py-12 text-center"
-      >
-        <Boxes class="size-10 text-muted-foreground/40" />
-        <div class="flex flex-col gap-1">
-          <p class="text-sm font-medium text-foreground">
-            Состав товара не задан
-          </p>
-          <p class="text-xs text-muted-foreground">
-            Добавьте компоненты, чтобы описать единицу товара
-          </p>
-        </div>
-      </div>
-
-      <div
-        v-else
-        class="rounded-lg border border-border overflow-hidden"
-      >
-        <Table>
-          <TableHeader>
-            <TableRow class="border-b border-border">
-              <TableHead class="w-12">
-                #
-              </TableHead>
-              <TableHead>Компонент</TableHead>
-              <TableHead class="w-32">
-                Категория
-              </TableHead>
-              <TableHead class="w-36 text-right">
-                Количество
-              </TableHead>
-              <TableHead class="w-20 text-right">
-                Ед. изм.
-              </TableHead>
-              <TableHead
-                v-if="canWrite"
-                class="w-12"
-              />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            <TableRow
-              v-for="(row, idx) in rows"
-              :key="row.key"
-              class="hover:bg-muted/40 transition-colors"
-            >
-              <TableCell class="text-muted-foreground tabular-nums">
-                {{ idx + 1 }}
-              </TableCell>
-              <TableCell>
-                <ComponentCombobox
-                  v-if="canWrite"
-                  :model-value="row.componentId"
-                  :selected-name="componentDisplay(row.componentId)?.name ?? ''"
-                  :clearable="row.isNew"
-                  :exclude-ids="usedComponentIds(row)"
-                  @update:model-value="setRowComponent(row, $event)"
-                  @select="rememberComponent"
-                />
-                <span
-                  v-else
-                  class="text-sm"
-                >{{ componentDisplay(row.componentId)?.name ?? 'Компонент недоступен' }}</span>
-              </TableCell>
-              <TableCell>
-                <Badge
-                  v-if="componentDisplay(row.componentId)?.category"
-                  :variant="categoryBadgeVariant[componentDisplay(row.componentId)!.category!]"
-                >
-                  {{ COMPONENT_CATEGORY_LABELS[componentDisplay(row.componentId)!.category!] }}
-                </Badge>
-                <span
-                  v-else
-                  class="text-xs text-muted-foreground"
-                >—</span>
-              </TableCell>
-              <TableCell class="text-right">
-                <Input
-                  v-if="canWrite"
-                  v-model="row.quantity"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  class="text-right tabular-nums"
-                />
-                <span
-                  v-else
-                  class="text-sm tabular-nums"
-                >{{ row.quantity }}</span>
-              </TableCell>
-              <TableCell class="text-right text-sm text-muted-foreground">
-                {{ componentDisplay(row.componentId)?.unit ? UNIT_LABELS[componentDisplay(row.componentId)!.unit] : '—' }}
-              </TableCell>
-              <TableCell
-                v-if="canWrite"
-                class="text-right"
-              >
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="size-8"
-                  aria-label="Удалить строку"
-                  @click="removeRow(row.key)"
-                >
-                  <Trash2 class="size-4 text-destructive" />
-                </Button>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </div>
-
-      <div
-        v-if="canWrite"
-        class="flex flex-wrap items-center gap-3"
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          class="gap-2"
-          @click="addRow"
-        >
-          <Plus class="size-4" />
-          Добавить компонент
-        </Button>
-      </div>
     </div>
 
     <div
