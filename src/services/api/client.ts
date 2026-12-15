@@ -57,8 +57,10 @@ class ApiClient {
   private setupInterceptors(): void {
     this.client.interceptors.request.use(
       (config) => {
-        console.log(`API Request: ${config.method?.toUpperCase()} ${config.url}`)
-        
+        if (import.meta.env.DEV) {
+          console.log(`API Request: ${config.method?.toUpperCase()} ${config.url}`)
+        }
+
         // Add JWT token to Authorization header if available
         const token = localStorage.getItem('accessToken')
         if (token) {
@@ -80,13 +82,15 @@ class ApiClient {
           const correlationId = error.response.headers['x-correlation-id']
           
           // Расширенное логирование с correlation ID и машиночитаемым кодом
-          console.error('API Error:', {
-            status: error.response.status,
-            code: errorData?.code,
-            message: errorData?.message,
-            correlationId,
-            url: error.config?.url,
-          })
+          if (import.meta.env.DEV) {
+            console.error('API Error:', {
+              status: error.response.status,
+              code: errorData?.code,
+              message: errorData?.message,
+              correlationId,
+              url: error.config?.url,
+            })
+          }
 
           // Обогащение ошибок понятным сообщением, если бэкенд не вернул его
           // или вернул пустое тело (например, при проблемах с middleware)
@@ -132,8 +136,10 @@ class ApiClient {
             }
           }
         } else if (error.request) {
-          console.error('Network Error: No response received')
-        } else {
+          if (import.meta.env.DEV) {
+            console.error('Network Error: No response received')
+          }
+        } else if (import.meta.env.DEV) {
           console.error('Request Error:', error.message)
         }
         return Promise.reject(error)
