@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { tenantApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { toast } from 'vue-sonner'
 
@@ -44,9 +45,7 @@ const handleSubmit = async (): Promise<void> => {
     isOpen.value = false
     tenantName.value = ''
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось создать пространство'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось создать пространство'))
   } finally {
     isCreating.value = false
   }

@@ -18,6 +18,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { CopyButton } from '@/components/ui/copy-button'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { tenantApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { toast } from 'vue-sonner'
 
 const emit = defineEmits<{
@@ -56,9 +57,7 @@ const handleSubmit = async (): Promise<void> => {
     
     emit('invitationCreated')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось создать приглашение'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось создать приглашение'))
   } finally {
     isCreating.value = false
   }

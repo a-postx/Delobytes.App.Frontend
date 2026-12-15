@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { tenantApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { PENDING_INVITATION_KEY } from '@/utils/pendingInvitation'
 import { Spinner } from '@/components/ui/spinner'
@@ -40,8 +41,7 @@ onMounted(async () => {
 
     void router.push('/')
   } catch (err: unknown) {
-    const apiError = err as { response?: { data?: { message?: string } } }
-    error.value = apiError.response?.data?.message ?? 'Не удалось принять приглашение.'
+    error.value = extractErrorMessage(err, 'Не удалось принять приглашение.')
   }
 })
 </script>

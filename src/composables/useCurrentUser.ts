@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { meApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import type { CurrentUser } from '@/types'
 
 // Singleton state — shared across all useCurrentUser() calls in the same app instance
@@ -36,8 +37,7 @@ async function loadCurrentUser(sequence: number): Promise<void> {
 
     currentUser.value = null
     localStorage.removeItem('currentUser')
-    const apiError = e as { response?: { data?: { message?: string } } }
-    error.value = apiError?.response?.data?.message ?? 'Не удалось загрузить данные пользователя.'
+    error.value = extractErrorMessage(e, 'Не удалось загрузить данные пользователя.')
   } finally {
     if (sequence === requestSeq) {
       loading.value = false

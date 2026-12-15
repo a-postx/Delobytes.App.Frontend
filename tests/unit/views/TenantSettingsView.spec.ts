@@ -10,11 +10,16 @@ vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: vi.fn(),
 }))
 
-vi.mock('@/services/api', () => ({
-  tenantApi: {
-    updateTenantName: vi.fn(),
-  },
-}))
+vi.mock('@/services/api', async (importActual) => {
+  const actual = await importActual<typeof import('@/services/api')>()
+
+  return {
+    ...actual,
+    tenantApi: {
+      updateTenantName: vi.fn(),
+    },
+  }
+})
 
 vi.mock('vue-sonner', () => ({
   toast: {

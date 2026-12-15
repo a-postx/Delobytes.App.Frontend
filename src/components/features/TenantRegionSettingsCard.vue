@@ -15,6 +15,7 @@ import TimeZoneSelect from '@/components/features/TimeZoneSelect.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { usePermissions } from '@/composables/usePermissions'
 import { tenantSettingsApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { formatUtcOffset, formatZonedDateTime } from '@/utils/timeZone'
 import { toast } from 'vue-sonner'
 
@@ -78,9 +79,7 @@ const handleSave = async (): Promise<void> => {
 
     toast.success('Часовой пояс сохранён')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось сохранить часовой пояс'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось сохранить часовой пояс'))
     timeZone.value = savedTimeZone.value
   } finally {
     isSaving.value = false

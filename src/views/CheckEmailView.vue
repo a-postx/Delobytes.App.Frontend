@@ -10,6 +10,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { authApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 
 const RESEND_COOLDOWN_SECONDS = 60
 
@@ -55,8 +56,7 @@ const resend = async (): Promise<void> => {
     await authApi.resendConfirmation(email.value)
     startCooldown()
   } catch (err: unknown) {
-    const apiError = err as { response?: { data?: { message?: string } } }
-    error.value = apiError.response?.data?.message ?? 'Не удалось отправить письмо. Попробуйте ещё раз.'
+    error.value = extractErrorMessage(err, 'Не удалось отправить письмо. Попробуйте ещё раз.')
   } finally {
     sending.value = false
   }

@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { authApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { toast } from 'vue-sonner'
 
 const router = useRouter()
@@ -57,9 +58,7 @@ const handleSubmit = async (): Promise<void> => {
 
     await router.replace('/login')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось изменить пароль'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось изменить пароль'))
   } finally {
     isSaving.value = false
   }

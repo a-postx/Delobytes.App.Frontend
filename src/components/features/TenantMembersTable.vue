@@ -32,7 +32,8 @@ import {
 } from '@/components/ui/dialog'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Label } from '@/components/ui/label'
-import { tenantApi, type TenantMemberInfo, type PendingInvitationInfo } from '@/services/api/endpoints/tenant'
+import { tenantApi, type TenantMemberInfo, type PendingInvitationInfo } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { toast } from 'vue-sonner'
 
 const emit = defineEmits<{
@@ -86,9 +87,7 @@ const loadMembers = async (): Promise<void> => {
     members.value = response.members
     pendingInvitations.value = response.pendingInvitations
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось загрузить список пользователей'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось загрузить список пользователей'))
   } finally {
     isLoading.value = false
   }
@@ -146,9 +145,7 @@ const handleChangeRole = async (): Promise<void> => {
     changeRoleDialog.value = false
     emit('refresh')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось изменить роль пользователя'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось изменить роль пользователя'))
   } finally {
     isUpdatingRole.value = false
   }
@@ -181,9 +178,7 @@ const handleRemoveMember = async (): Promise<void> => {
     removeDialog.value = false
     emit('refresh')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось удалить пользователя'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось удалить пользователя'))
   } finally {
     isRemoving.value = false
   }
@@ -219,9 +214,7 @@ const handleRevokeInvitation = async (): Promise<void> => {
     revokeDialog.value = false
     emit('refresh')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось отозвать приглашение'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось отозвать приглашение'))
   } finally {
     isRevoking.value = false
   }

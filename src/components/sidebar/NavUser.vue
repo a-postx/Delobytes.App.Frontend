@@ -26,6 +26,7 @@ import {
 import { useTheme } from '@/composables/useTheme'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { tenantApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 
 const router = useRouter()
 const { isDark, toggleTheme } = useTheme()
@@ -79,9 +80,7 @@ async function selectTenant(tenantId: string): Promise<void> {
     await fetchCurrentUser()
     window.location.reload()
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось переключить пространство'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось переключить пространство'))
   }
 }
 </script>

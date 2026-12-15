@@ -32,10 +32,15 @@ vi.mock('@/services/api/endpoints/tenantLegalEntity', async () => {
   }
 })
 
-vi.mock('@/services/api', () => ({
-  tenantApi: { updateTenantName: vi.fn() },
-  meApi: { getCurrentUser: vi.fn() },
-}))
+vi.mock('@/services/api', async (importActual) => {
+  const actual = await importActual<typeof import('@/services/api')>()
+
+  return {
+    ...actual,
+    tenantApi: { updateTenantName: vi.fn() },
+    meApi: { getCurrentUser: vi.fn() },
+  }
+})
 
 vi.mock('vue-sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), dismiss: vi.fn() },

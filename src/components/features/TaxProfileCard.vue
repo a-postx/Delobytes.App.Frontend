@@ -51,13 +51,13 @@ import {
   TAX_REGIME_OPTIONS,
   TaxRegime,
   tenantTaxProfilesApi,
-} from '@/services/api/endpoints/tenantTaxProfiles'
+} from '@/services/api'
 import type {
   CreateTenantTaxProfileRequest,
   CreateTenantTaxProfileResponse,
   GetTenantTaxProfilesResponse,
   TenantTaxProfileItem,
-} from '@/services/api/endpoints/tenantTaxProfiles'
+} from '@/services/api'
 import { VatType } from '@/types'
 import { toast } from 'vue-sonner'
 

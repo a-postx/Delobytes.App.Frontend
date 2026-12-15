@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { usePermissions } from '@/composables/usePermissions'
 import { useTenantMoney } from '@/composables/useTenantMoney'
-import { tenantLegalEntityApi } from '@/services/api/endpoints/tenantLegalEntity'
+import { tenantLegalEntityApi } from '@/services/api'
+import { extractErrorMessage, toApiError } from '@/services/api/errors'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { ApiError } from '@/types/errors'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -69,12 +70,7 @@ const loadLegalEntity = async (): Promise<void> => {
     savedLegalName.value = normalizeOptionalText(legalName.value)
     savedInn.value = normalizeOptionalText(inn.value)
   } catch (error: unknown) {
-    const apiError = error as { response?: { status?: number; data?: { message?: string } } }
-    const failure: ApiError = {
-      code: 'common.unexpected_error',
-      message: apiError.response?.data?.message ?? 'Не удалось загрузить реквизиты организации',
-      status: apiError.response?.status ?? 0,
-    }
+    const failure: ApiError = toApiError(error, 'Не удалось загрузить реквизиты организации')
     loadError.value = describeFailure(failure, 'Не удалось загрузить реквизиты организации').title
   } finally {
     isLoading.value = false
@@ -99,10 +95,7 @@ const handleSave = async (): Promise<void> => {
     savedInn.value = normalizeOptionalText(inn.value)
     toast.success('Настройки юридического лица сохранены')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string =
-      apiError.response?.data?.message ?? 'Не удалось сохранить настройки'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось сохранить настройки'))
   } finally {
     isSaving.value = false
   }

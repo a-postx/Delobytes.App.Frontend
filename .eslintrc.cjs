@@ -44,8 +44,73 @@ module.exports = {
         // `_` — намеренно отбрасываемая часть деструктуризации (`const { class: _, ...delegated }`).
         '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }]
       }
-    }
-    ,
+    },
+    {
+      // Границы API-слоя: HTTP и разбор ошибок живут только в src/services/api/**.
+      // Страницы, компоненты и composables обращаются к типизированным endpoint-функциям
+      // через фасад @/services/api, а ошибки разбирают через @/services/api/errors.
+      files: ['src/**/*.ts', 'src/**/*.vue'],
+      excludedFiles: ['src/services/api/**'],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          {
+            paths: [
+              {
+                name: 'axios',
+                message: 'HTTP-клиент используется только в src/services/api/**; создайте endpoint и вызывайте его через @/services/api'
+              },
+              {
+                name: '@/services/api/client',
+                message: 'Модуль HTTP-клиента внутренний; импортируйте API через фасад @/services/api'
+              },
+              {
+                name: '@/services/api',
+                importNames: ['axiosInstance'],
+                message: 'axiosInstance доступен только внутри src/services/api/**; используйте endpoint-функции из @/services/api'
+              },
+              {
+                name: '@/composables/useApi',
+                message: 'Legacy useApi удалён; используйте useApiCall/useAsyncResource и endpoint-функции'
+              }
+            ],
+            patterns: [
+              {
+                group: ['@/services/api/endpoints/*'],
+                message: 'Импортируйте API и типы через фасад @/services/api, а не из endpoint-модуля напрямую'
+              }
+            ]
+          }
+        ],
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector: "CallExpression[callee.object.name='window'][callee.property.name='confirm']",
+            message: 'Уход подтверждается через provideDraftRegistry(); см. usePageDraft.ts'
+          },
+          {
+            selector: "CallExpression[callee.property.name='addEventListener'][arguments.0.value='beforeunload']",
+            message: 'Единственный обработчик beforeunload живёт в usePageDraft.ts'
+          },
+          {
+            selector: "CallExpression[callee.name='fetch']",
+            message: 'Прямой fetch запрещён вне src/services/api/**; создайте endpoint и вызывайте его через @/services/api'
+          },
+          {
+            selector: "CallExpression[callee.property.name='fetch']",
+            message: 'Прямой fetch запрещён вне src/services/api/**; создайте endpoint и вызывайте его через @/services/api'
+          },
+          {
+            selector: "CallExpression[callee.property.name='getClient']",
+            message: 'Доступ к HTTP-клиенту запрещён вне src/services/api/**'
+          },
+          {
+            selector: "MemberExpression[property.name='response']",
+            message: 'Ручной разбор ответа/ошибки сервера запрещён вне src/services/api/**; используйте @/services/api/errors'
+          }
+        ]
+      }
+    },
     {
       // Реестр — единственное место, где живут подтверждение ухода и beforeunload:
       // два обработчика дают два диалога, а confirm вне реестра обходит схему.

@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { authApi } from '@/services/api'
+import { toApiError } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 
 const TOKEN_INVALID_CODE = 'identity.user.token_invalid'
@@ -59,14 +60,14 @@ const submit = async (): Promise<void> => {
     done.value = true
     await router.replace({ name: 'login', query: { reset: 'done' } })
   } catch (err: unknown) {
-    const apiError = err as { response?: { data?: { code?: string; message?: string } } }
+    const apiError = toApiError(err, 'Не удалось изменить пароль. Попробуйте ещё раз.')
 
-    if (apiError.response?.data?.code === TOKEN_INVALID_CODE) {
+    if (apiError.code === TOKEN_INVALID_CODE) {
       invalid.value = true
       return
     }
 
-    error.value = apiError.response?.data?.message ?? 'Не удалось изменить пароль. Попробуйте ещё раз.'
+    error.value = apiError.message
   } finally {
     saving.value = false
   }

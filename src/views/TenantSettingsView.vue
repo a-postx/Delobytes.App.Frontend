@@ -23,6 +23,7 @@ import TenantMembersTable from '@/components/features/TenantMembersTable.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { usePermissions } from '@/composables/usePermissions'
 import { tenantApi } from '@/services/api'
+import { extractErrorMessage } from '@/services/api/errors'
 import { toast } from 'vue-sonner'
 
 const { currentUser, fetchCurrentUser } = useCurrentUser()
@@ -83,9 +84,7 @@ const handleSave = async (): Promise<void> => {
 
     toast.success('Имя пространства успешно изменено')
   } catch (error: unknown) {
-    const apiError = error as { response?: { data?: { message?: string } } }
-    const message: string = apiError.response?.data?.message ?? 'Не удалось изменить имя пространства'
-    toast.error(message)
+    toast.error(extractErrorMessage(error, 'Не удалось изменить имя пространства'))
     localTenantName.value = initialName.value
   } finally {
     isUpdating.value = false
