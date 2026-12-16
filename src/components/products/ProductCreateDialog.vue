@@ -18,7 +18,9 @@ import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from 'vue-sonner'
 import { catalogProductsApi } from '@/services/api'
-import type { CreateProductRequest, PackingUnit, ProductBarcode } from '@/types/products'
+import { removeBarcodeRow, stripBarcodeRowKey, toBarcodeRow } from '@/utils/barcodeRows'
+import type { BarcodeRow } from '@/utils/barcodeRows'
+import type { CreateProductRequest, PackingUnit } from '@/types/products'
 
 type PackingUnitForm = {
   [K in keyof Required<PackingUnit>]: string
@@ -28,7 +30,7 @@ interface FormData {
   sku: string
   name: string
   description: string
-  barcodes: ProductBarcode[]
+  barcodes: BarcodeRow[]
   packingUnit: PackingUnitForm
 }
 
@@ -77,12 +79,12 @@ const addBarcode = (): void => {
     return
   }
 
-  form.value.barcodes.push({ ...newBarcode.value })
+  form.value.barcodes.push(toBarcodeRow({ ...newBarcode.value }))
   newBarcode.value = { value: '', type: '', isDefault: false }
 }
 
-const removeBarcode = (index: number): void => {
-  form.value.barcodes.splice(index, 1)
+const removeBarcode = (key: string): void => {
+  form.value.barcodes = removeBarcodeRow(form.value.barcodes, key)
 }
 
 const handleCreate = async (): Promise<void> => {
@@ -106,11 +108,14 @@ const handleCreate = async (): Promise<void> => {
     }
 
     if (form.value.barcodes.length > 0) {
-      payload.barcodes = form.value.barcodes.map(barcode => ({
-        value: barcode.value.trim(),
-        type: barcode.type?.trim() || undefined,
-        isDefault: barcode.isDefault,
-      }))
+      payload.barcodes = form.value.barcodes.map(row => {
+        const barcode = stripBarcodeRowKey(row)
+        return {
+          value: barcode.value.trim(),
+          type: barcode.type?.trim() || undefined,
+          isDefault: barcode.isDefault,
+        }
+      })
     }
 
     if (form.value.packingUnit.lengthCm && form.value.packingUnit.widthCm && form.value.packingUnit.heightCm) {
@@ -199,8 +204,8 @@ const handleCreate = async (): Promise<void> => {
                 class="flex flex-col gap-2 mb-2"
               >
                 <div
-                  v-for="(barcode, idx) in form.barcodes"
-                  :key="idx"
+                  v-for="barcode in form.barcodes"
+                  :key="barcode.key"
                   class="flex items-center gap-2 p-2 bg-muted rounded-md"
                 >
                   <Badge
@@ -217,7 +222,7 @@ const handleCreate = async (): Promise<void> => {
                     variant="ghost"
                     size="icon"
                     class="size-6 ml-auto"
-                    @click="removeBarcode(idx)"
+                    @click="removeBarcode(barcode.key)"
                   >
                     <XIcon class="size-3" />
                   </Button>

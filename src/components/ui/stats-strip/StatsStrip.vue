@@ -60,7 +60,7 @@ function cellClass(index: number): string {
     >
       <div
         v-for="(item, index) in props.items"
-        :key="item.key ?? item.label"
+        :key="item.key"
         :class="cellClass(index)"
         data-slot="stats-strip-cell"
       >

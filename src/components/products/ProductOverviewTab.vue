@@ -12,7 +12,9 @@ import { catalogProductsApi } from '@/services/api'
 import { extractErrorMessage } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useDraftSection } from '@/composables/usePageDraft'
-import type { GetProductResponse, UpdateProductRequest, ProductBarcode, PackingUnit } from '@/types/products'
+import { removeBarcodeRow, stripBarcodeRowKey, toBarcodeRow, toBarcodeRows } from '@/utils/barcodeRows'
+import type { BarcodeRow } from '@/utils/barcodeRows'
+import type { GetProductResponse, UpdateProductRequest, PackingUnit } from '@/types/products'
 
 const props = defineProps<{
   productId: string
@@ -35,7 +37,7 @@ interface FormData {
   sku: string
   name: string
   description: string
-  barcodes: ProductBarcode[]
+  barcodes: BarcodeRow[]
   packingUnit: PackingUnitForm
 }
 
@@ -96,7 +98,7 @@ const initFormFromProduct = (product: GetProductResponse): void => {
     sku: product.sku ?? '',
     name: product.name ?? '',
     description: product.description ?? '',
-    barcodes: product.barcodes ?? [],
+    barcodes: toBarcodeRows(product.barcodes ?? []),
     packingUnit: {
       lengthCm: product.packingUnit?.lengthCm?.toString() ?? '',
       widthCm: product.packingUnit?.widthCm?.toString() ?? '',
@@ -116,12 +118,12 @@ const addBarcode = (): void => {
     toast.error('Введите значение баркода')
     return
   }
-  form.value.barcodes.push({ ...newBarcode.value })
+  form.value.barcodes.push(toBarcodeRow({ ...newBarcode.value }))
   newBarcode.value = { value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false }
 }
 
-const removeBarcode = (index: number): void => {
-  form.value.barcodes.splice(index, 1)
+const removeBarcode = (key: string): void => {
+  form.value.barcodes = removeBarcodeRow(form.value.barcodes, key)
 }
 
 const buildPackingUnitPayload = (): PackingUnit | undefined => {
@@ -154,10 +156,11 @@ const handleSave = async (): Promise<boolean> => {
   }
 
   try {
+    const barcodes = form.value.barcodes.map(stripBarcodeRowKey)
     const payload: UpdateProductRequest = {
       name: form.value.name.trim(),
       description: form.value.description.trim(),
-      barcodes: form.value.barcodes,
+      barcodes,
     }
 
     const packingUnit = buildPackingUnitPayload()
@@ -177,7 +180,7 @@ const handleSave = async (): Promise<boolean> => {
       sku: form.value.sku.trim(),
       name: form.value.name.trim(),
       description: form.value.description.trim(),
-      barcodes: form.value.barcodes,
+      barcodes,
       packingUnit,
     })
     return true
@@ -267,8 +270,8 @@ useDraftSection({
               class="mb-2 flex flex-col gap-2"
             >
               <div
-                v-for="(barcode, idx) in form.barcodes"
-                :key="idx"
+                v-for="barcode in form.barcodes"
+                :key="barcode.key"
                 class="flex items-center gap-2 rounded-md bg-muted p-2"
               >
                 <Badge
@@ -288,7 +291,7 @@ useDraftSection({
                   variant="ghost"
                   size="icon"
                   class="ml-auto size-6"
-                  @click="removeBarcode(idx)"
+                  @click="removeBarcode(barcode.key)"
                 >
                   <XIcon class="size-3" />
                 </Button>

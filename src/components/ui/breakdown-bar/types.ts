@@ -1,5 +1,5 @@
 export interface BreakdownSegment {
-  key?: string
+  key: string
   label: string
   value: string
   share: number

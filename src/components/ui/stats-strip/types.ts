@@ -11,7 +11,7 @@ export interface StatsDelta {
 }
 
 export interface StatsStripItem {
-  key?: string
+  key: string
   label: string
   value: string
   /** Small unit rendered next to the value: `₽`, `шт`, `%`. */

@@ -57,14 +57,20 @@ const defaultTriggerLabel: ComputedRef<string> = computed<string>(
 const canGoNextYear: ComputedRef<boolean> = computed<boolean>(() => visibleYear.value < todayValue.value.year)
 
 interface MonthCell {
+  key: string
   date: CalendarDate | null
+}
+
+interface MonthWeek {
+  key: string
+  cells: MonthCell[]
 }
 
 interface MonthSection {
   key: string
   monthIndex: number
   label: string
-  weeks: MonthCell[][]
+  weeks: MonthWeek[]
 }
 
 function buildMonthSection(year: number, monthIndex: number): MonthSection {
@@ -73,19 +79,26 @@ function buildMonthSection(year: number, monthIndex: number): MonthSection {
   const leadingOffset = getDayOfWeek(monthStart, 'ru-RU')
 
   const cells: MonthCell[] = []
+  const emptyKey = (): string => `empty-${year}-${monthIndex}-${cells.length}`
   for (let i = 0; i < leadingOffset; i += 1) {
-    cells.push({ date: null })
+    cells.push({ key: emptyKey(), date: null })
   }
   for (let day = 1; day <= daysInMonth; day += 1) {
-    cells.push({ date: monthStart.set({ day }) })
+    const date: CalendarDate = monthStart.set({ day })
+    cells.push({ key: date.toString(), date })
   }
   while (cells.length % 7 !== 0) {
-    cells.push({ date: null })
+    cells.push({ key: emptyKey(), date: null })
   }
 
-  const weeks: MonthCell[][] = []
+  const weeks: MonthWeek[] = []
   for (let i = 0; i < cells.length; i += 7) {
-    weeks.push(cells.slice(i, i + 7))
+    const weekCells: MonthCell[] = cells.slice(i, i + 7)
+    const firstDate: CalendarDate | undefined = weekCells.find(cell => cell.date !== null)?.date ?? undefined
+    weeks.push({
+      key: firstDate ? `week-${firstDate.toString()}` : `empty-week-${year}-${monthIndex}-${i}`,
+      cells: weekCells,
+    })
   }
 
   return {
@@ -336,13 +349,13 @@ function selectPreset(id: OrdersPeriodPresetId): void {
                 </span>
               </div>
               <div
-                v-for="(week, weekIdx) in section.weeks"
-                :key="weekIdx"
+                v-for="week in section.weeks"
+                :key="week.key"
                 class="grid grid-cols-7 gap-y-1 px-1"
               >
                 <button
-                  v-for="(cell, cellIdx) in week"
-                  :key="cellIdx"
+                  v-for="cell in week.cells"
+                  :key="cell.key"
                   type="button"
                   :disabled="!cell.date || isDateDisabled(cell.date)"
                   :class="cn(

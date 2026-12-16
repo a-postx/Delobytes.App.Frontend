@@ -9,7 +9,7 @@ export interface PnlStatementBar {
 }
 
 export interface PnlStatementRow {
-  key?: string
+  key: string
   label: string
   amount: string
   percent?: string

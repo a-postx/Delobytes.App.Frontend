@@ -21,6 +21,7 @@ import {
   ScrollAreaViewport,
 } from 'reka-ui'
 import { computed, ref } from 'vue'
+import { paginationItemKey } from '@/utils/paginationKeys'
 import type { DataTableColumn, DataTableAction, DataTableSortState } from './types/datatable'
 
 interface Props {
@@ -325,7 +326,7 @@ const menuItemClass = 'flex cursor-default select-none items-center gap-2 rounde
           <template v-for="(item, index) in items">
             <PaginationListItem
               v-if="item.type === 'page'"
-              :key="index"
+              :key="paginationItemKey(items, item)"
               :value="item.value"
               class="grid size-8 place-items-center rounded-md text-sm text-foreground hover:bg-muted data-[selected]:bg-primary data-[selected]:text-primary-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors"
             >
@@ -333,7 +334,7 @@ const menuItemClass = 'flex cursor-default select-none items-center gap-2 rounde
             </PaginationListItem>
             <PaginationEllipsis
               v-else
-              :key="item.type"
+              :key="paginationItemKey(items, item)"
               :index="index"
               class="grid size-8 place-items-center text-muted-foreground"
             >

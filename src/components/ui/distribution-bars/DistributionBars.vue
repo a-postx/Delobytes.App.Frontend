@@ -35,7 +35,7 @@ function shareWidth(count: number): Record<string, string> {
   >
     <div
       v-for="bucket in props.buckets"
-      :key="bucket.key ?? bucket.label"
+      :key="bucket.key"
       class="grid grid-cols-[6rem_minmax(0,1fr)_2rem_auto] items-center gap-2.5 text-sm"
       data-slot="bucket-row"
     >

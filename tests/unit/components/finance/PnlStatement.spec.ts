@@ -75,6 +75,17 @@ describe('PnlStatement', () => {
 
     expect(wrapper.findAll('p')).toHaveLength(0)
   })
+
+  it('renders rows with identical labels as separate items keyed by key', () => {
+    const wrapper = mountStatement({
+      rows: [
+        { key: 'first', label: 'Итого', amount: '1 000' },
+        { key: 'second', label: 'Итого', amount: '2 000' },
+      ],
+    })
+
+    expect(wrapper.findAll('[data-slot="pnl-row"]')).toHaveLength(2)
+  })
 })
 
 describe('PnlStatement waterfall', () => {

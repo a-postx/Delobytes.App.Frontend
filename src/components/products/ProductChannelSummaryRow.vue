@@ -194,7 +194,7 @@ const nextPhoto = (): void => {
         >
           <button
             v-for="(photo, index) in thumbnails"
-            :key="`${photo.displayOrder}-${photo.sizeVariant}-${index}`"
+            :key="`${photo.sizeVariant}-${photo.displayOrder}`"
             type="button"
             class="aspect-[3/4] overflow-hidden rounded-md border border-border bg-muted"
             :aria-label="`Открыть фото ${photo.displayOrder}`"

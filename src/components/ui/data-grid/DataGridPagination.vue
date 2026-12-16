@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { DATA_GRID_PAGE_SIZES, type DataGridPaginationState } from './types'
+import { paginationItemKey } from '@/utils/paginationKeys'
 
 interface Props {
   /** Всего строк на сервере, а не длина текущей страницы. */
@@ -128,7 +129,7 @@ const pageItemClass = 'grid size-8 place-items-center p-0 rounded-md text-sm lea
         <template v-for="(item, index) in items">
           <PaginationListItem
             v-if="item.type === 'page'"
-            :key="`page-${item.value}`"
+            :key="paginationItemKey(items, item)"
             :value="item.value"
             :class="pageItemClass"
           >
@@ -136,7 +137,7 @@ const pageItemClass = 'grid size-8 place-items-center p-0 rounded-md text-sm lea
           </PaginationListItem>
           <PaginationEllipsis
             v-else
-            :key="`ellipsis-${index}`"
+            :key="paginationItemKey(items, item)"
             :index="index"
             class="grid size-8 place-items-center text-muted-foreground"
           >

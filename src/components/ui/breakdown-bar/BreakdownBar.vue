@@ -34,7 +34,7 @@ function shareWidth(share: number): Record<string, string> {
     >
       <span
         v-for="segment in props.segments"
-        :key="segment.key ?? segment.label"
+        :key="segment.key"
         :class="cn('h-full', segment.class)"
         :style="shareWidth(segment.share)"
         :title="`${segment.label}: ${segment.value}`"
@@ -43,7 +43,7 @@ function shareWidth(share: number): Record<string, string> {
     <div class="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted-foreground">
       <span
         v-for="segment in props.segments"
-        :key="`legend-${segment.key ?? segment.label}`"
+        :key="`legend-${segment.key}`"
         class="inline-flex items-center gap-1.5"
       >
         <span :class="cn('h-2 w-2 shrink-0 rounded-sm', segment.class)" />

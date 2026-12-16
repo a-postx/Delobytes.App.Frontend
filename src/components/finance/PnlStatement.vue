@@ -110,7 +110,7 @@ function tickStyle(tick: PnlAxisTick): Record<string, string> {
 
     <div
       v-for="row in props.rows"
-      :key="row.key ?? row.label"
+      :key="row.key"
       :class="cn(gridClass, toneClasses[toneOf(row)])"
       :role="props.ariaLabel ? 'row' : undefined"
       data-slot="pnl-row"

@@ -51,8 +51,8 @@ const forwarded = useForwardPropsEmits(props, emits)
         </RangeCalendarGridHead>
         <RangeCalendarGridBody>
           <RangeCalendarGridRow
-            v-for="(weekDates, index) in month.rows"
-            :key="`weekDate-${index}`"
+            v-for="weekDates in month.rows"
+            :key="weekDates[0].toString()"
             class="mt-2 w-full"
           >
             <RangeCalendarCell
