@@ -3,7 +3,6 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import {
   Boxes,
-  Calculator,
   RefreshCw,
   ArrowRight,
   Check,
@@ -19,25 +18,17 @@ import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { toast } from 'vue-sonner'
 import { bomApi, productCostApi } from '@/services/api'
 import type {
   ProductCostResponse,
   CostWarningType,
+  CostLineDto,
   PreviewProductBomCostDelta,
   PreviewProductBomCostLine,
   ProductDirectCostVersionDto,
   SetProductCostBasisItem,
 } from '@/types/bom'
-import { COMPONENT_CATEGORY_LABELS } from '@/types/bom'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { extractErrorMessage } from '@/services/api/errors'
 import { useTenantToday } from '@/composables/useTenantToday'
@@ -48,7 +39,7 @@ import { useProductCostBasis } from '@/composables/useProductCostBasis'
 import { useProductBomRows } from '@/composables/useProductBomRows'
 import { pickLatestCompositionLines } from '@/utils/costBasis'
 import { formatIsoDateOnly } from '@/utils/format'
-import { categoryBadgeVariant, deltaPresentation, roundMoney } from '@/utils/bomPresentation'
+import { deltaPresentation, roundMoney } from '@/utils/bomPresentation'
 import CostBasisSwitch from './CostBasisSwitch.vue'
 import DirectCostSummary from './DirectCostSummary.vue'
 import ProductBomLinesEditor from './ProductBomLinesEditor.vue'
@@ -413,6 +404,101 @@ const isCostComplete: ComputedRef<boolean> = computed<boolean>(
   () => costState.value?.isComplete === true,
 )
 
+/**
+ * Расчётные колонки строк состава берутся из того же источника, что и полнота: у черновика —
+ * из предпросмотра, у сохранённого состава — из расчёта на дату. Строка без цены (новая или
+ * ещё не посчитанная) остаётся с прочерком, а не с выдуманным нулём.
+ */
+const costLineByComponent: ComputedRef<Record<string, CostLineDto>> = computed<Record<string, CostLineDto>>(() => {
+  const result: Record<string, CostLineDto> = {}
+  const state: ProductCostResponse | null = costState.value
+  if (state === null) {
+    return result
+  }
+  for (const line of state.lines) {
+    result[line.componentId] = line
+  }
+  return result
+})
+
+type CostFooterKey = 'material' | 'logistics' | 'packaging' | 'labor' | 'total'
+
+interface CostFooterRow {
+  key: CostFooterKey
+  label: string
+  dotClass: string
+  saved: number
+  draft: number | null
+  delta: number | null
+  isLabor: boolean
+  isTotal: boolean
+}
+
+/**
+ * Строки подвала таблицы: подытоги по статьям и итог. Работа не является строкой состава,
+ * поэтому показывается здесь же со ссылкой на нормы выработки и без дельты черновика.
+ */
+const costFooterRows: ComputedRef<CostFooterRow[]> = computed<CostFooterRow[]>(() => {
+  const saved: CostTotals | null = savedCost.value
+  if (saved === null) {
+    return []
+  }
+  const draft: CostTotals | null = draftCost.value
+  const delta: PreviewProductBomCostDelta | null = draftDelta.value
+  return [
+    {
+      key: 'material',
+      label: 'Материалы',
+      dotClass: 'bg-foreground/55',
+      saved: saved.materialCost,
+      draft: draft?.materialCost ?? null,
+      delta: delta?.materialDelta ?? null,
+      isLabor: false,
+      isTotal: false,
+    },
+    {
+      key: 'logistics',
+      label: 'Логистика',
+      dotClass: 'bg-warning',
+      saved: saved.logisticsCost,
+      draft: draft?.logisticsCost ?? null,
+      delta: delta?.logisticsDelta ?? null,
+      isLabor: false,
+      isTotal: false,
+    },
+    {
+      key: 'packaging',
+      label: 'Упаковка',
+      dotClass: 'bg-success',
+      saved: saved.packagingCost,
+      draft: draft?.packagingCost ?? null,
+      delta: delta?.packagingDelta ?? null,
+      isLabor: false,
+      isTotal: false,
+    },
+    {
+      key: 'labor',
+      label: 'Работа',
+      dotClass: 'bg-info',
+      saved: saved.laborCost,
+      draft: null,
+      delta: null,
+      isLabor: true,
+      isTotal: false,
+    },
+    {
+      key: 'total',
+      label: 'Итого за единицу',
+      dotClass: '',
+      saved: saved.totalCost,
+      draft: draft?.totalCost ?? null,
+      delta: delta?.totalDelta ?? null,
+      isLabor: false,
+      isTotal: true,
+    },
+  ]
+})
+
 const warningCount = (type: CostWarningType): number =>
   costState.value?.warnings.filter(warning => warning.type === type).length ?? 0
 
@@ -509,11 +595,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 rounded-xl border border-border bg-card p-6">
-    <!-- Заголовок секции -->
-    <div class="flex items-center justify-between">
+  <div class="flex flex-col gap-5 rounded-xl border border-border bg-card p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="flex flex-col gap-1">
-        <h2 class="text-lg font-bold flex items-center gap-2">
+        <h2 class="flex items-center gap-2 text-lg font-bold">
           <Boxes class="size-5 text-primary" />
           Состав и себестоимость
         </h2>
@@ -521,146 +606,126 @@ onMounted(() => {
           Материалы, логистика и упаковка, из которых складывается единица товара
         </p>
       </div>
-    </div>
 
-    <!-- Источник себестоимости: переключается там же, где читается -->
-    <div
-      v-if="!isCostSourcePending"
-      class="flex flex-wrap items-center gap-3"
-    >
-      <span class="text-sm font-medium">Себестоимость считается</span>
-      <CostBasisSwitch
-        :model-value="draftBasis"
-        :disabled="!canWrite || isSavingCostBasis"
-        @update:model-value="requestBasis"
-      />
-      <Badge
-        v-if="!canWrite"
-        variant="secondary"
+      <div
+        v-if="!isCostSourcePending"
+        class="flex flex-col items-start gap-1.5 sm:items-end"
       >
-        Только просмотр
-      </Badge>
-    </div>
-
-    <!-- Место переключателя, пока расчёт не сказал, какой источник действует -->
-    <div
-      v-else
-      class="flex flex-wrap items-center gap-3"
-    >
-      <Skeleton class="h-5 w-44 rounded-md" />
-      <Skeleton class="h-10 w-64 rounded-lg" />
-    </div>
-
-    <div class="border-t border-border" />
-
-    <div
-      v-if="!isCostSourcePending && !isDirectCostMode"
-      class="flex flex-col gap-4"
-    >
-      <ProductBomLinesEditor
-        :rows="rows"
-        :can-write="canWrite"
-        :is-loading-bom="isLoadingBom"
-        :bom-load-error="bomLoadError"
-        :component-display="componentDisplay"
-        :used-component-ids="usedComponentIds"
-        :set-row-component="setRowComponent"
-        :remember-component="rememberComponent"
-        :remove-row="removeRow"
-        :add-row="addRow"
-        @retry="loadComposition"
-      />
-    </div>
-
-    <div
-      v-if="!isCostSourcePending && !isDirectCostMode"
-      class="border-t border-border"
-    />
-
-    <!-- Себестоимость -->
-    <div class="flex flex-col gap-4">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <h3 class="text-base font-semibold flex items-center gap-2">
-          <Calculator class="size-4 text-primary" />
-          Себестоимость на дату
-          <TooltipProvider v-if="cost">
-            <Tooltip>
-              <TooltipTrigger as-child>
-                <span
-                  class="inline-flex cursor-help items-center"
-                  role="img"
-                  :aria-label="isCostComplete ? 'Себестоимость заполнена' : 'Себестоимость не заполнена'"
-                >
-                  <CheckCircle2
-                    v-if="isCostComplete"
-                    class="size-4 text-success"
-                  />
-                  <AlertCircle
-                    v-else
-                    class="size-4 text-warning"
-                  />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>
-                {{ isCostComplete
-                  ? 'Товар участвует в маржинальной прибыли и ROI'
-                  : 'Пока расчёт неполный, товар не участвует в маржинальной прибыли и ROI' }}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </h3>
-        <div class="flex items-center gap-2">
-          <Label
-            for="cost-as-of"
-            class="text-sm text-muted-foreground"
-          >Дата расчёта</Label>
-          <Input
-            id="cost-as-of"
-            v-model="asOfDate"
-            type="date"
-            class="w-40"
+        <span class="text-xs text-muted-foreground">Себестоимость считается</span>
+        <div class="flex flex-wrap items-center gap-2">
+          <CostBasisSwitch
+            :model-value="draftBasis"
+            :disabled="!canWrite || isSavingCostBasis"
+            @update:model-value="requestBasis"
           />
-          <Button
-            variant="ghost"
-            size="icon"
-            class="size-9"
-            :disabled="isLoadingCost"
-            aria-label="Обновить"
-            @click="loadCost"
+          <Badge
+            v-if="!canWrite"
+            variant="secondary"
           >
-            <RefreshCw
-              class="size-4"
-              :class="{ 'animate-spin': isLoadingCost }"
-            />
-          </Button>
+            Только просмотр
+          </Badge>
         </div>
       </div>
-
-      <!-- Одновременно действующие состав и цифра — дефект данных, а не выбор UI -->
       <div
-        v-if="hasCostBasisConflict"
-        class="flex items-start gap-2.5 rounded-lg border border-warning/35 bg-warning/5 px-4 py-3 text-sm"
-        role="alert"
+        v-else
+        class="flex flex-col items-start gap-1.5 sm:items-end"
       >
-        <AlertTriangle class="size-4 shrink-0 text-warning mt-0.5" />
-        <span>
-          На дату {{ formatIsoDateOnly(asOfDate) }} у товара одновременно заданы состав и единая себестоимость.
-          Расчёт помечен как неполный: товар не участвует в маржинальной прибыли и ROI.
-          Оставьте один источник — вернитесь к составу или подтвердите цифру.
+        <Skeleton class="h-4 w-40 rounded-md" />
+        <Skeleton class="h-10 w-64 rounded-lg" />
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div
+        v-if="!isCostSourcePending && cost"
+        class="flex flex-wrap items-center gap-2 text-sm"
+      >
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <span
+                class="inline-flex cursor-help items-center"
+                role="img"
+                :aria-label="isCostComplete ? 'Себестоимость заполнена' : 'Себестоимость не заполнена'"
+              >
+                <CheckCircle2
+                  v-if="isCostComplete"
+                  class="size-4 text-success"
+                />
+                <AlertCircle
+                  v-else
+                  class="size-4 text-warning"
+                />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              {{ isCostComplete
+                ? 'Товар участвует в маржинальной прибыли и ROI'
+                : 'Пока расчёт неполный, товар не участвует в маржинальной прибыли и ROI' }}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+        <span :class="isCostComplete ? 'text-foreground' : 'text-warning'">
+          {{ isCostComplete ? 'Расчёт полный' : 'Расчёт неполный' }}
+        </span>
+        <span
+          v-if="isCostComplete"
+          class="hidden text-muted-foreground sm:inline"
+        >
+          · товар участвует в маржинальной прибыли
         </span>
       </div>
-
-      <!-- Скелетоны повторяют то, что появится: в режиме цифры плиток по статьям нет -->
-      <div
-        v-if="isCostSourcePending"
-        class="flex flex-col gap-3"
-      >
-        <Skeleton class="h-40 w-full rounded-lg" />
-        <Skeleton class="h-20 w-full rounded-lg" />
+      <div class="flex flex-wrap items-center gap-2">
+        <Label
+          for="cost-as-of"
+          class="text-sm text-muted-foreground"
+        >Себестоимость на</Label>
+        <Input
+          id="cost-as-of"
+          v-model="asOfDate"
+          type="date"
+          class="w-40"
+        />
+        <Button
+          variant="ghost"
+          size="icon"
+          class="size-9"
+          :disabled="isLoadingCost"
+          aria-label="Обновить"
+          @click="loadCost"
+        >
+          <RefreshCw
+            class="size-4"
+            :class="{ 'animate-spin': isLoadingCost }"
+          />
+        </Button>
       </div>
+    </div>
 
+    <!-- Одновременно действующие состав и цифра — дефект данных, а не выбор UI -->
+    <div
+      v-if="hasCostBasisConflict"
+      class="flex items-start gap-2.5 rounded-lg border border-warning/35 bg-warning/5 px-4 py-3 text-sm"
+      role="alert"
+    >
+      <AlertTriangle class="size-4 shrink-0 text-warning mt-0.5" />
+      <span>
+        На дату {{ formatIsoDateOnly(asOfDate) }} у товара одновременно заданы состав и единая себестоимость.
+        Расчёт помечен как неполный: товар не участвует в маржинальной прибыли и ROI.
+        Оставьте один источник — вернитесь к составу или подтвердите цифру.
+      </span>
+    </div>
+
+    <template v-if="isCostSourcePending">
+      <div class="flex flex-col gap-3">
+        <Skeleton class="h-64 w-full rounded-lg" />
+      </div>
+    </template>
+
+    <!-- Себестоимость задана цифрой: разбивки по статьям нет, показываем сумму и прошлую версию -->
+    <template v-else-if="isDirectCostMode">
       <div
-        v-else-if="isLoadingCost && isDirectCostMode"
+        v-if="isLoadingCost"
         class="grid gap-4 md:grid-cols-[minmax(0,1fr)_244px]"
       >
         <Skeleton class="h-40 w-full rounded-lg" />
@@ -670,270 +735,127 @@ onMounted(() => {
         </div>
       </div>
 
+      <DirectCostSummary
+        v-else-if="cost"
+        v-model="amountText"
+        :read-only="!isCostBasisEditable"
+        :invalid="Boolean(amountErrorMessage)"
+        :invalid-message="amountErrorMessage"
+        :version-from="currentVersionFrom"
+        :previous-amount="previousCostAmount"
+        :previous-from="previousCostFrom"
+        :is-draft="hasCostBasisChanges"
+      />
+    </template>
+
+    <template v-else>
+      <!--
+        Подсказка нужна только когда расчёт неполный. При полном расчёте состояние передаёт
+        галочка у заголовка: повторять то же самое текстом под карточками — лишний шум.
+      -->
       <div
-        v-else-if="isLoadingCost"
-        class="grid grid-cols-2 md:grid-cols-5 gap-3"
+        v-if="costState && !isCostComplete"
+        class="flex flex-col gap-1 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm"
       >
-        <Skeleton
-          v-for="n in 5"
-          :key="n"
-          class="h-20 w-full rounded-lg"
-        />
+        <div
+          v-for="row in costReadiness"
+          :key="row.key"
+          class="flex items-center gap-2"
+        >
+          <Check
+            v-if="row.ok"
+            class="size-4 shrink-0 text-success"
+          />
+          <X
+            v-else
+            class="size-4 shrink-0 text-warning"
+          />
+          <span class="text-foreground">{{ row.label }}</span>
+          <span class="ml-auto text-xs text-muted-foreground">{{ row.detail }}</span>
+        </div>
       </div>
 
-      <template v-else-if="cost">
-        <!-- Себестоимость задана цифрой: разбивки по статьям нет, показываем сумму и прошлую версию -->
-        <DirectCostSummary
-          v-if="isDirectCostMode"
-          v-model="amountText"
-          :read-only="!isCostBasisEditable"
-          :invalid="Boolean(amountErrorMessage)"
-          :invalid-message="amountErrorMessage"
-          :version-from="currentVersionFrom"
-          :previous-amount="previousCostAmount"
-          :previous-from="previousCostFrom"
-          :is-draft="hasCostBasisChanges"
-        />
-
-        <!--
-          Подсказка нужна только когда расчёт неполный. При полном расчёте состояние передаёт
-          галочка у заголовка: повторять то же самое текстом под карточками — лишний шум.
-        -->
-        <div
-          v-if="!isDirectCostMode && costState && !isCostComplete"
-          class="flex flex-col gap-1 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3 text-sm"
+      <div class="flex flex-col gap-4">
+        <ProductBomLinesEditor
+          :rows="rows"
+          :can-write="canWrite"
+          :is-loading-bom="isLoadingBom"
+          :bom-load-error="bomLoadError"
+          :component-display="componentDisplay"
+          :cost-line-by-component="costLineByComponent"
+          :used-component-ids="usedComponentIds"
+          :set-row-component="setRowComponent"
+          :remember-component="rememberComponent"
+          :remove-row="removeRow"
+          :add-row="addRow"
+          @retry="loadComposition"
         >
-          <div
-            v-for="row in costReadiness"
-            :key="row.key"
-            class="flex items-center gap-2"
-          >
-            <Check
-              v-if="row.ok"
-              class="size-4 shrink-0 text-success"
-            />
-            <X
-              v-else
-              class="size-4 shrink-0 text-warning"
-            />
-            <span class="text-foreground">{{ row.label }}</span>
-            <span class="ml-auto text-xs text-muted-foreground">{{ row.detail }}</span>
-          </div>
-        </div>
-
-        <!-- Карточки по статьям затрат: «было» видно всегда, «стало» — только при несохранённом черновике -->
-        <div
-          v-if="!isDirectCostMode && savedCost"
-          class="grid grid-cols-2 md:grid-cols-5 gap-3"
-        >
-          <!-- Материалы -->
-          <div class="rounded-lg border border-border bg-background p-3 flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">Материалы</span>
-            <span class="text-base font-semibold tabular-nums">{{ formatMoney(savedCost.materialCost) }}</span>
-            <div
-              v-if="showDraftCostStrip"
-              class="mt-1 pt-2 border-t border-border/60"
+          <template #footer>
+            <tr
+              v-for="row in costFooterRows"
+              :key="row.key"
+              :class="row.isTotal ? 'border-t border-border' : ''"
             >
-              <span
-                v-if="isPreviewLoading"
-                class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+              <td
+                colspan="6"
+                class="px-3 text-right text-sm text-muted-foreground"
+                :class="row.isTotal ? 'py-2.5 font-semibold text-foreground' : 'py-1.5'"
               >
-                <Spinner class="size-3" />
-                Пересчёт…
-              </span>
-              <div
-                v-else-if="draftCost && draftDelta"
-                class="flex flex-wrap items-center gap-1.5 text-xs"
-              >
-                <ArrowRight class="size-3 text-muted-foreground" />
-                <span class="font-medium tabular-nums">{{ formatMoney(draftCost.materialCost) }}</span>
-                <Badge
-                  :variant="deltaPresentation(draftDelta.materialDelta).variant"
-                  class="gap-1"
+                <span
+                  v-if="!row.isLabor && !row.isTotal"
+                  class="mr-2 inline-block size-1.5 rounded-sm align-middle"
+                  :class="row.dotClass"
+                />
+                {{ row.label }}
+                <router-link
+                  v-if="row.isLabor"
+                  :to="workRatesLink"
+                  class="ml-2 inline-flex items-center gap-1 align-middle text-xs font-medium text-primary hover:underline"
                 >
-                  <component
-                    :is="deltaPresentation(draftDelta.materialDelta).icon"
-                    class="size-3"
-                  />
-                  {{ deltaText(draftDelta.materialDelta) }}
-                </Badge>
-              </div>
-            </div>
-          </div>
-          <!-- Логистика -->
-          <div class="rounded-lg border border-border bg-background p-3 flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">Логистика</span>
-            <span class="text-base font-semibold tabular-nums">{{ formatMoney(savedCost.logisticsCost) }}</span>
-            <div
-              v-if="showDraftCostStrip"
-              class="mt-1 pt-2 border-t border-border/60"
-            >
-              <span
-                v-if="isPreviewLoading"
-                class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+                  из нормы выработки
+                  <ArrowRight class="size-3" />
+                </router-link>
+              </td>
+              <td
+                class="whitespace-nowrap px-3 text-right tabular-nums"
+                :class="row.isTotal ? 'py-2.5 text-[15px] font-bold text-primary' : 'py-1.5 text-sm font-medium'"
               >
-                <Spinner class="size-3" />
-                Пересчёт…
-              </span>
-              <div
-                v-else-if="draftCost && draftDelta"
-                class="flex flex-wrap items-center gap-1.5 text-xs"
-              >
-                <ArrowRight class="size-3 text-muted-foreground" />
-                <span class="font-medium tabular-nums">{{ formatMoney(draftCost.logisticsCost) }}</span>
-                <Badge
-                  :variant="deltaPresentation(draftDelta.logisticsDelta).variant"
-                  class="gap-1"
-                >
-                  <component
-                    :is="deltaPresentation(draftDelta.logisticsDelta).icon"
-                    class="size-3"
-                  />
-                  {{ deltaText(draftDelta.logisticsDelta) }}
-                </Badge>
-              </div>
-            </div>
-          </div>
-          <!-- Упаковка -->
-          <div class="rounded-lg border border-border bg-background p-3 flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">Упаковка</span>
-            <span class="text-base font-semibold tabular-nums">{{ formatMoney(savedCost.packagingCost) }}</span>
-            <div
-              v-if="showDraftCostStrip"
-              class="mt-1 pt-2 border-t border-border/60"
-            >
-              <span
-                v-if="isPreviewLoading"
-                class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-              >
-                <Spinner class="size-3" />
-                Пересчёт…
-              </span>
-              <div
-                v-else-if="draftCost && draftDelta"
-                class="flex flex-wrap items-center gap-1.5 text-xs"
-              >
-                <ArrowRight class="size-3 text-muted-foreground" />
-                <span class="font-medium tabular-nums">{{ formatMoney(draftCost.packagingCost) }}</span>
-                <Badge
-                  :variant="deltaPresentation(draftDelta.packagingDelta).variant"
-                  class="gap-1"
-                >
-                  <component
-                    :is="deltaPresentation(draftDelta.packagingDelta).icon"
-                    class="size-3"
-                  />
-                  {{ deltaText(draftDelta.packagingDelta) }}
-                </Badge>
-              </div>
-            </div>
-          </div>
-          <!-- Работа: дельта не показываем, состав на неё не влияет -->
-          <div class="rounded-lg border border-border bg-background p-3 flex flex-col gap-1">
-            <span class="text-xs text-muted-foreground">Работа</span>
-            <span class="text-base font-semibold tabular-nums">{{ formatMoney(savedCost.laborCost) }}</span>
-            <div class="mt-1 pt-2 border-t border-border/60 flex flex-row items-center gap-1">
-              <span class="text-xs text-muted-foreground">Из</span>
-              <router-link
-                :to="workRatesLink"
-                class="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-              >
-                нормы выработки
-                <ArrowRight class="size-3" />
-              </router-link>
-            </div>
-          </div>
-
-          <!-- Итого -->
-          <div
-            class="rounded-lg border p-3 flex flex-col gap-1"
-            :class="hasUnsavedChanges
-              ? 'border-primary bg-primary/10 ring-1 ring-primary/30'
-              : 'border-primary/40 bg-primary/5'"
-          >
-            <span class="text-xs text-muted-foreground">Итого</span>
-            <span class="text-base font-bold tabular-nums text-primary">{{ formatMoney(savedCost.totalCost) }}</span>
-            <div
-              v-if="showDraftCostStrip"
-              class="mt-1 pt-2 border-t border-primary/20"
-            >
-              <span
-                v-if="isPreviewLoading"
-                class="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
-              >
-                <Spinner class="size-3" />
-                Пересчёт…
-              </span>
-              <div
-                v-else-if="draftCost && draftDelta"
-                class="flex flex-wrap items-center gap-1.5 text-xs"
-              >
-                <ArrowRight class="size-3 text-muted-foreground" />
-                <span class="font-semibold tabular-nums">{{ formatMoney(draftCost.totalCost) }}</span>
-                <Badge
-                  :variant="deltaPresentation(draftDelta.totalDelta).variant"
-                  class="gap-1"
-                >
-                  <component
-                    :is="deltaPresentation(draftDelta.totalDelta).icon"
-                    class="size-3"
-                  />
-                  {{ deltaText(draftDelta.totalDelta) }}
-                </Badge>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Детализация по строкам состава -->
-        <div
-          v-if="!isDirectCostMode && cost.lines.length > 0"
-          class="rounded-lg border border-border overflow-hidden"
-        >
-          <Table>
-            <TableHeader>
-              <TableRow class="border-b border-border">
-                <TableHead>Компонент</TableHead>
-                <TableHead>Категория</TableHead>
-                <TableHead class="text-right">
-                  Количество
-                </TableHead>
-                <TableHead class="text-right">
-                  Цена
-                </TableHead>
-                <TableHead class="text-right">
-                  Сумма
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="line in cost.lines"
-                :key="line.componentId"
-                class="hover:bg-muted/40 transition-colors"
-              >
-                <TableCell class="font-medium">
-                  {{ line.componentName }}
-                </TableCell>
-                <TableCell>
-                  <Badge :variant="categoryBadgeVariant[line.category]">
-                    {{ COMPONENT_CATEGORY_LABELS[line.category] }}
-                  </Badge>
-                </TableCell>
-                <TableCell class="text-right tabular-nums">
-                  {{ line.quantity }}
-                </TableCell>
-                <TableCell class="text-right tabular-nums">
-                  {{ formatMoney(line.pricePerUnit) }}
-                </TableCell>
-                <TableCell class="text-right tabular-nums font-medium">
-                  {{ formatMoney(line.lineTotal) }}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
-        </div>
-      </template>
-    </div>
+                <span>{{ formatMoney(row.saved) }}</span>
+                <template v-if="showDraftCostStrip && !row.isLabor">
+                  <span
+                    v-if="isPreviewLoading && row.isTotal"
+                    class="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground"
+                  >
+                    <Spinner class="size-3" />
+                    Пересчёт…
+                  </span>
+                  <span
+                    v-else-if="!isPreviewLoading && row.draft !== null && row.delta !== null"
+                    class="mt-0.5 flex flex-wrap items-center justify-end gap-1 text-xs"
+                  >
+                    <ArrowRight class="size-3 text-muted-foreground" />
+                    <span class="font-medium tabular-nums text-foreground">{{ formatMoney(row.draft) }}</span>
+                    <Badge
+                      :variant="deltaPresentation(row.delta).variant"
+                      class="gap-1"
+                    >
+                      <component
+                        :is="deltaPresentation(row.delta).icon"
+                        class="size-3"
+                      />
+                      {{ deltaText(row.delta) }}
+                    </Badge>
+                  </span>
+                </template>
+              </td>
+              <td
+                v-if="canWrite"
+                class="w-10 px-3"
+              />
+            </tr>
+          </template>
+        </ProductBomLinesEditor>
+      </div>
+    </template>
   </div>
 </template>

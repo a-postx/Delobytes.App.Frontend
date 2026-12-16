@@ -512,6 +512,66 @@ describe('ProductBomEditor — переход с единой цифры на с
   })
 })
 
+describe('ProductBomEditor — единая таблица состава и расчёта', () => {
+  const COST_WITH_LINES = {
+    ...COST,
+    basis: 'Components',
+    directCost: 0,
+    lines: [
+      { componentId: 'c1', componentName: 'Ткань', category: 'Material', quantity: 2, pricePerUnit: 50, lineTotal: 100 },
+      { componentId: 'c2', componentName: 'Нить', category: 'Material', quantity: 5, pricePerUnit: 4, lineTotal: 20 },
+      { componentId: 'c3', componentName: 'Коробка', category: 'Packaging', quantity: 1, pricePerUnit: 10, lineTotal: 10 },
+    ],
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bomGet.mockResolvedValue({ items: SERVER_LINES })
+    componentsGet.mockResolvedValue({ items: COMPONENTS, totalCount: COMPONENTS.length })
+    costGet.mockResolvedValue(COST_WITH_LINES)
+    versionsGet.mockResolvedValue({ items: [] })
+  })
+
+  it('показывает цену и сумму в тех же строках, что и редактируемый состав', async () => {
+    const { wrapper } = await mountEditor()
+    const rows = tableRows(wrapper)
+
+    expect(rows).toHaveLength(3)
+    expect(wrapper.findAll('table')).toHaveLength(1)
+    expect(wrapper.text()).toContain('Цена')
+    expect(wrapper.text()).toContain('Сумма')
+    expect(rows[0].text()).toContain('50 ₽')
+    expect(rows[0].text()).toContain('100 ₽')
+    expect(rows[1].text()).toContain('4 ₽')
+    expect(rows[1].text()).toContain('20 ₽')
+  })
+
+  it('показывает подытоги по статьям, работу и итог в подвале таблицы', async () => {
+    const { wrapper } = await mountEditor()
+    const footer = wrapper.get('tfoot')
+
+    expect(footer.text()).toContain('Материалы')
+    expect(footer.text()).toContain('Логистика')
+    expect(footer.text()).toContain('Упаковка')
+    expect(footer.text()).toContain('Работа')
+    expect(footer.text()).toContain('из нормы выработки')
+    expect(footer.text()).toContain('Итого за единицу')
+    expect(footer.text()).toContain('120 ₽')
+    expect(footer.text()).toContain('560 ₽')
+  })
+
+  it('показывает прочерк в строке, для которой расчёт ещё не содержит цены', async () => {
+    costGet.mockResolvedValue({ ...COST_WITH_LINES, lines: COST_WITH_LINES.lines.slice(0, 1) })
+
+    const { wrapper } = await mountEditor()
+    const rows = tableRows(wrapper)
+
+    expect(rows[0].text()).toContain('50 ₽')
+    expect(rows[1].text()).not.toContain('₽')
+    expect(rows[1].text()).toContain('—')
+  })
+})
+
 /**
  * Состояние полноты расчёта передаётся двумя способами: галочкой у заголовка и подсказкой под
  * карточками. Второй нужен только когда есть что исправлять — при полном расчёте он дублирует галочку.
