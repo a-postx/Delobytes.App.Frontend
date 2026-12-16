@@ -1,7 +1,7 @@
 ﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref, watchEffect } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { useOrdersKpiPeriod, resetOrdersKpiPeriods } from '@/composables/useOrdersKpiPeriod'
+import { useOrdersKpiPeriod } from '@/composables/useOrdersKpiPeriod'
 import { fetchOrdersChart, ORDERS_CHART_CACHE_TTL_MS } from '@/composables/useOrdersChartQuery'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import type { CurrentUser } from '@/types'
@@ -59,7 +59,6 @@ const previousPeriod = chartResponse(totals(5, 500, 5))
 describe('useOrdersKpiPeriod', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    resetOrdersKpiPeriods()
     currentUser.value = buildUser()
 
     vi.mocked(useCurrentUser).mockReturnValue({

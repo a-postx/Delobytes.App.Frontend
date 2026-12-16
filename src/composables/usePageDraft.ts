@@ -39,13 +39,6 @@ interface DraftRegistryControl extends DraftRegistry {
 
 const draftKey: InjectionKey<DraftRegistryControl> = Symbol('draft-registry')
 
-let activeRegistry: DraftRegistryControl | null = null
-
-/** Проверка для dev-ассерта в роутере: страница с meta.saveGuard обязана создать реестр. */
-export function hasActiveDraftRegistry(): boolean {
-  return activeRegistry !== null
-}
-
 /**
  * Владелец черновиков страницы. Реестр читают панель сохранения, диалог ухода
  * и единственный перехватчик навигации, поэтому признак «есть правки» считается
@@ -174,15 +167,11 @@ export function provideDraftRegistry(): DraftRegistry {
 
   onMounted(() => {
     window.addEventListener('beforeunload', onBeforeUnload)
-    activeRegistry = registry
   })
 
   onBeforeUnmount(() => {
     window.removeEventListener('beforeunload', onBeforeUnload)
     entries.value = []
-    if (activeRegistry === registry) {
-      activeRegistry = null
-    }
   })
 
   return registry

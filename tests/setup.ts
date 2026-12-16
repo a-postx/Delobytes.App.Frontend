@@ -1,4 +1,9 @@
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 Object.defineProperty(window, 'location', {
   value: {

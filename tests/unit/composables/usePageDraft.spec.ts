@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import {
-  hasActiveDraftRegistry,
   provideDraftRegistry,
   useDraftSection,
 } from '@/composables/usePageDraft'
@@ -203,13 +202,4 @@ describe('usePageDraft: выгрузка страницы', () => {
     expect(afterUnmount.defaultPrevented).toBe(false)
   })
 
-  it('публикует активный реестр для dev-ассерта', () => {
-    const { wrapper } = mountHarness()
-
-    expect(hasActiveDraftRegistry()).toBe(true)
-
-    wrapper.unmount()
-
-    expect(hasActiveDraftRegistry()).toBe(false)
-  })
 })

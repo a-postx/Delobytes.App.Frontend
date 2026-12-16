@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RouteRecordRaw } from 'vue-router'
 import routes from '@/router/routes'
-import { hasActiveDraftRegistry } from '@/composables/usePageDraft'
 
 const flatten = (items: readonly RouteRecordRaw[]): RouteRecordRaw[] =>
   items.flatMap(route => [route, ...flatten(route.children ?? [])])
@@ -21,9 +20,5 @@ describe('Контракт схемы черновиков', () => {
     guarded.forEach(route => {
       expect(route.meta?.title).toBeTruthy()
     })
-  })
-
-  it('вне отрисованной страницы реестр не активен', () => {
-    expect(hasActiveDraftRegistry()).toBe(false)
   })
 })

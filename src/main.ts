@@ -1,10 +1,14 @@
 import { createApp } from 'vue'
 import type { App as VueApp } from 'vue'
+import { createPinia } from 'pinia'
 import App from './App.vue'
 import router from './router'
 import './assets/styles/main.css'
 
 const app: VueApp = createApp(App)
+const pinia = createPinia()
+
+app.use(pinia)
 
 /**
  * Последний рубеж: ошибки вне дерева компонентов (глобальные асинхронные,

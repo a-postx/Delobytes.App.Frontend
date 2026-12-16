@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { CurrentUser } from '@/types'
 
-// meApi must be mocked before importing useCurrentUser,
-// because useCurrentUser holds module-level reactive refs that are
-// initialized once on first import — reset them via clearCurrentUser().
 vi.mock('@/services/api/endpoints/me', () => ({
   meApi: {
     getCurrentUser: vi.fn(),

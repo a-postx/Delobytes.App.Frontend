@@ -1,45 +1,25 @@
-import { computed } from 'vue'
-import { useStorage } from '@vueuse/core'
+import { storeToRefs } from 'pinia'
+import type { ComputedRef, Ref } from 'vue'
+import { useThemeStore } from '@/stores/theme'
+import type { Theme } from '@/stores/theme'
 
-export type Theme = 'light' | 'dark'
+export type { Theme } from '@/stores/theme'
 
-const THEME_STORAGE_KEY = 'app-theme'
-const DARK_CLASS = 'dark'
-
-const theme = useStorage<Theme>(THEME_STORAGE_KEY, 'light')
-
-export function useTheme() {
-  const isDark = computed(() => theme.value === 'dark')
-
-  const initTheme = (): void => {
-    applyTheme(theme.value)
-  }
-
-  const applyTheme = (selectedTheme: Theme): void => {
-    const htmlElement = document.documentElement
-
-    if (selectedTheme === 'dark') {
-      htmlElement.classList.add(DARK_CLASS)
-    } else {
-      htmlElement.classList.remove(DARK_CLASS)
-    }
-  }
-
-  const setTheme = (selectedTheme: Theme): void => {
-    theme.value = selectedTheme
-    applyTheme(selectedTheme)
-  }
-
-  const toggleTheme = (): void => {
-    const newTheme: Theme = theme.value === 'light' ? 'dark' : 'light'
-    setTheme(newTheme)
-  }
+export function useTheme(): {
+  theme: Ref<Theme>
+  isDark: ComputedRef<boolean>
+  initTheme: () => void
+  setTheme: (selectedTheme: Theme) => void
+  toggleTheme: () => void
+} {
+  const store = useThemeStore()
+  const { theme, isDark } = storeToRefs(store)
 
   return {
-    theme: computed(() => theme.value),
+    theme,
     isDark,
-    initTheme,
-    setTheme,
-    toggleTheme,
+    initTheme: store.initTheme,
+    setTheme: store.setTheme,
+    toggleTheme: store.toggleTheme,
   }
 }

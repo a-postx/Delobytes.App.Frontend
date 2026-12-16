@@ -3,6 +3,7 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import { useApiCall } from '@/composables/useApiCall'
 import { useNotification } from '@/composables/useNotification'
 import { failureMessage } from '@/composables/useApiFailureCopy'
+import { useErrorToastThrottleStore } from '@/stores/errorToastThrottle'
 import type { ApiError } from '@/types/errors'
 
 export type AsyncResourceStatus = 'pending' | 'success' | 'error'
@@ -46,38 +47,9 @@ export interface UseAsyncResource<T> {
   reset: () => void
 }
 
-/**
- * Предохранитель от шторма уведомлений.
- *
- * Пока задача импорта активна, опрос идёт каждые несколько секунд; без этого ключа недоступный
- * бэкенд давал бы новый toast на каждой итерации. Сбой с тем же кодом, статусом и текстом
- * показывается не чаще раза в минуту.
- */
-const ERROR_TOAST_COOLDOWN_MS = 60_000
-const shownErrorToasts = new Map<string, number>()
-
 /** Сбрасывает историю показанных уведомлений. */
 export function resetErrorToastGuard(): void {
-  shownErrorToasts.clear()
-}
-
-function shouldShowErrorToast(error: ApiError): boolean {
-  const key: string = `${error.code}|${error.status}|${error.message}`
-  const now: number = Date.now()
-  const shownAt: number | undefined = shownErrorToasts.get(key)
-
-  if (shownAt !== undefined && now - shownAt < ERROR_TOAST_COOLDOWN_MS) {
-    return false
-  }
-
-  for (const [existingKey, timestamp] of shownErrorToasts) {
-    if (now - timestamp >= ERROR_TOAST_COOLDOWN_MS) {
-      shownErrorToasts.delete(existingKey)
-    }
-  }
-
-  shownErrorToasts.set(key, now)
-  return true
+  useErrorToastThrottleStore().reset()
 }
 
 /**
@@ -149,7 +121,7 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
       error.value = failure
       status.value = 'error'
 
-      if (data.value !== null && shouldShowErrorToast(failure)) {
+      if (data.value !== null && useErrorToastThrottleStore().shouldShow(failure)) {
         notifyError(failureMessage(failure))
       }
 
