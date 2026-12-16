@@ -548,3 +548,87 @@ describe('ProductBomEditor — подсказка о полноте расчёт
     expect(wrapper.text()).toContain('не заданы')
   })
 })
+
+describe('ProductBomEditor — смена даты расчёта', () => {
+  const createCostDeferred = () => {
+    let resolve!: (value: typeof COST) => void
+    let reject!: (reason?: unknown) => void
+    const promise: Promise<typeof COST> = new Promise<typeof COST>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    bomGet.mockResolvedValue({ items: SERVER_LINES })
+    componentsGet.mockResolvedValue({ items: COMPONENTS, totalCount: COMPONENTS.length })
+    versionsGet.mockResolvedValue({ items: [] })
+  })
+
+  it('отменяет предыдущий запрос и игнорирует устаревший ответ при быстрой смене даты', async () => {
+    costGet.mockResolvedValueOnce(COST)
+    const { wrapper } = await mountEditor()
+    const first = createCostDeferred()
+    const second = createCostDeferred()
+    costGet
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+
+    const dateInput = wrapper.get('#cost-as-of')
+    await dateInput.setValue('2024-07-01')
+    const firstSignal = costGet.mock.calls[1][2] as AbortSignal
+
+    await dateInput.setValue('2024-08-01')
+    const secondSignal = costGet.mock.calls[2][2] as AbortSignal
+
+    expect(firstSignal.aborted).toBe(true)
+    expect(secondSignal.aborted).toBe(false)
+
+    second.resolve({ ...COST, totalCost: 300 })
+    await flushPromises()
+
+    first.resolve({ ...COST, totalCost: 200 })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('300 ₽')
+    expect(wrapper.text()).not.toContain('200 ₽')
+  })
+
+  it('не показывает ошибку устаревшего запроса и не сбрасывает актуальный расчёт', async () => {
+    costGet.mockResolvedValueOnce(COST)
+    const { wrapper } = await mountEditor()
+    const stale = createCostDeferred()
+    const latest = createCostDeferred()
+    costGet
+      .mockReturnValueOnce(stale.promise)
+      .mockReturnValueOnce(latest.promise)
+
+    const dateInput = wrapper.get('#cost-as-of')
+    await dateInput.setValue('2024-07-01')
+    await dateInput.setValue('2024-08-01')
+
+    latest.resolve({ ...COST, totalCost: 300 })
+    await flushPromises()
+    stale.reject(new Error('network'))
+    await flushPromises()
+
+    expect(vi.mocked(toast).error).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('300 ₽')
+  })
+
+  it('отменяет запрос расчёта при размонтировании', async () => {
+    costGet.mockResolvedValueOnce(COST)
+    const { wrapper } = await mountEditor()
+    const pending = createCostDeferred()
+    costGet.mockReturnValueOnce(pending.promise)
+
+    await wrapper.get('#cost-as-of').setValue('2024-07-01')
+    const signal = costGet.mock.calls[1][2] as AbortSignal
+
+    wrapper.unmount()
+
+    expect(signal.aborted).toBe(true)
+  })
+})

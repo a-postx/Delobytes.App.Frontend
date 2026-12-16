@@ -312,4 +312,24 @@ describe('useBomCostPreview', () => {
     expect(result.hasPreview.value).toBe(false)
     expect(result.isPreviewLoading.value).toBe(false)
   })
+
+  it('aborts the in-flight request and ignores its late response after scope disposal', async () => {
+    const pending: Deferred<PreviewProductBomCostResponse> = createDeferred<PreviewProductBomCostResponse>()
+    previewMock.mockReturnValue(pending.promise)
+
+    await editDraft([{ componentId: 'c1', quantity: 1 }])
+    const signal: AbortSignal = previewMock.mock.calls[0][2] as AbortSignal
+
+    scope.stop()
+
+    expect(signal.aborted).toBe(true)
+    expect(result.isPreviewLoading.value).toBe(false)
+
+    pending.resolve(buildResponse(999, 100))
+    await settle()
+
+    expect(result.preview.value).toBeNull()
+    expect(result.baseline.value).toBeNull()
+    expect(result.delta.value).toBeNull()
+  })
 })

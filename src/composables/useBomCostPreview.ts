@@ -1,4 +1,4 @@
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, onScopeDispose } from 'vue'
 import type { Ref, ComputedRef } from 'vue'
 import { productCostApi } from '@/services/api'
 import type {
@@ -185,8 +185,10 @@ export function useBomCostPreview(
     void runPreview()
   })
 
-  onUnmounted(() => {
+  onScopeDispose(() => {
     cancelPending()
+    requestSeq += 1
+    isPreviewLoading.value = false
   })
 
   return {

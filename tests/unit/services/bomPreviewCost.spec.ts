@@ -51,3 +51,30 @@ describe('productCostApi.previewCost', () => {
     expect(result).toEqual(emptyPreview)
   })
 })
+
+describe('productCostApi.getCost', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(axiosInstance.get).mockResolvedValue({ data: { totalCost: 0 } })
+  })
+
+  it('passes asOf date and the abort signal to the request config', async () => {
+    const controller: AbortController = new AbortController()
+
+    await productCostApi.getCost('p1', '2024-06-01', controller.signal)
+
+    expect(axiosInstance.get).toHaveBeenCalledWith(
+      '/api/catalogs/product-costs/p1',
+      { params: { asOf: '2024-06-01' }, signal: controller.signal },
+    )
+  })
+
+  it('works without a date and without a signal', async () => {
+    await productCostApi.getCost('p1')
+
+    expect(axiosInstance.get).toHaveBeenCalledWith(
+      '/api/catalogs/product-costs/p1',
+      { params: {}, signal: undefined },
+    )
+  })
+})

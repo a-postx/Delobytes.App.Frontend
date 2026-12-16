@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import {
   Boxes,
@@ -158,20 +158,55 @@ const isCostSourcePending: ComputedRef<boolean> = computed<boolean>(
   () => cost.value === null && isLoadingCost.value,
 )
 
+let costRequestSeq = 0
+let costAbortController: AbortController | null = null
+let isUnmounted = false
+
+const cancelCostRequest = (): void => {
+  costAbortController?.abort()
+  costAbortController = null
+}
+
 const loadCost = async (): Promise<void> => {
+  const requestId: number = ++costRequestSeq
+  cancelCostRequest()
+  const controller: AbortController = new AbortController()
+  costAbortController = controller
   isLoadingCost.value = true
   try {
-    cost.value = await productCostApi.getCost(props.productId, asOfDate.value || undefined)
+    const result: ProductCostResponse = await productCostApi.getCost(
+      props.productId,
+      asOfDate.value || undefined,
+      controller.signal,
+    )
+    if (requestId !== costRequestSeq || controller.signal.aborted || isUnmounted) {
+      return
+    }
+    cost.value = result
   } catch {
+    if (requestId !== costRequestSeq || controller.signal.aborted || isUnmounted) {
+      return
+    }
     toast.error('Не удалось рассчитать себестоимость')
     cost.value = null
   } finally {
-    isLoadingCost.value = false
+    if (requestId === costRequestSeq && !isUnmounted) {
+      isLoadingCost.value = false
+      if (costAbortController === controller) {
+        costAbortController = null
+      }
+    }
   }
 }
 
 watch(asOfDate, () => {
   void loadCost()
+})
+
+onUnmounted(() => {
+  isUnmounted = true
+  costRequestSeq += 1
+  cancelCostRequest()
 })
 
 // ---------- Источник себестоимости: состав или одна цифра ----------

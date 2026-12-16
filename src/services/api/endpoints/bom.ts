@@ -64,12 +64,16 @@ export const bomApi = {
  * расчёт (ProductCostsController) и операции со снимками (ProductsController).
  */
 export const productCostApi = {
-  getCost: async (productId: string, asOf?: string): Promise<ProductCostResponse> => {
+  getCost: async (
+    productId: string,
+    asOf?: string,
+    signal?: AbortSignal,
+  ): Promise<ProductCostResponse> => {
     const params: Record<string, string> = {}
     if (asOf) { params.asOf = asOf }
     const response = await axiosInstance.get<ProductCostResponse>(
       `/api/catalogs/product-costs/${productId}`,
-      { params },
+      { params, signal },
     )
     return response.data
   },
