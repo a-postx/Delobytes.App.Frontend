@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onMounted } from 'vue'
 import { Store } from 'lucide-vue-next'
 import { Skeleton } from '@/components/ui/skeleton'
 import ErrorState from '@/components/feedback/ErrorState.vue'
@@ -25,6 +26,10 @@ const {
   handleResume,
   handleRename,
 } = useSalesChannelsCatalog()
+
+onMounted(() => {
+  void loadAll()
+})
 </script>
 
 <template>

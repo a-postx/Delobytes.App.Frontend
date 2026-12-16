@@ -36,10 +36,6 @@ import { tenantApi, type TenantMemberInfo, type PendingInvitationInfo } from '@/
 import { extractErrorMessage } from '@/services/api/errors'
 import { toast } from 'vue-sonner'
 
-const emit = defineEmits<{
-  refresh: []
-}>()
-
 const members = ref<TenantMemberInfo[]>([])
 const pendingInvitations = ref<PendingInvitationInfo[]>([])
 const isLoading = ref<boolean>(false)
@@ -143,7 +139,6 @@ const handleChangeRole = async (): Promise<void> => {
     toast.success('Роль пользователя изменена')
     await loadMembers()
     changeRoleDialog.value = false
-    emit('refresh')
   } catch (error: unknown) {
     toast.error(extractErrorMessage(error, 'Не удалось изменить роль пользователя'))
   } finally {
@@ -176,7 +171,6 @@ const handleRemoveMember = async (): Promise<void> => {
     toast.success('Пользователь удалён из пространства')
     await loadMembers()
     removeDialog.value = false
-    emit('refresh')
   } catch (error: unknown) {
     toast.error(extractErrorMessage(error, 'Не удалось удалить пользователя'))
   } finally {
@@ -212,7 +206,6 @@ const handleRevokeInvitation = async (): Promise<void> => {
     toast.success('Приглашение отозвано')
     await loadMembers()
     revokeDialog.value = false
-    emit('refresh')
   } catch (error: unknown) {
     toast.error(extractErrorMessage(error, 'Не удалось отозвать приглашение'))
   } finally {

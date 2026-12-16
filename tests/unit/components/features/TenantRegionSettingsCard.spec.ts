@@ -79,6 +79,12 @@ const globalStubs = {
 
 const currentUser = ref<CurrentUser | null>(null)
 
+const patchCurrentUser = vi.fn((patch: Partial<CurrentUser>): void => {
+  if (currentUser.value !== null) {
+    currentUser.value = { ...currentUser.value, ...patch }
+  }
+})
+
 const buildUser = (timeZone: string): CurrentUser => ({
   userId: 'user-1',
   displayName: 'Тест',
@@ -114,6 +120,7 @@ describe('TenantRegionSettingsCard', () => {
 
     vi.mocked(useCurrentUser).mockReturnValue({
       currentUser,
+      patchCurrentUser,
     } as unknown as ReturnType<typeof useCurrentUser>)
 
     vi.mocked(tenantSettingsApi.update).mockResolvedValue({

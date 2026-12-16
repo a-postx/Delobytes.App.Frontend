@@ -21,13 +21,14 @@ export interface UseAsyncResource<T> {
   /** Последний успешно полученный результат; сохраняется при неудачном обновлении. */
   data: Ref<T | null>
   /**
-   * Итог последней завершённой попытки. `pending` — успешной загрузки ещё не было,
+   * Итог последней завершённой попытки. `pending` — успешной загрузки ещё не было
+   * (в том числе идёт повторная попытка после сбоя без данных),
    * `error` — последняя попытка упала (данные при этом могут быть от предыдущей).
    */
   status: Ref<AsyncResourceStatus>
   /** Идёт ли запрос прямо сейчас. Не зависит от наличия данных. */
   fetching: Ref<boolean>
-  /** Ошибка последней попытки; сбрасывается при успехе. */
+  /** Ошибка последней попытки; сбрасывается при старте загрузки без данных и при успехе. */
   error: Ref<ApiError | null>
   /** Момент последнего успеха (ms), null пока данных нет. */
   lastUpdatedAt: Ref<number | null>
@@ -142,6 +143,13 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
     abortInFlight()
     const controller = new AbortController()
     abortController = controller
+
+    // Повтор после сбоя без данных снова показывает первичную загрузку, а не старый блок ошибки:
+    // иначе экран с ErrorState не дал бы обратной связи о начавшейся повторной попытке.
+    if (data.value === null) {
+      status.value = 'pending'
+      error.value = null
+    }
 
     fetching.value = true
 

@@ -46,6 +46,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     const wrapper = mount(TenantSettingsView)
@@ -70,6 +71,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     const wrapper = mount(TenantSettingsView)
@@ -96,6 +98,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     const wrapper = mount(TenantSettingsView)
@@ -121,6 +124,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     const wrapper = mount(TenantSettingsView)
@@ -148,6 +152,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     const wrapper = mount(TenantSettingsView)
@@ -165,6 +170,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     mount(TenantSettingsView)
@@ -190,6 +196,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     mount(TenantSettingsView)
@@ -200,6 +207,7 @@ describe('TenantSettingsView', () => {
 
   it('saves the tenant name with the header button', async () => {
     const mockUpdateTenantName = vi.mocked(tenantApi.updateTenantName)
+    const mockPatchCurrentUser = vi.fn()
     mockUpdateTenantName.mockResolvedValue({
       tenantId: 'tenant-1',
       name: 'Updated Company',
@@ -221,6 +229,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: mockPatchCurrentUser,
     } as any)
 
     const wrapper = mount(TenantSettingsView)
@@ -236,6 +245,7 @@ describe('TenantSettingsView', () => {
     await flushPromises()
 
     expect(mockUpdateTenantName).toHaveBeenCalledWith('Updated Company')
+    expect(mockPatchCurrentUser).toHaveBeenCalledWith({ tenantName: 'Updated Company' })
   })
 
   it('keeps the save button disabled while the name is unchanged', async () => {
@@ -257,6 +267,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     const wrapper = mount(TenantSettingsView)
@@ -285,6 +296,7 @@ describe('TenantSettingsView', () => {
       error: { value: null },
       fetchCurrentUser: mockFetchCurrentUser,
       clearCurrentUser: vi.fn(),
+      patchCurrentUser: vi.fn(),
     } as any)
 
     const wrapper = mount(TenantSettingsView)

@@ -7,7 +7,6 @@ import {
   AlertDialogContent,
   AlertDialogTitle,
   AlertDialogDescription,
-  AlertDialogAction,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -72,19 +71,17 @@ const emit = defineEmits<{
                 Отмена
               </Button>
             </AlertDialogCancel>
-            <AlertDialogAction as-child>
-              <Button
-                :variant="variant"
-                :disabled="loading"
-                @click="emit('confirm')"
-              >
-                <Spinner
-                  v-if="loading"
-                  class="mr-2"
-                />
-                {{ loading ? (loadingLabel ?? confirmLabel) : confirmLabel }}
-              </Button>
-            </AlertDialogAction>
+            <Button
+              :variant="variant"
+              :disabled="loading"
+              @click="emit('confirm')"
+            >
+              <Spinner
+                v-if="loading"
+                class="mr-2"
+              />
+              {{ loading ? (loadingLabel ?? confirmLabel) : confirmLabel }}
+            </Button>
           </div>
         </div>
       </AlertDialogContent>

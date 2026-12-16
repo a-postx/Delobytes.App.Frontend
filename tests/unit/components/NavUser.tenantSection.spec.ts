@@ -100,9 +100,9 @@ describe('User menu tenant section', () => {
     expect(triggerText(wrapper)).toContain('Иван Петров')
     expect(triggerText(wrapper)).toContain('Alpha')
 
-    // Переименование тенанта из настроек: та же мутация, что делает TenantSettingsView
-    const { currentUser } = useCurrentUser()
-    currentUser.value!.tenantName = 'Beta'
+    // Переименование тенанта из настроек: то же действие, что делает TenantSettingsView
+    const { patchCurrentUser } = useCurrentUser()
+    patchCurrentUser({ tenantName: 'Beta' })
     await nextTick()
     expect(triggerText(wrapper)).toContain('Beta')
   })

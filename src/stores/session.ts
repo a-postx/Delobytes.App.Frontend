@@ -3,12 +3,27 @@ import type { ComputedRef, Ref } from 'vue'
 import { defineStore } from 'pinia'
 import { meApi } from '@/services/api'
 import { extractErrorMessage } from '@/services/api/errors'
+import { Permission, roleHasPermission } from '@/utils/permissions'
 import type { CurrentUser } from '@/types'
+
+export type CurrentUserPatch = Partial<Pick<CurrentUser, 'tenantName' | 'timeZone'>>
 
 export const useSessionStore = defineStore('session', () => {
   const currentUser: Ref<CurrentUser | null> = ref(null)
   const loading: Ref<boolean> = ref(false)
   const error: Ref<string | null> = ref(null)
+
+  const persistCurrentUser = (user: CurrentUser | null): void => {
+    if (typeof window === 'undefined') {
+      return
+    }
+
+    if (user === null) {
+      window.localStorage.removeItem('currentUser')
+    } else {
+      window.localStorage.setItem('currentUser', JSON.stringify(user))
+    }
+  }
 
   /**
    * Запрос, который уже выполняется. Экран и сайдбар просят пользователя одновременно при
@@ -30,18 +45,14 @@ export const useSessionStore = defineStore('session', () => {
       }
 
       currentUser.value = user
-      if (typeof window !== 'undefined') {
-        window.localStorage.setItem('currentUser', JSON.stringify(user))
-      }
+      persistCurrentUser(user)
     } catch (e: unknown) {
       if (sequence !== requestSeq) {
         return
       }
 
       currentUser.value = null
-      if (typeof window !== 'undefined') {
-        window.localStorage.removeItem('currentUser')
-      }
+      persistCurrentUser(null)
       error.value = extractErrorMessage(e, 'Не удалось загрузить данные пользователя.')
     } finally {
       if (sequence === requestSeq) {
@@ -75,16 +86,23 @@ export const useSessionStore = defineStore('session', () => {
     currentUser.value = null
     error.value = null
     loading.value = false
-    if (typeof window !== 'undefined') {
-      window.localStorage.removeItem('currentUser')
+    persistCurrentUser(null)
+  }
+
+  const patchCurrentUser = (patch: CurrentUserPatch): void => {
+    if (currentUser.value === null) {
+      return
     }
+
+    const nextUser: CurrentUser = { ...currentUser.value, ...patch }
+    currentUser.value = nextUser
+    persistCurrentUser(nextUser)
   }
 
   const role: ComputedRef<string> = computed(() => currentUser.value?.role ?? '')
-  const canWrite: ComputedRef<boolean> = computed(() => {
-    const currentRole: string = role.value
-    return currentRole === 'Administrator' || currentRole === 'Manager'
-  })
+  const canWrite: ComputedRef<boolean> = computed(() =>
+    roleHasPermission(role.value, Permission.ManageProducts),
+  )
 
   return {
     currentUser,
@@ -94,5 +112,6 @@ export const useSessionStore = defineStore('session', () => {
     canWrite,
     fetchCurrentUser,
     clearCurrentUser,
+    patchCurrentUser,
   }
 })

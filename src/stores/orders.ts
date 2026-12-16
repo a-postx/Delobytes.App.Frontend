@@ -63,7 +63,14 @@ export const useOrdersStore = defineStore('orders', () => {
 
   function fetchChart(params: GetOrdersChartParams): Promise<GetOrdersChartResponse> {
     const session = useSessionStore()
-    const tenantId: string = session.currentUser?.tenantId ?? 'anonymous'
+    const tenantId: string | undefined = session.currentUser?.tenantId
+
+    // Пока профиль не загружен, тенанта нет: ответ нельзя привязать к владельцу кэша,
+    // поэтому запрос выполняется без запоминания. Ключ-заглушка смешал бы данные разных сессий.
+    if (tenantId === undefined || tenantId === '') {
+      return salesOrdersApi.getChart(params)
+    }
+
     const key: string = buildChartKey(tenantId, params)
     const now: number = Date.now()
     const cached: CacheEntry | undefined = chartCache.get(key)

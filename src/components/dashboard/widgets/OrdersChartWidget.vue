@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import { VisArea, VisAxis, VisLine, VisTooltip, VisXYContainer } from '@unovis/vue'
 import { CurveType } from '@unovis/ts'
@@ -16,7 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { extractErrorMessage } from '@/services/api/errors'
-import { channelsApi, salesOrdersApi } from '@/services/api'
+import { channelsApi } from '@/services/api'
+import { fetchOrdersChart } from '@/composables/useOrdersChartQuery'
 import type { ChannelItem } from '@/services/api'
 import { channelDisplay } from '@/utils/channelBadges'
 import { formatBucketLabel, formatCompactNumber, formatQuantity } from './orders/ordersChartFormat'
@@ -47,13 +48,14 @@ const granularity: Ref<OrdersChartGranularity | null> = ref(null)
 const channelId: Ref<string | null> = ref(null)
 const metric: Ref<OrdersMetric> = ref('quantity')
 
-const response: Ref<GetOrdersChartResponse | null> = ref(null)
+const response: ShallowRef<GetOrdersChartResponse | null> = shallowRef<GetOrdersChartResponse | null>(null)
 const loading: Ref<boolean> = ref(false)
 const errorMessage: Ref<string | null> = ref(null)
 
 const channels: Ref<ChannelItem[]> = ref([])
 
-let activeController: AbortController | null = null
+let chartRequestSeq = 0
+let isUnmounted = false
 
 const effectiveGranularity: ComputedRef<OrdersChartGranularity | null> = computed<OrdersChartGranularity | null>(
   () => granularity.value ?? response.value?.granularity ?? null,
@@ -103,36 +105,31 @@ async function loadChannels(): Promise<void> {
 }
 
 async function loadChart(): Promise<void> {
-  activeController?.abort()
-  const controller = new AbortController()
-  activeController = controller
+  const requestId: number = ++chartRequestSeq
 
   loading.value = true
   errorMessage.value = null
 
   try {
-    const result: GetOrdersChartResponse = await salesOrdersApi.getChart(
-      {
-        from: toIsoDate(range.value.from),
-        to: toIsoDate(range.value.to),
-        granularity: granularity.value ?? undefined,
-        channelId: channelId.value ?? undefined,
-      },
-      controller.signal,
-    )
+    const result: GetOrdersChartResponse = await fetchOrdersChart({
+      from: toIsoDate(range.value.from),
+      to: toIsoDate(range.value.to),
+      granularity: granularity.value ?? undefined,
+      channelId: channelId.value ?? undefined,
+    })
 
-    if (controller.signal.aborted) {
+    if (requestId !== chartRequestSeq || isUnmounted) {
       return
     }
 
     response.value = result
   } catch (err: unknown) {
-    if (controller.signal.aborted) {
+    if (requestId !== chartRequestSeq || isUnmounted) {
       return
     }
     errorMessage.value = extractErrorMessage(err)
   } finally {
-    if (!controller.signal.aborted) {
+    if (requestId === chartRequestSeq && !isUnmounted) {
       loading.value = false
     }
   }
@@ -143,13 +140,14 @@ onMounted(() => {
   void loadChart()
 })
 
-watch(
-  [range, granularity, channelId],
-  () => {
-    void loadChart()
-  },
-  { deep: true },
-)
+onUnmounted(() => {
+  isUnmounted = true
+  chartRequestSeq += 1
+})
+
+watch([range, granularity, channelId], () => {
+  void loadChart()
+})
 
 function handleGranularityChange(value: string): void {
   granularity.value = value as OrdersChartGranularity

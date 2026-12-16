@@ -1,52 +1,11 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useCurrentUser } from './useCurrentUser'
+import { Permission, Role, roleHasPermission } from '@/utils/permissions'
+import type { PermissionType } from '@/utils/permissions'
 
-/**
- * Permission names matching backend Permission constants.
- */
-export const Permission = {
-  EditTenantSettings: 'tenant:edit',
-  ManageMembers: 'members:manage',
-  CreateTenant: 'tenant:create',
-  ViewTenant: 'tenant:view',
-  ManageProducts: 'products:manage',
-  ViewProducts: 'products:view',
-} as const
-
-export type PermissionType = typeof Permission[keyof typeof Permission]
-
-/**
- * Role names matching backend Role enum.
- */
-export enum Role {
-  Administrator = 'Administrator',
-  Manager = 'Manager',
-  ReadOnly = 'ReadOnly',
-}
-
-/**
- * Maps roles to their permissions.
- */
-const rolePermissions: Record<string, Set<PermissionType>> = {
-  [Role.Administrator]: new Set([
-    Permission.EditTenantSettings,
-    Permission.ManageMembers,
-    Permission.CreateTenant,
-    Permission.ViewTenant,
-    Permission.ManageProducts,
-    Permission.ViewProducts,
-  ]),
-  [Role.Manager]: new Set([
-    Permission.ViewTenant,
-    Permission.ManageProducts,
-    Permission.ViewProducts,
-  ]),
-  [Role.ReadOnly]: new Set([
-    Permission.ViewTenant,
-    Permission.ViewProducts,
-  ]),
-}
+export { Permission, Role } from '@/utils/permissions'
+export type { PermissionType } from '@/utils/permissions'
 
 export interface PermissionsComposable {
   isAdministrator: ComputedRef<boolean>
@@ -81,14 +40,8 @@ export function usePermissions(): PermissionsComposable {
     [Role.Administrator, Role.Manager].includes(userRole.value as Role)
   )
 
-  const hasPermission = (permission: PermissionType): boolean => {
-    if (!userRole.value) {
-      return false
-    }
-
-    const permissions: Set<PermissionType> | undefined = rolePermissions[userRole.value]
-    return permissions?.has(permission) ?? false
-  }
+  const hasPermission = (permission: PermissionType): boolean =>
+    roleHasPermission(userRole.value, permission)
 
   const hasAnyPermission = (...permissions: PermissionType[]): boolean => {
     return permissions.some(hasPermission)

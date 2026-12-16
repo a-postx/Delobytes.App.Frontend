@@ -144,6 +144,34 @@ describe('useCurrentUser', () => {
     expect(currentUser.value).toBeNull()
   })
 
+  it('patchCurrentUser updates user fields and persists them', async () => {
+    mockedGetCurrentUser.mockResolvedValueOnce(MOCK_USER)
+
+    const { currentUser, fetchCurrentUser, patchCurrentUser } = useCurrentUser()
+    await fetchCurrentUser()
+
+    patchCurrentUser({ tenantName: 'Renamed Corp', timeZone: 'Asia/Vladivostok' })
+
+    expect(currentUser.value).toMatchObject({
+      tenantName: 'Renamed Corp',
+      timeZone: 'Asia/Vladivostok',
+    })
+    expect(localStorage.getItem('currentUser')).toContain('Renamed Corp')
+  })
+
+  it('derives canWrite from the shared role permission table', async () => {
+    mockedGetCurrentUser.mockResolvedValueOnce({ ...MOCK_USER, role: 'ReadOnly' })
+    const readonly = useCurrentUser()
+    await readonly.fetchCurrentUser()
+    expect(readonly.canWrite.value).toBe(false)
+
+    useCurrentUser().clearCurrentUser()
+    mockedGetCurrentUser.mockResolvedValueOnce({ ...MOCK_USER, role: 'Manager' })
+    const manager = useCurrentUser()
+    await manager.fetchCurrentUser()
+    expect(manager.canWrite.value).toBe(true)
+  })
+
   it('starts a new request after clearCurrentUser', async () => {
     mockedGetCurrentUser
       .mockResolvedValueOnce(MOCK_USER)

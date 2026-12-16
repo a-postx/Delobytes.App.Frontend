@@ -340,6 +340,30 @@ describe('SalesChannelsView: ожидание провижининга', () => {
     )
   })
 
+  it('не спамит тостами ошибки загрузки во время опроса провижининга', async () => {
+    getCatalog
+      .mockResolvedValueOnce([ozon])
+      .mockResolvedValueOnce([{ ...ozon, state: 'Provisioning', connectionId: 'conn-ozon' }])
+      .mockRejectedValue(new Error('Server error'))
+    getChannels.mockResolvedValue({ items: [] })
+
+    const wrapper = factory()
+    await flushPromises()
+
+    const ozonCard = wrapper.findAll('.channel-card').find(card => card.text().includes('Ozon'))
+    await ozonCard!.find('.btn-connect').trigger('click')
+    await wrapper.findComponent({ name: 'CreateConnectionDialog' }).vm.$emit('connected', 'ozon')
+    await flushPromises()
+
+    await vi.advanceTimersByTimeAsync(10_500)
+    await flushPromises()
+
+    expect(toastError).not.toHaveBeenCalled()
+    expect(toast.warning).toHaveBeenCalledWith(
+      'Канал создаётся дольше обычного. Состояние обновится само.',
+    )
+  })
+
   it('прекращает опрос провижининга после ухода со страницы', async () => {
     getCatalog.mockResolvedValue([
       { ...ozon, state: 'Provisioning', connectionId: 'conn-ozon' },

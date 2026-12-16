@@ -112,6 +112,7 @@ vi.mock('@/composables/useCurrentUser', () => ({
     error: computed(() => null),
     fetchCurrentUser: vi.fn(),
     clearCurrentUser: vi.fn(),
+    patchCurrentUser: vi.fn(),
   }),
 }))
 

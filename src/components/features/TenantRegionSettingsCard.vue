@@ -19,7 +19,7 @@ import { extractErrorMessage } from '@/services/api/errors'
 import { formatUtcOffset, formatZonedDateTime } from '@/utils/timeZone'
 import { toast } from 'vue-sonner'
 
-const { currentUser } = useCurrentUser()
+const { currentUser, patchCurrentUser } = useCurrentUser()
 const { canEditTenantSettings } = usePermissions()
 
 const timeZone: Ref<string> = ref<string>('')
@@ -73,9 +73,7 @@ const handleSave = async (): Promise<void> => {
 
     // Виджеты дашборда читают пояс из currentUser: без обновления они останутся
     // в старом поясе до перезагрузки страницы.
-    if (currentUser.value) {
-      currentUser.value.timeZone = response.timeZone
-    }
+    patchCurrentUser({ timeZone: response.timeZone })
 
     toast.success('Часовой пояс сохранён')
   } catch (error: unknown) {

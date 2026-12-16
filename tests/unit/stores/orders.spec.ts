@@ -73,6 +73,21 @@ describe('useOrdersStore: кэш графика заказов', () => {
     expect(getChart).toHaveBeenCalledTimes(2)
   })
 
+  it('не кэширует запрос, пока тенант не загружен', async () => {
+    const session = useSessionStore()
+    const orders = useOrdersStore()
+    const params = { from: '2026-01-01', to: '2026-01-07', granularity: 'Month' as const }
+
+    await orders.fetchChart(params)
+    await orders.fetchChart(params)
+    expect(getChart).toHaveBeenCalledTimes(2)
+
+    session.currentUser = userOf('tenant-1')
+    await orders.fetchChart(params)
+    await orders.fetchChart(params)
+    expect(getChart).toHaveBeenCalledTimes(3)
+  })
+
   it('перезапрашивает после истечения TTL', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     useSessionStore().currentUser = userOf('tenant-1')

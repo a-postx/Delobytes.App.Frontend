@@ -121,6 +121,35 @@ describe('useAsyncResource: две оси состояния', () => {
     expect(resource.data.value).toBeNull()
   })
 
+  it('показывает первичную загрузку при повторе после сбоя без данных', async () => {
+    let shouldFail = true
+    const retry = defer<{ value: number }>()
+    const resource = useAsyncResource<{ value: number }>({
+      fetcher: () => (shouldFail ? Promise.reject(serverError()) : retry.promise),
+      fallbackMessage: FALLBACK,
+    })
+
+    await resource.load()
+    expect(resource.isLoadingError.value).toBe(true)
+    expect(resource.error.value).not.toBeNull()
+
+    shouldFail = false
+    const inFlight = resource.load()
+
+    expect(resource.status.value).toBe<AsyncResourceStatus>('pending')
+    expect(resource.fetching.value).toBe(true)
+    expect(resource.isInitialLoading.value).toBe(true)
+    expect(resource.isLoadingError.value).toBe(false)
+    expect(resource.error.value).toBeNull()
+
+    retry.resolve({ value: 3 })
+    await inFlight
+
+    expect(resource.status.value).toBe<AsyncResourceStatus>('success')
+    expect(resource.isInitialLoading.value).toBe(false)
+    expect(resource.data.value).toEqual({ value: 3 })
+  })
+
   it('оставляет старые данные при неудачном фоновом обновлении', async () => {
     let shouldFail = false
     const resource = useAsyncResource<{ value: number }>({

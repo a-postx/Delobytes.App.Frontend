@@ -2,6 +2,7 @@ import { storeToRefs } from 'pinia'
 import type { ComputedRef, Ref } from 'vue'
 import type { CurrentUser } from '@/types'
 import { useSessionStore } from '@/stores/session'
+import type { CurrentUserPatch } from '@/stores/session'
 import { useOrdersStore } from '@/stores/orders'
 import { useErrorToastThrottleStore } from '@/stores/errorToastThrottle'
 
@@ -13,6 +14,7 @@ export function useCurrentUser(): {
   canWrite: ComputedRef<boolean>
   fetchCurrentUser: () => Promise<void>
   clearCurrentUser: () => void
+  patchCurrentUser: (patch: CurrentUserPatch) => void
 } {
   const session = useSessionStore()
   const { currentUser, loading, error, role, canWrite } = storeToRefs(session)
@@ -34,6 +36,10 @@ export function useCurrentUser(): {
     useErrorToastThrottleStore().reset()
   }
 
+  const patchCurrentUser = (patch: CurrentUserPatch): void => {
+    session.patchCurrentUser(patch)
+  }
+
   return {
     currentUser,
     loading,
@@ -42,5 +48,6 @@ export function useCurrentUser(): {
     canWrite,
     fetchCurrentUser,
     clearCurrentUser,
+    patchCurrentUser,
   }
 }

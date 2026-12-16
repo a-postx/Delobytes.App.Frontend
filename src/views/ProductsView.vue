@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { ref, onMounted, computed, watch, onUnmounted, h } from 'vue'
+import { ref, onMounted, computed, watch, h } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { Plus, Trash2, Archive, Undo2, Package, MoreHorizontal, Download, AlertTriangle } from 'lucide-vue-next'
 import {
@@ -33,6 +33,7 @@ import { useServerListQuery } from '@/composables/useServerListQuery'
 import { useServerListGrid } from '@/composables/useServerListGrid'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
+import { usePolling } from '@/composables/usePolling'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { RouterLink, useRouter } from 'vue-router'
 
@@ -121,7 +122,6 @@ const archiveTarget = ref<ProductItem | null>(null)
 const restoreTarget = ref<ProductItem | null>(null)
 const isSaving = ref<boolean>(false)
 const isDeleting = ref<boolean>(false)
-const deletingProductIds = ref<Set<string>>(new Set())
 
 const columnVisibility: Ref<VisibilityState> = useColumnVisibilityPreference('delobytes.products.columns')
 const rowSelection = ref<RowSelectionState>({})
@@ -132,8 +132,6 @@ const {
   handlePaginationChange,
   handleSortingChange,
 } = useServerListGrid(list, isProductSortKey)
-
-let pollingInterval: number | null = null
 
 const filterOptions = computed(() => [
   { value: 'active', label: 'Активные', count: statusCounts.value.active },
@@ -334,14 +332,19 @@ const hasEligibleImportConnection = computed<boolean>(() => {
   )
 })
 
-const checkDeletionStatus = async (): Promise<void> => {
+const hasPendingDeletions = computed<boolean>(() =>
+  items.value.some(p => p.status === ProductStatus.DeletionPending),
+)
+
+const checkDeletionStatus = async (): Promise<boolean> => {
   const pendingProducts = items.value.filter(p => p.status === ProductStatus.DeletionPending)
 
   if (pendingProducts.length === 0) {
-    return
+    return true
   }
 
   let deletedFromPage = false
+  let failed = false
 
   for (const product of pendingProducts) {
     try {
@@ -349,17 +352,16 @@ const checkDeletionStatus = async (): Promise<void> => {
 
       if (status.status === ProductStatus.Deleted) {
         replaceItems(items.value.filter(p => p.id !== product.id))
-        deletingProductIds.value.delete(product.id)
         deletedFromPage = true
         toast.success(`Товар "${product.name}" успешно удалён`)
       } else if (status.status === ProductStatus.DeletionFailed) {
         replaceItems(items.value.map(p =>
           p.id === product.id ? { ...p, status: ProductStatus.DeletionFailed } : p,
         ))
-        deletingProductIds.value.delete(product.id)
         toast.error(`Невозможно удалить товар "${product.name}": есть история продаж`)
       }
     } catch (error) {
+      failed = true
       console.error('Error checking deletion status:', error)
     }
   }
@@ -369,30 +371,25 @@ const checkDeletionStatus = async (): Promise<void> => {
   if (deletedFromPage) {
     await list.reload()
   }
+
+  return !failed
 }
 
-const startPolling = (): void => {
-  if (pollingInterval) {
-    clearInterval(pollingInterval)
-  }
-  pollingInterval = window.setInterval(checkDeletionStatus, 2000)
-}
+const {
+  start: startDeletionPolling,
+  stop: stopDeletionPolling,
+} = usePolling(checkDeletionStatus, {
+  interval: 2000,
+  shouldContinue: () => hasPendingDeletions.value,
+})
 
-const stopPolling = (): void => {
-  if (pollingInterval) {
-    clearInterval(pollingInterval)
-    pollingInterval = null
-  }
-}
-
-watch(() => items.value, (newItems) => {
-  const hasPending = newItems.some(p => p.status === ProductStatus.DeletionPending)
+watch(hasPendingDeletions, (hasPending: boolean) => {
   if (hasPending) {
-    startPolling()
+    startDeletionPolling()
   } else {
-    stopPolling()
+    stopDeletionPolling()
   }
-}, { deep: true })
+}, { immediate: true })
 
 // Смена выборки меняет набор строк под курсором, поэтому выделение сбрасывается: таскать скрытые
 // id между страницами — верный путь к «удалил 3, исчезло 40».
@@ -405,10 +402,6 @@ watch(
 
 onMounted(() => {
   void loadConnections()
-})
-
-onUnmounted(() => {
-  stopPolling()
 })
 
 const openCreate = (): void => {
@@ -446,8 +439,6 @@ const handleDelete = async (): Promise<void> => {
         ? { ...p, status: ProductStatus.DeletionPending, deletionRequestedAt: new Date().toISOString() }
         : p,
     ))
-    deletingProductIds.value.add(deleteTarget.value.id)
-
     toast.info('Запрос на удаление отправлен, проверяем историю продаж...')
     deleteDialogOpen.value = false
   } catch {

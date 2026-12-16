@@ -757,3 +757,49 @@ describe('ProductsView search', () => {
     expect(wrapper.text()).not.toContain('Добавьте первый товар')
   })
 })
+
+describe('ProductsView: опрос статуса удаления', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    canWrite.value = true
+    getConnections.mockResolvedValue([])
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('опрашивает статус через usePolling и останавливается после удаления', async () => {
+    const pending = product({
+      id: 'pending-1',
+      name: 'Удаляемый товар',
+      status: ProductStatus.DeletionPending,
+    })
+    getProducts
+      .mockResolvedValueOnce(response([pending]))
+      .mockResolvedValueOnce(response([]))
+    const getDeletionStatus = vi.mocked(catalogProductsApi.getDeletionStatus)
+    getDeletionStatus.mockResolvedValue({
+      productId: 'pending-1',
+      status: ProductStatus.Deleted,
+      statusMessage: '',
+    })
+
+    factory()
+    await flushPromises()
+
+    expect(getDeletionStatus).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+
+    expect(getDeletionStatus).toHaveBeenCalledWith('pending-1')
+    expect(getProducts).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+
+    expect(getDeletionStatus).toHaveBeenCalledTimes(1)
+  })
+})

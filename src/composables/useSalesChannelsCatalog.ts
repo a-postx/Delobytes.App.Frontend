@@ -1,4 +1,4 @@
-import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { integrationsApi, channelsApi } from '@/services/api'
@@ -84,22 +84,33 @@ export function useSalesChannelsCatalog(): UseSalesChannelsCatalogReturn {
     return target.clientId
   })
 
-  const loadCatalog = async (): Promise<CatalogCard[] | null> => {
-    const call = useApiCall<CatalogCard[]>({ fallbackMessage: 'Не удалось загрузить каталог подключений' })
+  interface LoadOptions {
+    /** Не показывать toast и не переводить экран в состояние ошибки (фоновый опрос). */
+    silent?: boolean
+  }
+
+  const loadCatalog = async (options: LoadOptions = {}): Promise<CatalogCard[] | null> => {
+    const call = useApiCall<CatalogCard[]>({
+      fallbackMessage: 'Не удалось загрузить каталог подключений',
+      showErrorToast: options.silent !== true,
+    })
     const result = await call.executeSafe(() => integrationsApi.getCatalog())
 
-    if (call.error.value) {
+    if (call.error.value && options.silent !== true) {
       loadError.value ??= call.error.value
     }
 
     return result
   }
 
-  const loadChannels = async (): Promise<ChannelItem[]> => {
-    const call = useApiCall<GetChannelsResponse>({ fallbackMessage: 'Не удалось загрузить каналы продаж' })
+  const loadChannels = async (options: LoadOptions = {}): Promise<ChannelItem[]> => {
+    const call = useApiCall<GetChannelsResponse>({
+      fallbackMessage: 'Не удалось загрузить каналы продаж',
+      showErrorToast: options.silent !== true,
+    })
     const result = await call.executeSafe(() => channelsApi.getAll())
 
-    if (call.error.value) {
+    if (call.error.value && options.silent !== true) {
       loadError.value ??= call.error.value
     }
 
@@ -116,8 +127,6 @@ export function useSalesChannelsCatalog(): UseSalesChannelsCatalogReturn {
     channels.value = channelItems
     isLoading.value = false
   }
-
-  onMounted(loadAll)
 
   // Поллинг живёт до размонтирования экрана: без отмены он дотикивал бы после ухода со страницы.
   let provisioningController: AbortController | null = null
@@ -156,11 +165,11 @@ export function useSalesChannelsCatalog(): UseSalesChannelsCatalogReturn {
           return
         }
 
-        const items = await loadCatalog()
+        const items = await loadCatalog({ silent: true })
 
         if (items) {
           catalog.value = items
-          channels.value = await loadChannels()
+          channels.value = await loadChannels({ silent: true })
         }
 
         const card = catalog.value.find((item: CatalogCard) => item.templateCode === templateCode)

@@ -26,7 +26,7 @@ import { tenantApi } from '@/services/api'
 import { extractErrorMessage } from '@/services/api/errors'
 import { toast } from 'vue-sonner'
 
-const { currentUser, fetchCurrentUser } = useCurrentUser()
+const { currentUser, fetchCurrentUser, patchCurrentUser } = useCurrentUser()
 const {
   canEditTenantSettings,
   canManageMembers,
@@ -48,14 +48,14 @@ const isUpdating = ref<boolean>(false)
 const initialName = ref<string>('')
 
 watch(
-  () => currentUser.value,
-  (user: any) => {
-    if (user?.tenantName) {
-      localTenantName.value = user.tenantName
-      initialName.value = user.tenantName
+  () => currentUser.value?.tenantName,
+  (tenantName: string | undefined) => {
+    if (tenantName) {
+      localTenantName.value = tenantName
+      initialName.value = tenantName
     }
   },
-  { immediate: true }
+  { immediate: true },
 )
 
 const isNameDirty: ComputedRef<boolean> = computed<boolean>(() => {
@@ -77,10 +77,7 @@ const handleSave = async (): Promise<void> => {
     await tenantApi.updateTenantName(trimmedName)
     initialName.value = trimmedName
     localTenantName.value = trimmedName
-
-    if (currentUser.value) {
-      currentUser.value.tenantName = trimmedName
-    }
+    patchCurrentUser({ tenantName: trimmedName })
 
     toast.success('Имя пространства успешно изменено')
   } catch (error: unknown) {
@@ -92,10 +89,6 @@ const handleSave = async (): Promise<void> => {
 }
 
 const handleInvitationCreated = (): void => {
-  membersTableRef.value?.refresh()
-}
-
-const handleMembersRefresh = (): void => {
   membersTableRef.value?.refresh()
 }
 </script>
@@ -203,10 +196,7 @@ const handleMembersRefresh = (): void => {
         </div>
       </CardHeader>
       <CardContent class="px-3 pt-4">
-        <TenantMembersTable
-          ref="membersTableRef"
-          @refresh="handleMembersRefresh"
-        />
+        <TenantMembersTable ref="membersTableRef" />
       </CardContent>
     </Card>
 

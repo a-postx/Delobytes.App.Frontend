@@ -1,5 +1,7 @@
 ﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ref, watchEffect } from 'vue'
+import { effectScope, ref, watchEffect } from 'vue'
+import type { EffectScope } from 'vue'
+import type { OrdersKpiPeriod } from '@/composables/useOrdersKpiPeriod'
 import { flushPromises } from '@vue/test-utils'
 import { useOrdersKpiPeriod } from '@/composables/useOrdersKpiPeriod'
 import { fetchOrdersChart, ORDERS_CHART_CACHE_TTL_MS } from '@/composables/useOrdersChartQuery'
@@ -56,10 +58,16 @@ function chartResponse(responseTotals: OrdersChartTotals): GetOrdersChartRespons
 const currentPeriod = chartResponse(totals(10, 1000, 5))
 const previousPeriod = chartResponse(totals(5, 500, 5))
 
+let scope: EffectScope
+
+const createPeriod = (days = 7): OrdersKpiPeriod =>
+  scope.run(() => useOrdersKpiPeriod(days))!
+
 describe('useOrdersKpiPeriod', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     currentUser.value = buildUser()
+    scope = effectScope()
 
     vi.mocked(useCurrentUser).mockReturnValue({
       currentUser,
@@ -69,15 +77,16 @@ describe('useOrdersKpiPeriod', () => {
   })
 
   afterEach(() => {
+    scope.stop()
     vi.restoreAllMocks()
   })
 
   it('загружает период один раз на все карточки ряда', async () => {
     vi.mocked(fetchOrdersChart).mockResolvedValue(currentPeriod)
 
-    useOrdersKpiPeriod(7)
-    useOrdersKpiPeriod(7)
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
+    createPeriod(7)
+    createPeriod(7)
 
     await flushPromises()
 
@@ -89,7 +98,7 @@ describe('useOrdersKpiPeriod', () => {
       .mockResolvedValueOnce(currentPeriod)
       .mockResolvedValueOnce(previousPeriod)
 
-    const period = useOrdersKpiPeriod(7)
+    const period = createPeriod(7)
     const snapshots: boolean[][] = []
 
     watchEffect(() => {
@@ -104,7 +113,7 @@ describe('useOrdersKpiPeriod', () => {
   it('показывает скелетон только на первой загрузке', async () => {
     vi.mocked(fetchOrdersChart).mockResolvedValue(currentPeriod)
 
-    const period = useOrdersKpiPeriod(7)
+    const period = createPeriod(7)
 
     expect(period.isInitialLoading.value).toBe(true)
 
@@ -119,7 +128,7 @@ describe('useOrdersKpiPeriod', () => {
       .mockResolvedValueOnce(currentPeriod)
       .mockResolvedValueOnce(previousPeriod)
 
-    const period = useOrdersKpiPeriod(7)
+    const period = createPeriod(7)
     await flushPromises()
 
     vi.mocked(fetchOrdersChart)
@@ -139,7 +148,7 @@ describe('useOrdersKpiPeriod', () => {
   it('отдаёт ошибку как блокирующую, пока данных нет', async () => {
     vi.mocked(fetchOrdersChart).mockRejectedValue(new Error('Нет связи с сервером'))
 
-    const period = useOrdersKpiPeriod(7)
+    const period = createPeriod(7)
     await flushPromises()
 
     expect(period.isInitialLoading.value).toBe(false)
@@ -149,7 +158,7 @@ describe('useOrdersKpiPeriod', () => {
   it('снимает ошибку после успешного повтора', async () => {
     vi.mocked(fetchOrdersChart).mockRejectedValue(new Error('Нет связи с сервером'))
 
-    const period = useOrdersKpiPeriod(7)
+    const period = createPeriod(7)
     await flushPromises()
 
     vi.mocked(fetchOrdersChart)
@@ -165,12 +174,12 @@ describe('useOrdersKpiPeriod', () => {
   it('не делит снимок между тенантами', async () => {
     vi.mocked(fetchOrdersChart).mockResolvedValue(currentPeriod)
 
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
     await flushPromises()
 
     currentUser.value = { ...buildUser(), tenantId: 'tenant-2' }
 
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
     await flushPromises()
 
     expect(fetchOrdersChart).toHaveBeenCalledTimes(4)
@@ -180,12 +189,34 @@ describe('useOrdersKpiPeriod', () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(1_000_000)
     vi.mocked(fetchOrdersChart).mockResolvedValue(currentPeriod)
 
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
     await flushPromises()
 
     nowSpy.mockReturnValue(1_000_000 + ORDERS_CHART_CACHE_TTL_MS - 1)
 
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
+    await flushPromises()
+
+    expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
+  })
+
+  it('ждёт загрузки профиля и начинает запрос только после появления тенанта', async () => {
+    vi.mocked(fetchOrdersChart).mockResolvedValue(currentPeriod)
+    currentUser.value = null
+
+    const period = createPeriod(7)
+
+    expect(fetchOrdersChart).not.toHaveBeenCalled()
+    expect(period.isInitialLoading.value).toBe(false)
+    expect(period.totals.value).toBeNull()
+
+    currentUser.value = buildUser()
+    await flushPromises()
+
+    expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
+    expect(period.totals.value).toEqual(currentPeriod.totals)
+
+    createPeriod(7)
     await flushPromises()
 
     expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
@@ -197,7 +228,7 @@ describe('useOrdersKpiPeriod', () => {
       .mockResolvedValueOnce(currentPeriod)
       .mockResolvedValueOnce(previousPeriod)
 
-    const period = useOrdersKpiPeriod(7)
+    const period = createPeriod(7)
     await flushPromises()
 
     expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
@@ -209,7 +240,7 @@ describe('useOrdersKpiPeriod', () => {
       .mockResolvedValueOnce(chartResponse(totals(20, 2000, 7)))
       .mockResolvedValueOnce(chartResponse(totals(10, 1000, 7)))
 
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
 
     // Старые числа остаются на экране, скелетон не возвращается.
     expect(period.isInitialLoading.value).toBe(false)
@@ -224,12 +255,12 @@ describe('useOrdersKpiPeriod', () => {
   it('не повторяет автоматически ошибку, при которой данных нет', async () => {
     vi.mocked(fetchOrdersChart).mockRejectedValue(new Error('Нет связи с сервером'))
 
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
     await flushPromises()
 
     expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
 
-    useOrdersKpiPeriod(7)
+    createPeriod(7)
     await flushPromises()
 
     expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
