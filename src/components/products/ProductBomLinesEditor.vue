@@ -77,10 +77,10 @@ const sumText = (componentId: string): string => {
 
   <div
     v-else
-    class="overflow-x-auto rounded-lg border border-border"
+    class="max-h-[65vh] overflow-auto rounded-lg border border-border"
   >
     <Table>
-      <TableHeader>
+      <TableHeader class="sticky top-0 z-10 bg-card">
         <TableRow class="border-b border-border hover:bg-transparent">
           <TableHead class="w-10">
             #
@@ -169,7 +169,7 @@ const sumText = (componentId: string): string => {
                 type="number"
                 step="0.01"
                 min="0"
-                class="h-8 w-20 border-transparent bg-transparent px-2 text-right tabular-nums shadow-none hover:border-input focus-visible:border-ring"
+                class="qty-input h-8 w-20 border-transparent bg-transparent px-2 text-right tabular-nums shadow-none hover:border-input focus-visible:border-ring"
               />
               <span
                 v-else
@@ -223,3 +223,16 @@ const sumText = (componentId: string): string => {
     </Button>
   </div>
 </template>
+
+<style scoped>
+.qty-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.qty-input::-webkit-outer-spin-button,
+.qty-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+</style>

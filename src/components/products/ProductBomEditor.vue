@@ -5,6 +5,7 @@ import {
   Boxes,
   RefreshCw,
   ArrowRight,
+  HelpCircle,
   Check,
   X,
   AlertTriangle,
@@ -812,7 +813,7 @@ onMounted(() => {
               :class="row.isTotal ? 'border-t border-border' : ''"
             >
               <td
-                colspan="6"
+                colspan="5"
                 class="px-3 text-right text-sm text-muted-foreground"
                 :class="row.isTotal ? 'py-2.5 font-semibold text-foreground' : 'py-1.5'"
               >
@@ -822,43 +823,64 @@ onMounted(() => {
                   :class="row.dotClass"
                 />
                 {{ row.label }}
-                <router-link
-                  v-if="row.isLabor"
-                  :to="workRatesLink"
-                  class="ml-2 inline-flex items-center gap-1 align-middle text-xs font-medium text-primary hover:underline"
+                <template v-if="row.isLabor">
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <button
+                          type="button"
+                          class="ml-1.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full align-middle text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground"
+                          aria-label="Как считается работа в себестоимости"
+                        >
+                          <HelpCircle class="size-4" />
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent class="max-w-xs">
+                        Работа считается из нормы выработки и ставки на дату, состав товара на неё не влияет.
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                  <router-link
+                    :to="workRatesLink"
+                    class="ml-1 inline-flex items-center align-middle text-primary hover:text-primary/80"
+                    aria-label="Открыть нормы выработки"
+                    title="Нормы выработки"
+                  >
+                    <ArrowRight class="size-3.5" />
+                  </router-link>
+                </template>
+              </td>
+              <td
+                class="whitespace-nowrap px-2 text-right"
+                :class="row.isTotal ? 'py-2.5' : 'py-1.5'"
+              >
+                <Badge
+                  v-if="row.draft"
+                  :variant="deltaPresentation(row.draft.delta).variant"
+                  class="gap-1 px-1.5 py-0"
                 >
-                  из нормы выработки
-                  <ArrowRight class="size-3" />
-                </router-link>
+                  <component
+                    :is="deltaPresentation(row.draft.delta).icon"
+                    class="size-3"
+                  />
+                  {{ deltaText(row.draft.delta) }}
+                </Badge>
+                <Spinner
+                  v-else-if="isPreviewLoading && row.isTotal"
+                  size="sm"
+                  class="size-3.5 text-muted-foreground"
+                  label="Пересчёт себестоимости"
+                />
               </td>
               <td
                 class="whitespace-nowrap px-3 text-right tabular-nums"
                 :class="row.isTotal ? 'py-2.5 text-[15px] font-bold text-primary' : 'py-1.5 text-sm font-medium'"
               >
-                <span class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                  <template v-if="row.draft">
-                    <span :title="`Было ${formatMoney(row.saved)}`">{{ formatMoney(row.draft.amount) }}</span>
-                    <Badge
-                      :variant="deltaPresentation(row.draft.delta).variant"
-                      class="gap-1 px-1.5 py-0"
-                    >
-                      <component
-                        :is="deltaPresentation(row.draft.delta).icon"
-                        class="size-3"
-                      />
-                      {{ deltaText(row.draft.delta) }}
-                    </Badge>
-                  </template>
-                  <template v-else>
-                    <span>{{ formatMoney(row.saved) }}</span>
-                    <Spinner
-                      v-if="isPreviewLoading && row.isTotal"
-                      size="sm"
-                      class="size-3.5 text-muted-foreground"
-                      label="Пересчёт себестоимости"
-                    />
-                  </template>
-                </span>
+                <span
+                  v-if="row.draft"
+                  :title="`Было ${formatMoney(row.saved)}`"
+                >{{ formatMoney(row.draft.amount) }}</span>
+                <span v-else>{{ formatMoney(row.saved) }}</span>
               </td>
               <td
                 v-if="canWrite"
