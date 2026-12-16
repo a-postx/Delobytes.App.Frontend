@@ -17,11 +17,14 @@ const dirtyLabels = computed<string>(() =>
   draft.dirtySections.value.map(section => section.label).join(', '),
 )
 
+const isModalOpen = (): boolean =>
+  document.querySelector('[role="dialog"], [role="alertdialog"], [aria-modal="true"]') !== null
+
 const onKeydown = (event: KeyboardEvent): void => {
-  if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') {
+  if (event.defaultPrevented || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') {
     return
   }
-  if (!draft.isDirty.value) {
+  if (!draft.isDirty.value || draft.isBusy.value || isModalOpen()) {
     return
   }
 

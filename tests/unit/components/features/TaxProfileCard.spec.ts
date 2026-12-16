@@ -1,4 +1,5 @@
-﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, nextTick } from 'vue'
 import TaxProfileCard from '@/components/features/TaxProfileCard.vue'

@@ -85,6 +85,11 @@ export function formatMoney(
   return withMinus(text)
 }
 
+/** Money with exactly two fraction digits and the default minus sign; shares cached formatters. */
+export function formatMoneyWithDecimals(value: number, currency: string): string {
+  return moneyFormatter(currency, 2).format(value)
+}
+
 /** Money with an explicit sign for a breakdown line: `+186 300` / `−612 900`. */
 export function formatSignedMoney(
   value: number | null | undefined,

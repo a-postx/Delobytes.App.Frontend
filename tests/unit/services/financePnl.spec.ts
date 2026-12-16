@@ -22,7 +22,24 @@ function lastConfig(): RequestConfig {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  ax.get.mockResolvedValue({ data: {} })
+  ax.get.mockResolvedValue({
+    data: {
+      rows: [],
+      currency: 'RUB',
+      groupBy: 'None',
+      excludedByCurrency: 0,
+      excludedCurrencies: [],
+      rankedRows: 0,
+      totalRows: 0,
+      sortBy: 'margin',
+      descending: true,
+      take: 5,
+      asOf: '2025-12-31',
+      channels: [],
+      kpis: [],
+      attention: [],
+    },
+  })
 })
 
 describe('financePnlApi signal forwarding', () => {
@@ -82,5 +99,21 @@ describe('financePnlApi signal forwarding', () => {
     await financePnlApi.getFreshness(controller.signal)
 
     expect(lastConfig().signal).toBe(controller.signal)
+  })
+
+  it('rejects a malformed financial response with a typed shape error', async () => {
+    ax.get.mockResolvedValueOnce({ data: {} })
+
+    await expect(
+      financePnlApi.getSummary({
+        from: '2025-12-01',
+        to: '2025-12-31',
+        granularity: 'Month',
+        groupBy: 'None',
+      }),
+    ).rejects.toMatchObject({
+      code: 'common.unexpected_error',
+      status: 0,
+    })
   })
 })

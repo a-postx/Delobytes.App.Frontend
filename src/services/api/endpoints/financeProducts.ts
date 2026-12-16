@@ -1,4 +1,5 @@
 import { axiosInstance } from '../client'
+import { requireArrayField } from '../responseShape'
 import type {
   FinanceProductDetailsResponse,
   FinanceProductRow,
@@ -58,9 +59,15 @@ export const financeProductsApi = {
       },
     )
 
+    const data: FinanceProductTableRawResponse = requireArrayField<FinanceProductTableRawResponse>(
+      response.data,
+      'items',
+      'таблица товаров финансов',
+    )
+
     return {
-      ...response.data,
-      items: response.data.items.map((item: FinanceProductRow) => ({
+      ...data,
+      items: data.items.map((item: FinanceProductRow) => ({
         ...item,
         id: item.productId,
       })),
@@ -85,6 +92,6 @@ export const financeProductsApi = {
       },
     )
 
-    return response.data
+    return requireArrayField<FinanceProductDetailsResponse>(response.data, 'channels', 'карточка товара финансов')
   },
 }

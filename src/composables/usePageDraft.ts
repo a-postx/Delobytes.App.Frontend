@@ -10,6 +10,8 @@ export interface DraftSectionInput {
   isDirty: Readonly<Ref<boolean>>
   save: () => Promise<boolean>
   discard: () => void
+  /** id секции, которую нужно сохранить раньше: независимые секции сохраняются параллельно. */
+  dependsOn?: string
 }
 
 export interface DraftSection extends DraftSectionInput {
@@ -75,30 +77,60 @@ export function provideDraftRegistry(): DraftRegistry {
    * и пользователь должен увидеть, что именно не принято.
    */
   const saveAll = async (): Promise<boolean> => {
-    const targetIds: string[] = dirtySections.value.map(section => section.id)
-    if (targetIds.length === 0) {
+    const targetSections: DraftSection[] = [...dirtySections.value]
+    if (targetSections.length === 0) {
       partialFailure.value = null
       return true
     }
 
+    const byId = new Map<string, DraftSection>(
+      targetSections.map(section => [section.id, section]),
+    )
+    const started = new Map<string, Promise<boolean>>()
+    const stack = new Set<string>()
+
+    const startSave = (section: DraftSection): Promise<boolean> => {
+      const existing: Promise<boolean> | undefined = started.get(section.id)
+      if (existing !== undefined) {
+        return existing
+      }
+
+      if (stack.has(section.id)) {
+        return Promise.resolve(true)
+      }
+
+      stack.add(section.id)
+      const dependency: DraftSection | undefined =
+        section.dependsOn !== undefined ? byId.get(section.dependsOn) : undefined
+      const prerequisite: Promise<boolean> | null =
+        dependency !== undefined && !stack.has(dependency.id)
+          ? startSave(dependency)
+          : null
+      const promise: Promise<boolean> = prerequisite === null
+        ? runSave(section)
+        : prerequisite.then(() => runSave(section))
+      started.set(section.id, promise)
+      stack.delete(section.id)
+      return promise
+    }
+
+    const results: boolean[] = await Promise.all(
+      targetSections.map(section => startSave(section)),
+    )
+
     let ok = 0
     let failedLabel: string | null = null
 
-    for (const id of targetIds) {
-      const section: DraftSection | undefined = entries.value.find(item => item.id === id)
-      if (!section) {
-        continue
-      }
-
-      if (await runSave(section)) {
+    targetSections.forEach((section, index) => {
+      if (results[index] === true) {
         ok += 1
       } else if (failedLabel === null) {
         failedLabel = section.label
       }
-    }
+    })
 
     if (failedLabel !== null) {
-      partialFailure.value = { ok, total: targetIds.length, failedLabel }
+      partialFailure.value = { ok, total: targetSections.length, failedLabel }
       return false
     }
 

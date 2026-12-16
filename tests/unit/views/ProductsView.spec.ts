@@ -70,6 +70,7 @@ vi.mock('vue-router', () => ({
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() } }))
 
 import { catalogProductsApi, integrationsApi } from '@/services/api'
+import { toast } from 'vue-sonner'
 import ProductsView from '@/views/ProductsView.vue'
 
 const getProducts = catalogProductsApi.getAll as ReturnType<typeof vi.fn>
@@ -801,5 +802,47 @@ describe('ProductsView: опрос статуса удаления', () => {
     await flushPromises()
 
     expect(getDeletionStatus).toHaveBeenCalledTimes(1)
+  })
+
+  it('показывает тост, если не удалось проверить статус удаления', async () => {
+    const pending = product({
+      id: 'pending-1',
+      name: 'Удаляемый товар',
+      status: ProductStatus.DeletionPending,
+    })
+    getProducts.mockResolvedValue(response([pending]))
+    const getDeletionStatus = vi.mocked(catalogProductsApi.getDeletionStatus)
+    getDeletionStatus.mockRejectedValue(new Error('Network Error'))
+
+    factory()
+    await flushPromises()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await flushPromises()
+
+    expect(toast.error).toHaveBeenCalledWith(
+      'Нет связи с сервером. Проверьте подключение и повторите попытку.',
+      { id: 'product-deletion-status-error' },
+    )
+  })
+})
+
+describe('ProductsView: ошибки вспомогательных запросов', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    canWrite.value = true
+    getProducts.mockResolvedValue(response([product()]))
+  })
+
+  it('показывает тост, если подключения не загрузились', async () => {
+    getConnections.mockRejectedValue(new Error('Network Error'))
+
+    factory()
+    await flushPromises()
+
+    expect(toast.error).toHaveBeenCalledWith(
+      'Нет связи с сервером. Проверьте подключение и повторите попытку.',
+      { id: 'products-connections-error' },
+    )
   })
 })

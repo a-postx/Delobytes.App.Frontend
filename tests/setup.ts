@@ -24,3 +24,13 @@ global.console = {
   warn: vi.fn(),
   error: vi.fn()
 }
+
+// @unovis меряет текст через canvas; в happy-dom getContext отсутствует.
+if (typeof HTMLCanvasElement !== 'undefined' && typeof HTMLCanvasElement.prototype.getContext !== 'function') {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', {
+    configurable: true,
+    value: () => ({
+      measureText: (text: string) => ({ width: text.length * 8 }),
+    }),
+  })
+}

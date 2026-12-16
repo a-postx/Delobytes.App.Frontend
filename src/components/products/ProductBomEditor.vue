@@ -285,6 +285,7 @@ useDraftSection({
   isDirty: hasCostBasisChanges,
   save: saveCostBasis,
   discard: resetCostBasis,
+  dependsOn: 'product-bom',
 })
 
 /** «Было» для плитки разницы: сумма прошлой версии либо итог по составу. */

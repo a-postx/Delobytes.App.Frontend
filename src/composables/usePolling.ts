@@ -1,4 +1,4 @@
-import { ref, onUnmounted } from 'vue'
+import { getCurrentScope, onScopeDispose, readonly, ref } from 'vue'
 import type { Ref } from 'vue'
 
 /**
@@ -88,25 +88,25 @@ export function usePolling(
     return typeof document !== 'undefined' && document.visibilityState === 'hidden'
   }
 
-  const onVisibilityChange = (): void => {
-    if (!isPolling.value || !isDocumentHidden()) {
+  const handleVisibilityChange = (): void => {
+    if (!isPolling.value) {
       return
     }
 
-    // Скрытая вкладка: опрос бесполезен, а после возврата нужен немедленный свежий срез.
-    if (timerId !== null) {
-      clearTimeout(timerId)
-      timerId = null
-    }
-    consecutiveFailures = 0
-    currentInterval.value = interval
-  }
-
-  const resumeIfVisible = (): void => {
-    if (!isPolling.value || isDocumentHidden() || timerId !== null) {
+    if (isDocumentHidden()) {
+      // Скрытая вкладка: опрос бесполезен, а после возврата нужен немедленный свежий срез.
+      if (timerId !== null) {
+        clearTimeout(timerId)
+        timerId = null
+      }
+      consecutiveFailures = 0
+      currentInterval.value = interval
       return
     }
-    scheduleNext()
+
+    if (timerId === null) {
+      scheduleNext()
+    }
   }
 
   const backOff = (): void => {
@@ -197,22 +197,24 @@ export function usePolling(
   }
 
   if (typeof document !== 'undefined') {
-    document.addEventListener('visibilitychange', onVisibilityChange)
-    document.addEventListener('visibilitychange', resumeIfVisible)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
   }
 
-  onUnmounted(() => {
+  const dispose = (): void => {
     stop()
 
     if (typeof document !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibilityChange)
-      document.removeEventListener('visibilitychange', resumeIfVisible)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  })
+  }
+
+  if (getCurrentScope() !== undefined) {
+    onScopeDispose(dispose)
+  }
 
   return {
-    isPolling: isPolling as Readonly<Ref<boolean>>,
-    currentInterval: currentInterval as Readonly<Ref<number>>,
+    isPolling: readonly(isPolling),
+    currentInterval: readonly(currentInterval),
     start,
     stop,
   }

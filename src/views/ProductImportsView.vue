@@ -42,8 +42,9 @@ import {
 import { usePermissions } from '@/composables/usePermissions'
 import { usePolling } from '@/composables/usePolling'
 import { useAsyncResource } from '@/composables/useAsyncResource'
-import { describeFailure } from '@/composables/useApiFailureCopy'
+import { describeFailure, failureMessage } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
+import { toApiError } from '@/services/api/errors'
 import type { ApiError } from '@/types/errors'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { useRouter } from 'vue-router'
@@ -80,26 +81,6 @@ interface CombinedJobsResult {
 }
 
 /**
- * Два независимых ресурса: упавшее подключение не должно скрывать историю задач
- * и наоборот. Каждый сам показывает свой сбой, поэтому один запрос не обнуляет второй.
- */
-const jobsResource = useAsyncResource<CombinedJobsResult>({
-fetcher: async (signal) => {
-    const [wildberries, ozon] = await Promise.all([
-      integrationsApi.getProductImports(PRODUCTS_IMPORT_JOB_TYPE, signal),
-      integrationsApi.getProductImports(OZON_PRODUCTS_IMPORT_JOB_TYPE, signal),
-    ])
-    return { jobs: mergeJobs(wildberries, ozon) }
-  },
-  fallbackMessage: 'Не удалось загрузить задачи импорта',
-})
-
-const connectionsResource = useAsyncResource<Connection[]>({
-  fetcher: (signal) => integrationsApi.getConnections(signal),
-  fallbackMessage: 'Не удалось загрузить подключения',
-})
-
-/**
  * Оба запроса обязательны: частичный ответ одного типа нельзя выдавать за полную историю,
  * поэтому сбой любого из них — сбой объединённой загрузки.
  */
@@ -114,6 +95,26 @@ const mergeJobs = (
     }
     return left.id.localeCompare(right.id)
   })
+
+/**
+ * Два независимых ресурса: упавшее подключение не должно скрывать историю задач
+ * и наоборот. Каждый сам показывает свой сбой, поэтому один запрос не обнуляет второй.
+ */
+const jobsResource = useAsyncResource<CombinedJobsResult>({
+  fetcher: async (signal) => {
+    const [wildberries, ozon] = await Promise.all([
+      integrationsApi.getProductImports(PRODUCTS_IMPORT_JOB_TYPE, signal),
+      integrationsApi.getProductImports(OZON_PRODUCTS_IMPORT_JOB_TYPE, signal),
+    ])
+    return { jobs: mergeJobs(wildberries, ozon) }
+  },
+  fallbackMessage: 'Не удалось загрузить задачи импорта',
+})
+
+const connectionsResource = useAsyncResource<Connection[]>({
+  fetcher: (signal) => integrationsApi.getConnections(signal),
+  fallbackMessage: 'Не удалось загрузить подключения',
+})
 
 const jobs: ComputedRef<ProductImportJob[]> = computed<ProductImportJob[]>(
   () => jobsResource.data.value?.jobs ?? [],
@@ -321,8 +322,7 @@ const startImport = async (): Promise<void> => {
       startPolling()
     }
   } catch (error: unknown) {
-    const apiError = error as { message?: string }
-    toast.error(apiError?.message ?? 'Не удалось запустить импорт')
+    toast.error(failureMessage(toApiError(error, 'Не удалось запустить импорт')))
   } finally {
     isStarting.value = false
   }

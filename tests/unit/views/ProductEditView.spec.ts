@@ -1,4 +1,5 @@
-﻿import { computed, ref } from 'vue'
+﻿// @vitest-environment jsdom
+import { computed, ref } from 'vue'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import type { GetProductResponse } from '@/types/products'

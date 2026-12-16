@@ -31,8 +31,9 @@ import { useColumnVisibilityPreference } from '@/composables/useColumnVisibility
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useServerListQuery } from '@/composables/useServerListQuery'
 import { useServerListGrid } from '@/composables/useServerListGrid'
-import { describeFailure } from '@/composables/useApiFailureCopy'
+import { describeFailure, failureMessage } from '@/composables/useApiFailureCopy'
 import type { FailureCopy } from '@/composables/useApiFailureCopy'
+import { toApiError } from '@/services/api/errors'
 import { usePolling } from '@/composables/usePolling'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -316,9 +317,11 @@ const loadConnections = async (): Promise<void> => {
   isLoadingConnections.value = true
   try {
     connections.value = await integrationsApi.getConnections()
-  } catch (error) {
-    console.error('Failed to load connections:', error)
+  } catch (error: unknown) {
     connections.value = []
+    toast.error(failureMessage(toApiError(error, 'Не удалось загрузить подключения')), {
+      id: 'products-connections-error',
+    })
   } finally {
     isLoadingConnections.value = false
   }
@@ -344,7 +347,7 @@ const checkDeletionStatus = async (): Promise<boolean> => {
   }
 
   let deletedFromPage = false
-  let failed = false
+  let firstError: unknown = null
 
   for (const product of pendingProducts) {
     try {
@@ -360,10 +363,18 @@ const checkDeletionStatus = async (): Promise<boolean> => {
         ))
         toast.error(`Невозможно удалить товар "${product.name}": есть история продаж`)
       }
-    } catch (error) {
-      failed = true
+    } catch (error: unknown) {
       console.error('Error checking deletion status:', error)
+      if (firstError === null) {
+        firstError = error
+      }
     }
+  }
+
+  if (firstError !== null) {
+    toast.error(failureMessage(toApiError(firstError, 'Не удалось проверить статус удаления товара')), {
+      id: 'product-deletion-status-error',
+    })
   }
 
   // Строка исчезла со страницы, значит и `totalCount` устарел: перезапрашиваем страницу,
@@ -372,7 +383,7 @@ const checkDeletionStatus = async (): Promise<boolean> => {
     await list.reload()
   }
 
-  return !failed
+  return firstError === null
 }
 
 const {

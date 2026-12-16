@@ -1,7 +1,7 @@
 import { defineComponent, h, ref } from 'vue'
 import type { Ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import {
   provideDraftRegistry,
@@ -143,6 +143,56 @@ describe('usePageDraft: реестр черновиков', () => {
     expect(discards).toEqual({ a: 1, b: 1 })
     expect(registry.isDirty.value).toBe(false)
     expect(registry.partialFailure.value).toBeNull()
+  })
+
+  it('сохраняет независимые секции параллельно и ждёт dependsOn', async () => {
+    const starts: string[] = []
+    const resolvers: Record<string, (value: boolean) => void> = {}
+    const holder: { registry: DraftRegistry | null } = { registry: null }
+
+    const makeSection = (id: string, label: string, dependsOn?: string) => ({
+      id,
+      label,
+      dependsOn,
+      isDirty: ref(true),
+      save: (): Promise<boolean> => new Promise<boolean>((resolve) => {
+        starts.push(id)
+        resolvers[id] = resolve
+      }),
+      discard: () => undefined,
+    })
+
+    const Sections = defineComponent({
+      setup() {
+        useDraftSection(makeSection('a', 'Раздел А'))
+        useDraftSection(makeSection('b', 'Раздел Б'))
+        useDraftSection(makeSection('c', 'Раздел В', 'a'))
+        return () => null
+      },
+    })
+
+    const Host = defineComponent({
+      components: { Sections },
+      setup() {
+        holder.registry = provideDraftRegistry()
+        return () => h(Sections)
+      },
+    })
+
+    const wrapper = mount(Host)
+    mounted.push(wrapper)
+    const savePromise: Promise<boolean> = holder.registry!.saveAll()
+
+    expect(starts).toEqual(['a', 'b'])
+
+    resolvers.a(true)
+    resolvers.b(true)
+    await flushPromises()
+
+    expect(starts).toEqual(['a', 'b', 'c'])
+
+    resolvers.c(true)
+    await expect(savePromise).resolves.toBe(true)
   })
 })
 

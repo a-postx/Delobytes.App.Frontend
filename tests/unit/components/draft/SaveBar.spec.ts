@@ -127,4 +127,23 @@ describe('SaveBar: панель сохранения', () => {
 
     wrapper.unmount()
   })
+
+  it('не перехватывает Ctrl+S, пока открыт диалог', async () => {
+    const { wrapper, save, setDirty } = mountBar([true])
+
+    setDirty(true)
+    await nextTick()
+
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.appendChild(dialog)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true }))
+    await flushPromises()
+
+    expect(save).not.toHaveBeenCalled()
+
+    dialog.remove()
+    wrapper.unmount()
+  })
 })

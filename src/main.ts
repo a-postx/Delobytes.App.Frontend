@@ -6,25 +6,13 @@ import App from './App.vue'
 import router from './router'
 import './assets/styles/main.css'
 
-const UNEXPECTED_ERROR_TOAST_COOLDOWN_MS = 5000
 const UNEXPECTED_ERROR_MESSAGE = 'Произошла непредвиденная ошибка. Попробуйте обновить страницу.'
-
-let lastUnexpectedErrorToastAt = 0
-
-const notifyUnexpectedError = (): void => {
-  const now: number = Date.now()
-
-  if (now - lastUnexpectedErrorToastAt < UNEXPECTED_ERROR_TOAST_COOLDOWN_MS) {
-    return
-  }
-
-  lastUnexpectedErrorToastAt = now
-  toast.error(UNEXPECTED_ERROR_MESSAGE)
-}
+const UNEXPECTED_ERROR_TOAST_ID = 'unexpected-error'
 
 const reportUnexpectedError = (source: string, error: unknown): void => {
   console.error(`[app] ${source}:`, error)
-  notifyUnexpectedError()
+  // Один и тот же id обновляет существующий тост вместо стека при серии ошибок.
+  toast.error(UNEXPECTED_ERROR_MESSAGE, { id: UNEXPECTED_ERROR_TOAST_ID })
 }
 
 const app: VueApp = createApp(App)

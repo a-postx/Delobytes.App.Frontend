@@ -1,5 +1,5 @@
 import { axiosInstance } from '../client'
-import { requireItems } from '../responseShape'
+import { requireItems, requireObject } from '../responseShape'
 import type {
   ProductStatus,
   GetProductsParams,
@@ -85,7 +85,7 @@ export const catalogProductsApi = {
       '/api/catalogs/products',
       data,
     )
-    return response.data
+    return requireObject<CreateProductResponse>(response.data, 'создание товара')
   },
 
   update: async (id: string, data: UpdateProductRequest): Promise<void> => {
@@ -104,13 +104,13 @@ export const catalogProductsApi = {
     const response = await axiosInstance.delete<{ productId: string }>(
       `/api/catalogs/products/${id}`,
     )
-    return response.data
+    return requireObject<{ productId: string }>(response.data, 'запрос удаления товара')
   },
 
   getDeletionStatus: async (id: string): Promise<ProductDeletionStatusResponse> => {
     const response = await axiosInstance.get<ProductDeletionStatusResponse>(
       `/api/catalogs/products/${id}/deletion-status`,
     )
-    return response.data
+    return requireObject<ProductDeletionStatusResponse>(response.data, 'статус удаления товара')
   },
 }

@@ -1,4 +1,5 @@
 import { axiosInstance, HEAVY_API_TIMEOUT_MS } from '../client'
+import { requireArrayField, requireArrayFields } from '../responseShape'
 import type {
   GetPnlOverviewParams,
   GetPnlProductRankingParams,
@@ -41,7 +42,7 @@ export const financePnlApi = {
         completeness: params.completeness,
       }),
     })
-    return response.data
+    return requireArrayField<PnlSummaryResponse>(response.data, 'rows', 'сводка P&L')
   },
 
   getProductRanking: async (
@@ -64,14 +65,14 @@ export const financePnlApi = {
         }),
       },
     )
-    return response.data
+    return requireArrayField<PnlProductRankingResponse>(response.data, 'rows', 'рейтинг товаров')
   },
 
   getFreshness: async (signal?: AbortSignal): Promise<PnlFeedFreshnessResponse> => {
     const response = await axiosInstance.get<PnlFeedFreshnessResponse>('/api/finance/freshness', {
       signal,
     })
-    return response.data
+    return requireArrayField<PnlFeedFreshnessResponse>(response.data, 'channels', 'свежесть данных')
   },
 
   /**
@@ -95,6 +96,10 @@ export const financePnlApi = {
         completeness: params.completeness,
       }),
     })
-    return response.data
+    return requireArrayFields<PnlOverviewResponse>(
+      response.data,
+      ['kpis', 'channels', 'attention'],
+      'обзор финансов',
+    )
   },
 }

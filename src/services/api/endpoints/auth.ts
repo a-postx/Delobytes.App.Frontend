@@ -1,4 +1,5 @@
 import { axiosInstance } from '../client'
+import { requireObject } from '../responseShape'
 
 export interface ChangePasswordRequest {
   currentPassword: string
@@ -40,7 +41,7 @@ export const authApi = {
       password,
     })
 
-    return response.data
+    return requireObject<LoginResponse>(response.data, 'вход в систему')
   },
 
   completeOAuthCallback: async (
@@ -52,7 +53,7 @@ export const authApi = {
       request,
     )
 
-    return response.data
+    return requireObject<LoginResponse>(response.data, 'вход через OAuth')
   },
 
   createTenant: async (tenantName: string): Promise<CreateTenantResponse> => {
@@ -61,7 +62,7 @@ export const authApi = {
       { tenantName },
     )
 
-    return response.data
+    return requireObject<CreateTenantResponse>(response.data, 'создание пространства')
   },
 
   register: async (email: string, password: string): Promise<RegisterResponse> => {
@@ -71,7 +72,7 @@ export const authApi = {
       password,
     })
 
-    return response.data
+    return requireObject<RegisterResponse>(response.data, 'регистрация')
   },
 
   confirmEmail: async (token: string): Promise<void> => {

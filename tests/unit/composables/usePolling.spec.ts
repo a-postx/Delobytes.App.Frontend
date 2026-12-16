@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent, effectScope, h, isReadonly } from 'vue'
+import type { EffectScope } from 'vue'
 import { mount } from '@vue/test-utils'
 import { usePolling } from '@/composables/usePolling'
 import type { UsePollingReturn } from '@/composables/usePolling'
 
 /**
- * usePolling подписывается на visibilitychange в setup и снимает подписку в onUnmounted,
- * поэтому проверять его нужно внутри смонтированного компонента.
+ * usePolling подписывается на visibilitychange в setup и снимает подписку при
+ * освобождении scope — в компоненте это onUnmounted, в effectScope — stop().
  */
 const mountPolling = (
   callback: () => Promise<boolean> | boolean,
@@ -221,5 +222,32 @@ describe('usePolling', () => {
 
     expect(callback).not.toHaveBeenCalled()
     expect(api.isPolling.value).toBe(false)
+  })
+
+  it('работает в effectScope и останавливается при его освобождении', async () => {
+    const callback = vi.fn().mockResolvedValue(true)
+    const scope: EffectScope = effectScope()
+    let api!: UsePollingReturn
+
+    scope.run(() => {
+      api = usePolling(callback, { interval: 1000 })
+    })
+
+    api.start()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(callback).toHaveBeenCalledTimes(1)
+
+    scope.stop()
+    await vi.advanceTimersByTimeAsync(5000)
+
+    expect(callback).toHaveBeenCalledTimes(1)
+    expect(api.isPolling.value).toBe(false)
+  })
+
+  it('отдаёт состояние только для чтения', () => {
+    const { api, unmount } = mountPolling(vi.fn().mockResolvedValue(true))
+    expect(isReadonly(api.isPolling)).toBe(true)
+    expect(isReadonly(api.currentInterval)).toBe(true)
+    unmount()
   })
 })
