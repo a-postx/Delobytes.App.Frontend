@@ -6,6 +6,7 @@ import { flushPromises } from '@vue/test-utils'
 import { useOrdersKpiPeriod } from '@/composables/useOrdersKpiPeriod'
 import { fetchOrdersChart, ORDERS_CHART_CACHE_TTL_MS } from '@/composables/useOrdersChartQuery'
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { getTenantToday, toIsoDate } from '@/utils/dateRange'
 import type { CurrentUser } from '@/types'
 import type { GetOrdersChartResponse, OrdersChartTotals } from '@/types/sales'
 
@@ -79,6 +80,26 @@ describe('useOrdersKpiPeriod', () => {
   afterEach(() => {
     scope.stop()
     vi.restoreAllMocks()
+  })
+
+  it('считает периоды по завершённым дням, заканчивая вчерашним', async () => {
+    vi.mocked(fetchOrdersChart).mockResolvedValue(currentPeriod)
+
+    createPeriod(7)
+    await flushPromises()
+
+    const yesterday = getTenantToday('Europe/Moscow').subtract({ days: 1 })
+
+    expect(fetchOrdersChart).toHaveBeenNthCalledWith(1, {
+      from: toIsoDate(yesterday.subtract({ days: 6 })),
+      to: toIsoDate(yesterday),
+      granularity: 'Month',
+    })
+    expect(fetchOrdersChart).toHaveBeenNthCalledWith(2, {
+      from: toIsoDate(yesterday.subtract({ days: 13 })),
+      to: toIsoDate(yesterday.subtract({ days: 7 })),
+      granularity: 'Month',
+    })
   })
 
   it('загружает период один раз на все карточки ряда', async () => {

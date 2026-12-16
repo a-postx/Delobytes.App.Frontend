@@ -33,10 +33,13 @@ async function loadPeriod(
   store.errorMessage.value = null
 
   try {
+    // Текущий день всегда неполный, поэтому KPI считаем по завершённым дням вплоть до вчерашнего:
+    // иначе утром сегодняшний ноль сравнивается с полным предыдущим периодом и показатели падают.
     const today: CalendarDate = getTenantToday(timeZone)
-    const currentFrom: CalendarDate = today.subtract({ days: days - 1 })
-    const previousFrom: CalendarDate = today.subtract({ days: 2 * days - 1 })
-    const previousTo: CalendarDate = today.subtract({ days })
+    const yesterday: CalendarDate = today.subtract({ days: 1 })
+    const currentFrom: CalendarDate = yesterday.subtract({ days: days - 1 })
+    const previousTo: CalendarDate = currentFrom.subtract({ days: 1 })
+    const previousFrom: CalendarDate = previousTo.subtract({ days: days - 1 })
 
     const rangeLabel: string = `${formatFullDate(previousFrom)} – ${formatFullDate(previousTo)}`
 
@@ -44,7 +47,7 @@ async function loadPeriod(
       await Promise.all([
         fetchOrdersChart({
           from: toIsoDate(currentFrom),
-          to: toIsoDate(today),
+          to: toIsoDate(yesterday),
           granularity: 'Month',
         }),
         fetchOrdersChart({
