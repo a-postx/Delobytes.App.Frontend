@@ -83,7 +83,7 @@ const handleLogin = async () => {
  * where OAuthCallbackView.vue completes the code exchange.
  */
 const handleYandex = () => {
-  const clientId = import.meta.env.VITE_YANDEX_CLIENT_ID as string
+  const clientId = (import.meta.env.VITE_YANDEX_CLIENT_ID ?? '').trim()
 
   if (!clientId) {
     error.value = 'Yandex ID не настроен. Обратитесь к администратору.'
@@ -116,7 +116,7 @@ const handleYandex = () => {
  * where OAuthCallbackView.vue completes the code exchange.
  */
 const handleGoogle = () => {
-  const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string
+  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim()
 
   if (!clientId) {
     error.value = 'Google не настроен. Обратитесь к администратору.'

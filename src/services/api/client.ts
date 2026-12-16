@@ -25,19 +25,12 @@ class ApiClient {
   /**
    * Адрес API.
    *
-   * `VITE_API_URL` имеет приоритет, но в сборке он пуст: адрес API определяется
-   * по хосту страницы, чтобы один и тот же образ работал и на `app.delobytes.ru`,
-   * и на техническом домене хостинга. Vite инлайнит `VITE_*` при сборке, поэтому
-   * зашитое значение пришлось бы менять и пересобирать под каждый домен.
+   * `VITE_API_URL` имеет приоритет: он нужен техническому домену хостинга и другим
+   * нестандартным адресам. Без него адрес выбирается только для известных хостов
+   * приложения; неизвестный хост — ошибка конфигурации без отката на production.
    */
   private getApiBaseUrl(): string {
-    const configuredUrl: string = import.meta.env.VITE_API_URL ?? ''
-
-    if (configuredUrl.trim().length > 0) {
-      return configuredUrl.trim()
-    }
-
-    return resolveApiBaseUrl(window.location.hostname)
+    return resolveApiBaseUrl(window.location.hostname, import.meta.env.VITE_API_URL)
   }
 
   /**
