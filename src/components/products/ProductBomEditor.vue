@@ -69,6 +69,7 @@ const workRatesLink = computed<{ name: string; query: Record<string, string> }>(
 const bom = useProductBomRows(computed<string>(() => props.productId))
 
 const {
+  serverLines,
   rows,
   isLoadingBom,
   bomLoadError,
@@ -303,14 +304,28 @@ const isBasisSwitchPending: ComputedRef<boolean> = computed<boolean>(
 // ---------- Живой предпросмотр ----------
 
 /**
- * Передаём черновик только при реальных правках: иначе каждая загрузка состава с сервера
- * запускала бы лишний расчёт с тем же составом. В режиме одной цифры расчёт по составу не нужен.
- * Пока переключение на состав не сохранено, предпросмотр всё равно выполняется: запрос несёт
- * явный базис «по составу», иначе сервер отказывал бы, пока на дату действует цифра.
+ * Передаём черновик только при реальных изменениях состава: иначе каждая загрузка состава
+ * с сервера запускала бы лишний расчёт с тем же составом. В режиме одной цифры расчёт по составу
+ * не нужен. Пока переключение на состав не сохранено, предпросмотр всё равно выполняется: запрос
+ * несёт явный базис «по составу», иначе сервер отказывал бы, пока на дату действует цифра.
+ *
+ * Добавленная, но ещё не заполненная строка состав не меняет: пересчёт для неё не нужен, иначе
+ * пустая строка давала бы нулевую дельту и лишнее мигание индикатора.
  */
-const previewDraftLines = computed<PreviewProductBomCostLine[] | null>(() =>
-  !isDirectCostMode.value && hasUnsavedChanges.value ? draftLines.value : null,
-)
+const previewDraftLines = computed<PreviewProductBomCostLine[] | null>(() => {
+  if (isDirectCostMode.value || !hasUnsavedChanges.value) {
+    return null
+  }
+  const priceableDraft: PreviewProductBomCostLine[] = draftLines.value.filter(
+    (line: PreviewProductBomCostLine) => line.componentId !== '' && Number.isFinite(line.quantity) && line.quantity > 0,
+  )
+  const draftByComponent: Map<string, number> = new Map<string, number>(
+    priceableDraft.map((line: PreviewProductBomCostLine) => [line.componentId, Number(line.quantity)]),
+  )
+  const matchesSaved: boolean = priceableDraft.length === serverLines.value.length
+    && serverLines.value.every((line) => draftByComponent.get(line.componentId) === Number(line.quantity))
+  return matchesSaved ? null : draftLines.value
+})
 
 const {
   baseline: previewBaseline,
@@ -350,16 +365,6 @@ const draftCost: ComputedRef<ProductCostResponse | null> = computed<ProductCostR
 
 const draftDelta: ComputedRef<PreviewProductBomCostDelta | null> = computed<PreviewProductBomCostDelta | null>(
   () => (isDraftPreviewActive.value ? delta.value : null),
-)
-
-/**
- * Полоса «стало» появляется только тогда, когда ей есть что показать: идёт пересчёт или уже есть
- * расчёт черновика. В остальных случаях под плиткой пусто — пояснять пользователю, почему расчёта
- * нет, не нужно, строки состава перед ним.
- */
-const showDraftCostStrip: ComputedRef<boolean> = computed<boolean>(
-  () => hasUnsavedChanges.value
-    && (isPreviewLoading.value || (draftCost.value !== null && draftDelta.value !== null)),
 )
 
 /**
@@ -423,15 +428,30 @@ const costLineByComponent: ComputedRef<Record<string, CostLineDto>> = computed<R
 
 type CostFooterKey = 'material' | 'logistics' | 'packaging' | 'labor' | 'total'
 
+interface CostFooterDraft {
+  amount: number
+  delta: number
+}
+
 interface CostFooterRow {
   key: CostFooterKey
   label: string
   dotClass: string
   saved: number
-  draft: number | null
-  delta: number | null
+  draft: CostFooterDraft | null
   isLabor: boolean
   isTotal: boolean
+}
+
+/**
+ * Аннотация черновика показывается только для реально изменившейся статьи: нулевая дельта —
+ * это обычное значение, а не повод занимать строку стрелкой и бейджем.
+ */
+const toFooterDraft = (amount: number | null, delta: number | null): CostFooterDraft | null => {
+  if (amount === null || delta === null || Math.abs(roundMoney(delta)) < 0.005) {
+    return null
+  }
+  return { amount, delta }
 }
 
 /**
@@ -451,8 +471,7 @@ const costFooterRows: ComputedRef<CostFooterRow[]> = computed<CostFooterRow[]>((
       label: 'Материалы',
       dotClass: 'bg-foreground/55',
       saved: saved.materialCost,
-      draft: draft?.materialCost ?? null,
-      delta: delta?.materialDelta ?? null,
+      draft: toFooterDraft(draft?.materialCost ?? null, delta?.materialDelta ?? null),
       isLabor: false,
       isTotal: false,
     },
@@ -461,8 +480,7 @@ const costFooterRows: ComputedRef<CostFooterRow[]> = computed<CostFooterRow[]>((
       label: 'Логистика',
       dotClass: 'bg-warning',
       saved: saved.logisticsCost,
-      draft: draft?.logisticsCost ?? null,
-      delta: delta?.logisticsDelta ?? null,
+      draft: toFooterDraft(draft?.logisticsCost ?? null, delta?.logisticsDelta ?? null),
       isLabor: false,
       isTotal: false,
     },
@@ -471,8 +489,7 @@ const costFooterRows: ComputedRef<CostFooterRow[]> = computed<CostFooterRow[]>((
       label: 'Упаковка',
       dotClass: 'bg-success',
       saved: saved.packagingCost,
-      draft: draft?.packagingCost ?? null,
-      delta: delta?.packagingDelta ?? null,
+      draft: toFooterDraft(draft?.packagingCost ?? null, delta?.packagingDelta ?? null),
       isLabor: false,
       isTotal: false,
     },
@@ -482,7 +499,6 @@ const costFooterRows: ComputedRef<CostFooterRow[]> = computed<CostFooterRow[]>((
       dotClass: 'bg-info',
       saved: saved.laborCost,
       draft: null,
-      delta: null,
       isLabor: true,
       isTotal: false,
     },
@@ -491,8 +507,7 @@ const costFooterRows: ComputedRef<CostFooterRow[]> = computed<CostFooterRow[]>((
       label: 'Итого за единицу',
       dotClass: '',
       saved: saved.totalCost,
-      draft: draft?.totalCost ?? null,
-      delta: delta?.totalDelta ?? null,
+      draft: toFooterDraft(draft?.totalCost ?? null, delta?.totalDelta ?? null),
       isLabor: false,
       isTotal: true,
     },
@@ -820,33 +835,30 @@ onMounted(() => {
                 class="whitespace-nowrap px-3 text-right tabular-nums"
                 :class="row.isTotal ? 'py-2.5 text-[15px] font-bold text-primary' : 'py-1.5 text-sm font-medium'"
               >
-                <span>{{ formatMoney(row.saved) }}</span>
-                <template v-if="showDraftCostStrip && !row.isLabor">
-                  <span
-                    v-if="isPreviewLoading && row.isTotal"
-                    class="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground"
-                  >
-                    <Spinner class="size-3" />
-                    Пересчёт…
-                  </span>
-                  <span
-                    v-else-if="!isPreviewLoading && row.draft !== null && row.delta !== null"
-                    class="mt-0.5 flex flex-wrap items-center justify-end gap-1 text-xs"
-                  >
-                    <ArrowRight class="size-3 text-muted-foreground" />
-                    <span class="font-medium tabular-nums text-foreground">{{ formatMoney(row.draft) }}</span>
+                <span class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                  <template v-if="row.draft">
+                    <span :title="`Было ${formatMoney(row.saved)}`">{{ formatMoney(row.draft.amount) }}</span>
                     <Badge
-                      :variant="deltaPresentation(row.delta).variant"
-                      class="gap-1"
+                      :variant="deltaPresentation(row.draft.delta).variant"
+                      class="gap-1 px-1.5 py-0"
                     >
                       <component
-                        :is="deltaPresentation(row.delta).icon"
+                        :is="deltaPresentation(row.draft.delta).icon"
                         class="size-3"
                       />
-                      {{ deltaText(row.delta) }}
+                      {{ deltaText(row.draft.delta) }}
                     </Badge>
-                  </span>
-                </template>
+                  </template>
+                  <template v-else>
+                    <span>{{ formatMoney(row.saved) }}</span>
+                    <Spinner
+                      v-if="isPreviewLoading && row.isTotal"
+                      size="sm"
+                      class="size-3.5 text-muted-foreground"
+                      label="Пересчёт себестоимости"
+                    />
+                  </template>
+                </span>
               </td>
               <td
                 v-if="canWrite"

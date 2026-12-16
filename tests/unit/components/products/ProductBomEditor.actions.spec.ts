@@ -1,8 +1,13 @@
-﻿import { describe, it, expect, vi, beforeEach } from 'vitest'
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import type { DraftRegistry } from '@/composables/usePageDraft'
 import { provideDraftRegistry } from '@/composables/usePageDraft'
+import type {
+  PreviewProductBomCostBaseline,
+  PreviewProductBomCostDelta,
+  ProductCostResponse,
+} from '@/types/bom'
 
 vi.mock('vue-router', () => ({
   onBeforeRouteLeave: vi.fn(),
@@ -16,15 +21,17 @@ vi.mock('@/composables/useTenantMoney', () => ({
   useTenantMoney: () => ({ formatMoney: (value: number) => `${value} ₽` }),
 }))
 
+const previewMock = vi.hoisted(() => ({
+  baseline: { value: null as PreviewProductBomCostBaseline | null },
+  preview: { value: null as ProductCostResponse | null },
+  delta: { value: null as PreviewProductBomCostDelta | null },
+  isPreviewLoading: { value: false },
+  hasPreview: { value: false },
+  reset: vi.fn(),
+}))
+
 vi.mock('@/composables/useBomCostPreview', () => ({
-  useBomCostPreview: () => ({
-    baseline: { value: null },
-    preview: { value: null },
-    delta: { value: null },
-    isPreviewLoading: { value: false },
-    hasPreview: { value: false },
-    reset: vi.fn(),
-  }),
+  useBomCostPreview: () => previewMock,
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -569,6 +576,130 @@ describe('ProductBomEditor — единая таблица состава и р�
     expect(rows[0].text()).toContain('50 ₽')
     expect(rows[1].text()).not.toContain('₽')
     expect(rows[1].text()).toContain('—')
+  })
+})
+
+describe('ProductBomEditor — компактный черновик в подвале', () => {
+  const SAVED_BASELINE: PreviewProductBomCostBaseline = {
+    materialCost: 120,
+    logisticsCost: 30,
+    packagingCost: 10,
+    laborCost: 400,
+    totalCost: 560,
+    isComplete: true,
+  }
+
+  const PREVIEW_COST: ProductCostResponse = {
+    ...COST,
+    basis: 'Components',
+    directCost: 0,
+    lines: [
+      { componentId: 'c1', componentName: 'Ткань', category: 'Material', quantity: 2, pricePerUnit: 50, lineTotal: 100 },
+      { componentId: 'c2', componentName: 'Нить', category: 'Material', quantity: 5, pricePerUnit: 4, lineTotal: 20 },
+      { componentId: 'c3', componentName: 'Коробка', category: 'Packaging', quantity: 1, pricePerUnit: 10, lineTotal: 10 },
+    ],
+  }
+
+  const DRAFT_COST: ProductCostResponse = {
+    ...PREVIEW_COST,
+    materialCost: 170,
+    totalCost: 610,
+    lines: [
+      { componentId: 'c1', componentName: 'Ткань', category: 'Material', quantity: 3, pricePerUnit: 50, lineTotal: 150 },
+      { componentId: 'c2', componentName: 'Нить', category: 'Material', quantity: 5, pricePerUnit: 4, lineTotal: 20 },
+      { componentId: 'c3', componentName: 'Коробка', category: 'Packaging', quantity: 1, pricePerUnit: 10, lineTotal: 10 },
+    ],
+  }
+
+  const resetPreview = (): void => {
+    previewMock.baseline.value = null
+    previewMock.preview.value = null
+    previewMock.delta.value = null
+    previewMock.isPreviewLoading.value = false
+    previewMock.hasPreview.value = false
+    previewMock.reset.mockReset()
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    resetPreview()
+    bomGet.mockResolvedValue({ items: SERVER_LINES })
+    componentsGet.mockResolvedValue({ items: COMPONENTS, totalCount: COMPONENTS.length })
+    costGet.mockResolvedValue(PREVIEW_COST)
+    versionsGet.mockResolvedValue({ items: [] })
+  })
+
+  afterEach(() => {
+    resetPreview()
+  })
+
+  it('показывает изменившуюся статью одной строкой: новое значение и дельту', async () => {
+    previewMock.preview.value = DRAFT_COST
+    previewMock.baseline.value = SAVED_BASELINE
+    previewMock.delta.value = {
+      materialDelta: 50,
+      logisticsDelta: 0,
+      packagingDelta: 0,
+      laborDelta: 0,
+      totalDelta: 50,
+    }
+    previewMock.hasPreview.value = true
+
+    const { wrapper } = await mountEditor()
+    await tableRows(wrapper)[0].find('input[type="number"]').setValue('3')
+    await flushPromises()
+
+    const footer = wrapper.get('tfoot')
+    const materialRow = footer.findAll('tr')[0]
+    const logisticsRow = footer.findAll('tr')[1]
+    const totalRow = footer.findAll('tr')[4]
+
+    expect(materialRow.text()).toContain('170 ₽')
+    expect(materialRow.text()).toContain('+50 ₽')
+    expect(materialRow.find('[title="Было 120 ₽"]').exists()).toBe(true)
+    expect(materialRow.text()).not.toContain('→')
+    expect(totalRow.text()).toContain('610 ₽')
+    expect(totalRow.text()).toContain('+50 ₽')
+    expect(totalRow.find('[title="Было 560 ₽"]').exists()).toBe(true)
+    expect(logisticsRow.find('[title^="Было"]').exists()).toBe(false)
+    expect(logisticsRow.text()).not.toContain('→')
+  })
+
+  it('не показывает аннотаций, когда черновик не изменил расчёт', async () => {
+    previewMock.preview.value = PREVIEW_COST
+    previewMock.baseline.value = SAVED_BASELINE
+    previewMock.delta.value = {
+      materialDelta: 0,
+      logisticsDelta: 0,
+      packagingDelta: 0,
+      laborDelta: 0,
+      totalDelta: 0,
+    }
+    previewMock.hasPreview.value = true
+
+    const { wrapper } = await mountEditor()
+    await buttonsWithText(wrapper, 'Добавить компонент')[0].trigger('click')
+    await flushPromises()
+
+    const footer = wrapper.get('tfoot')
+    expect(footer.find('[title^="Было"]').exists()).toBe(false)
+    expect(footer.text()).not.toContain('→')
+    expect((footer.text().match(/560 ₽/g) ?? [])).toHaveLength(1)
+    expect((footer.text().match(/120 ₽/g) ?? [])).toHaveLength(1)
+  })
+
+  it('показывает пересчёт спиннером в строке итога, не добавляя строк и текста', async () => {
+    previewMock.isPreviewLoading.value = true
+
+    const { wrapper } = await mountEditor()
+    await tableRows(wrapper)[0].find('input[type="number"]').setValue('3')
+    await flushPromises()
+
+    const footer = wrapper.get('tfoot')
+    expect(footer.text()).toContain('560 ₽')
+    expect(footer.text()).not.toContain('→')
+    expect(footer.text()).not.toContain('Пересчёт')
+    expect(footer.findAll('tr')[4].find('[role="status"][aria-label="Пересчёт себестоимости"]').exists()).toBe(true)
   })
 })
 
