@@ -122,6 +122,9 @@ const isDeleting = ref<boolean>(false)
 const columnVisibility: Ref<VisibilityState> = useColumnVisibilityPreference('delobytes.components.columns')
 const rowSelection = ref<RowSelectionState>({})
 
+/** Единая высота строки: до двух строк текста плюс отступы ячейки, чтобы список не «прыгал». */
+const rowClassName = (): string => 'h-16'
+
 const filterOptions = computed(() => [
   { value: 'active', label: 'Активные', count: statusCounts.value.active },
   { value: 'all', label: 'Все', count: statusCounts.value.all },
@@ -155,7 +158,14 @@ const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
       enableHiding: false,
       meta: { title: 'Название' },
       header: 'Название',
-      cell: ({ row }) => h('span', { class: 'font-medium' }, row.original.name),
+      cell: ({ row }) => h(
+        'span',
+        {
+          class: 'font-medium line-clamp-2',
+          title: row.original.name,
+        },
+        row.original.name,
+      ),
     },
     {
       id: 'unit',
@@ -186,11 +196,18 @@ const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
       enableHiding: true,
       meta: { title: 'Поставщик' },
       header: 'Поставщик',
-      cell: ({ row }) => h(
-        'span',
-        { class: 'text-sm' },
-        row.original.activePrice?.supplierName || '—',
-      ),
+      cell: ({ row }) => {
+        const supplierName: string | undefined = row.original.activePrice?.supplierName
+        const supplierLabel: string = row.original.activePrice?.supplierShortName || supplierName || ''
+        return h(
+          'span',
+          {
+            class: 'text-sm line-clamp-2',
+            title: supplierName,
+          },
+          supplierLabel || '—',
+        )
+      },
     },
     {
       id: 'quantity',
@@ -244,19 +261,7 @@ const columns = computed<ColumnDef<ComponentItem, unknown>[]>(() => {
         row.original.activePrice ? formatIsoDateOnly(row.original.activePrice.validFrom) : '—',
       ),
     },
-    {
-      id: 'status',
-      accessorKey: 'isActive',
-      enableSorting: false,
-      enableHiding: true,
-      meta: { title: 'Статус' },
-      header: 'Статус',
-      cell: ({ row }) => h(
-        Badge,
-        { variant: row.original.isActive ? 'success' : 'secondary' },
-        () => (row.original.isActive ? 'Активен' : 'Неактивен'),
-      ),
-    },
+
     {
       id: 'createdAt',
       accessorKey: 'createdAt',
@@ -472,6 +477,7 @@ const handleRestore = async (): Promise<void> => {
       :is-loading="isLoading"
       :aria-busy="isRefetching"
       :selectable="false"
+      :get-row-class-name="rowClassName"
       actions-column-id="actions"
       @update:pagination="handlePaginationChange"
       @update:sorting="handleSortingChange"

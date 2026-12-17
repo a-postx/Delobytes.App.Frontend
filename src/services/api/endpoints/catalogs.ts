@@ -95,6 +95,8 @@ export interface ComponentPriceDto {
   quantity: number
   supplierId?: string
   supplierName?: string
+  /** Короткая подпись поставщика для таблиц; полное имя остаётся в supplierName. */
+  supplierShortName?: string
   validFrom: string // YYYY-MM-DD
 }
 

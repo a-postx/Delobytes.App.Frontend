@@ -224,7 +224,7 @@ describe('ComponentsView server-side paging and sorting', () => {
 
     const callsBefore = getComponents.mock.calls.length
 
-    for (const title of ['Единица', 'Категория', 'Цена/ед.', 'Статус']) {
+    for (const title of ['Единица', 'Категория', 'Цена/ед.']) {
       expect(sortButton(wrapper, title)).toBeUndefined()
     }
 

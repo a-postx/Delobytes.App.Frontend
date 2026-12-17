@@ -222,6 +222,11 @@ const checkboxClass = 'grid size-4 shrink-0 place-items-center rounded border bo
 const selectCellClass = 'w-9 px-3 py-2.5'
 /** Заголовок колонки действий выравнивается по правому краю: шестерёнка встаёт над меню «⋯» из строк. */
 const actionsHeadClass = 'text-right'
+/**
+ * Шапка липнет к верху собственного скролл-контейнера таблицы. Фон нужен ячейкам, а не `thead`:
+ * при `border-collapse` фон группы не перекрывает прокручиваемые строки.
+ */
+const headCellClass = 'sticky top-0 z-10 border-b border-border bg-card'
 const summaryClass = 'text-xs text-muted-foreground'
 </script>
 
@@ -264,7 +269,7 @@ const summaryClass = 'text-xs text-muted-foreground'
 
     <div
       v-else
-      class="overflow-x-auto"
+      class="max-h-[65vh] overflow-auto"
     >
       <Table>
         <TableHeader>
@@ -275,7 +280,7 @@ const summaryClass = 'text-xs text-muted-foreground'
             <TableHead
               v-if="props.selectable && rowIndex === 0"
               :rowspan="headerRows.length > 1 ? headerRows.length : undefined"
-              :class="selectCellClass"
+              :class="[selectCellClass, headCellClass]"
             >
               <CheckboxRoot
                 :model-value="selectAllState"
@@ -308,7 +313,7 @@ const summaryClass = 'text-xs text-muted-foreground'
               <TableHead
                 v-if="props.actionsColumnId && header.column.id === props.actionsColumnId && isHeaderCellVisible(rowIndex, header)"
                 :rowspan="headerRowSpanAttr(rowIndex, header)"
-                :class="actionsHeadClass"
+                :class="[actionsHeadClass, headCellClass]"
               >
                 <slot
                   name="actions-header"
@@ -320,6 +325,7 @@ const summaryClass = 'text-xs text-muted-foreground'
               <DataGridColumnHeader
                 v-else-if="isHeaderCellVisible(rowIndex, header)"
                 :column="header.column"
+                :class="headCellClass"
                 :title="header.column.columnDef.meta?.title ?? header.column.id"
                 :col-span="headerColSpan(header)"
                 :row-span="headerRowSpan(rowIndex, header)"
