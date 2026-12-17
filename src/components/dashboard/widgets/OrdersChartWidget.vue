@@ -16,8 +16,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { extractErrorMessage } from '@/services/api/errors'
-import { channelsApi } from '@/services/api'
 import { fetchOrdersChart } from '@/composables/useOrdersChartQuery'
+import { useChannelsStore } from '@/stores/channels'
 import type { ChannelItem } from '@/services/api'
 import { channelDisplay } from '@/utils/channelBadges'
 import { formatBucketLabel, formatCompactNumber, formatQuantity } from './orders/ordersChartFormat'
@@ -97,7 +97,7 @@ const isOzonChannelSelected: ComputedRef<boolean> = computed<boolean>(
 
 async function loadChannels(): Promise<void> {
   try {
-    const result = await channelsApi.getAll()
+    const result = await useChannelsStore().fetchChannels()
     channels.value = result.items
   } catch {
     channels.value = []

@@ -4,6 +4,7 @@ import type { CurrentUser } from '@/types'
 import { useSessionStore } from '@/stores/session'
 import type { CurrentUserPatch } from '@/stores/session'
 import { useOrdersStore } from '@/stores/orders'
+import { useChannelsStore } from '@/stores/channels'
 import { useErrorToastThrottleStore } from '@/stores/errorToastThrottle'
 
 export function useCurrentUser(): {
@@ -26,6 +27,7 @@ export function useCurrentUser(): {
 
     if (previousTenantId !== undefined && previousTenantId !== nextTenantId) {
       useOrdersStore().clearAll()
+      useChannelsStore().clearChannelsCache()
       useErrorToastThrottleStore().reset()
     }
   }
@@ -33,6 +35,7 @@ export function useCurrentUser(): {
   const clearCurrentUser = (): void => {
     session.clearCurrentUser()
     useOrdersStore().clearAll()
+    useChannelsStore().clearChannelsCache()
     useErrorToastThrottleStore().reset()
   }
 

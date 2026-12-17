@@ -5,7 +5,8 @@ import { salesOrdersApi } from '@/services/api'
 import type { GetOrdersChartParams, GetOrdersChartResponse, OrdersChartTotals } from '@/types/sales'
 import { useSessionStore } from '@/stores/session'
 
-export const ORDERS_CHART_CACHE_TTL_MS = 60_000
+export const ORDERS_CHART_CACHE_TTL_MS = 10 * 60_000
+export const ORDERS_KPI_CACHE_TTL_MS = 60 * 60_000
 const ORDERS_CHART_CACHE_MAX_ENTRIES = 50
 
 interface CacheEntry {

@@ -4,7 +4,8 @@ import type { EffectScope } from 'vue'
 import type { OrdersKpiPeriod } from '@/composables/useOrdersKpiPeriod'
 import { flushPromises } from '@vue/test-utils'
 import { useOrdersKpiPeriod } from '@/composables/useOrdersKpiPeriod'
-import { fetchOrdersChart, ORDERS_CHART_CACHE_TTL_MS } from '@/composables/useOrdersChartQuery'
+import { fetchOrdersChart } from '@/composables/useOrdersChartQuery'
+import { ORDERS_KPI_CACHE_TTL_MS } from '@/stores/orders'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { getTenantToday, toIsoDate } from '@/utils/dateRange'
 import type { CurrentUser } from '@/types'
@@ -12,7 +13,6 @@ import type { GetOrdersChartResponse, OrdersChartTotals } from '@/types/sales'
 
 vi.mock('@/composables/useOrdersChartQuery', () => ({
   fetchOrdersChart: vi.fn(),
-  ORDERS_CHART_CACHE_TTL_MS: 60_000,
 }))
 
 vi.mock('@/composables/useCurrentUser', () => ({
@@ -213,7 +213,7 @@ describe('useOrdersKpiPeriod', () => {
     createPeriod(7)
     await flushPromises()
 
-    nowSpy.mockReturnValue(1_000_000 + ORDERS_CHART_CACHE_TTL_MS - 1)
+    nowSpy.mockReturnValue(1_000_000 + ORDERS_KPI_CACHE_TTL_MS - 1)
 
     createPeriod(7)
     await flushPromises()
@@ -255,7 +255,7 @@ describe('useOrdersKpiPeriod', () => {
     expect(fetchOrdersChart).toHaveBeenCalledTimes(2)
     expect(period.totals.value).toEqual(currentPeriod.totals)
 
-    nowSpy.mockReturnValue(1_000_000 + ORDERS_CHART_CACHE_TTL_MS)
+    nowSpy.mockReturnValue(1_000_000 + ORDERS_KPI_CACHE_TTL_MS)
 
     vi.mocked(fetchOrdersChart)
       .mockResolvedValueOnce(chartResponse(totals(20, 2000, 7)))

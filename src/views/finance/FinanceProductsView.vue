@@ -23,8 +23,9 @@ import { queryValue } from '@/composables/useFinanceFilters'
 import { useAsyncResource } from '@/composables/useAsyncResource'
 import { failureMessage } from '@/composables/useApiFailureCopy'
 import { useTenantToday } from '@/composables/useTenantToday'
-import { channelsApi, financePnlApi, financeProductsApi } from '@/services/api'
+import { financePnlApi, financeProductsApi } from '@/services/api'
 import type { ChannelItem, GetChannelsResponse, PnlFeedFreshnessResponse } from '@/services/api'
+import { useChannelsStore } from '@/stores/channels'
 import type {
   FinanceProductSegment,
   FinanceProductSortKey,
@@ -147,7 +148,7 @@ const table = useAsyncResource<FinanceProductTableResponse>({
 })
 
 const channels = useAsyncResource<GetChannelsResponse>({
-  fetcher: (signal) => channelsApi.getAll(signal),
+  fetcher: () => useChannelsStore().fetchChannels(),
   fallbackMessage: 'Не удалось загрузить каналы продаж',
 })
 

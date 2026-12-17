@@ -2,6 +2,7 @@ import { computed, onScopeDispose, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { integrationsApi, channelsApi } from '@/services/api'
+import { useChannelsStore } from '@/stores/channels'
 import type { CatalogCard } from '@/types'
 import type { ChannelItem, GetChannelsResponse } from '@/services/api'
 import type { ApiError } from '@/types/errors'
@@ -109,7 +110,7 @@ export function useSalesChannelsCatalog(): UseSalesChannelsCatalogReturn {
       fallbackMessage: 'Не удалось загрузить каналы продаж',
       showErrorToast: options.silent !== true,
     })
-    const result = await call.executeSafe(() => channelsApi.getAll())
+    const result = await call.executeSafe(() => useChannelsStore().fetchChannels({ force: true }))
 
     if (call.error.value && options.silent !== true) {
       loadError.value ??= call.error.value

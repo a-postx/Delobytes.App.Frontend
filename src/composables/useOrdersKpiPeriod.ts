@@ -1,8 +1,8 @@
 import { computed, shallowRef, watch } from 'vue'
 import type { ComputedRef, ShallowRef } from 'vue'
-import { fetchOrdersChart, ORDERS_CHART_CACHE_TTL_MS } from '@/composables/useOrdersChartQuery'
+import { fetchOrdersChart } from '@/composables/useOrdersChartQuery'
 import { useCurrentUser } from '@/composables/useCurrentUser'
-import { useOrdersStore } from '@/stores/orders'
+import { ORDERS_KPI_CACHE_TTL_MS, useOrdersStore } from '@/stores/orders'
 import type { OrdersKpiPeriodStore } from '@/stores/orders'
 import { extractErrorMessage } from '@/services/api/errors'
 import { formatFullDate, getTenantToday, toIsoDate } from '@/utils/dateRange'
@@ -86,7 +86,7 @@ export function useOrdersKpiPeriod(days: number): OrdersKpiPeriod {
 
   const loadIfStale = (store: OrdersKpiPeriodStore): void => {
     const isStale: boolean =
-      store.loadedAt === 0 || Date.now() - store.loadedAt >= ORDERS_CHART_CACHE_TTL_MS
+      store.loadedAt === 0 || Date.now() - store.loadedAt >= ORDERS_KPI_CACHE_TTL_MS
     const mayLoad: boolean = store.current.value !== null || store.errorMessage.value === null
 
     if (!store.loading.value && isStale && mayLoad) {

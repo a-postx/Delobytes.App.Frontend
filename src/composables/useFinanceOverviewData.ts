@@ -4,8 +4,9 @@ import { useAsyncResource } from '@/composables/useAsyncResource'
 import type { UseAsyncResource } from '@/composables/useAsyncResource'
 import { failureMessage } from '@/composables/useApiFailureCopy'
 import { useTenantToday } from '@/composables/useTenantToday'
-import { channelsApi, financePnlApi } from '@/services/api'
+import { financePnlApi } from '@/services/api'
 import type { ChannelItem, GetChannelsResponse } from '@/services/api'
+import { useChannelsStore } from '@/stores/channels'
 import type {
   GetPnlOverviewParams,
   GetPnlProductRankingParams,
@@ -62,7 +63,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   const { timeZone } = useTenantToday()
 
   const channels: UseAsyncResource<GetChannelsResponse> = useAsyncResource<GetChannelsResponse>({
-    fetcher: (signal) => channelsApi.getAll(signal),
+    fetcher: () => useChannelsStore().fetchChannels(),
     fallbackMessage: 'Не удалось загрузить каналы продаж',
   })
 
