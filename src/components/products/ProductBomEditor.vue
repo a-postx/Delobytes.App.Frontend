@@ -532,38 +532,35 @@ const costReadiness: ComputedRef<CostReadinessRow[]> = computed<CostReadinessRow
   const missingPrices: number = warningCount('MissingComponentPrice') + warningCount('InvalidComponentPriceQuantity')
   const hasBom: boolean = warningCount('MissingBom') === 0
   const hasWorkRate: boolean = warningCount('MissingWorkRate') === 0
-  const quantitiesValid: boolean = warningCount('InvalidQuantity') === 0
 
-  return [
+  // Без состава проверять цены нечего: строк нет, и предупреждений о ценах бэкенд не выдаёт.
+  // Строка «Цены» при пустом составе лишь повторяла бы красный пункт «Состав товара».
+  const rows: CostReadinessRow[] = [
     {
       key: 'bom',
       label: 'Состав товара',
       detail: hasBom ? `строк: ${lineCount}` : 'не задан',
       ok: hasBom,
     },
-    {
+  ]
+
+  if (hasBom) {
+    rows.push({
       key: 'prices',
       label: 'Цены компонентов на дату',
-      detail: lineCount === 0
-        ? '—'
-        : missingPrices === 0
-          ? 'заданы для всех'
-          : `заданы для ${lineCount - missingPrices} из ${lineCount}`,
-      ok: lineCount > 0 && missingPrices === 0,
-    },
-    {
-      key: 'workRate',
-      label: 'Норма выработки и ставка',
-      detail: hasWorkRate ? 'заданы' : 'не заданы',
-      ok: hasWorkRate,
-    },
-    {
-      key: 'quantities',
-      label: 'Количества в составе и ценах',
-      detail: quantitiesValid ? 'корректны' : 'некорректны',
-      ok: quantitiesValid,
-    },
-  ]
+      detail: missingPrices === 0 ? 'заданы для всех' : `заданы для ${lineCount - missingPrices} из ${lineCount}`,
+      ok: missingPrices === 0,
+    })
+  }
+
+  rows.push({
+    key: 'workRate',
+    label: 'Норма выработки и ставка',
+    detail: hasWorkRate ? 'заданы' : 'не заданы',
+    ok: hasWorkRate,
+  })
+
+  return rows
 })
 
 const deltaText = (value: number): string => {

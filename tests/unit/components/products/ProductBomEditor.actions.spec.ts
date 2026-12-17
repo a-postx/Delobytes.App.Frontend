@@ -767,6 +767,20 @@ describe('ProductBomEditor — подсказка о полноте расчёт
     expect(wrapper.text()).toContain('Норма выработки и ставка')
     expect(wrapper.text()).toContain('не заданы')
   })
+
+  it('не показывает проверку цен, когда состав не задан', async () => {
+    costGet.mockResolvedValue({
+      ...COST,
+      isComplete: false,
+      warnings: [{ type: 'MissingBom', message: 'Состав товара не определён.' }],
+    })
+
+    const { wrapper } = await mountEditor()
+
+    expect(wrapper.text()).toContain('Состав товара')
+    expect(wrapper.text()).toContain('не задан')
+    expect(wrapper.text()).not.toContain('Цены компонентов на дату')
+  })
 })
 
 describe('ProductBomEditor — смена даты расчёта', () => {
