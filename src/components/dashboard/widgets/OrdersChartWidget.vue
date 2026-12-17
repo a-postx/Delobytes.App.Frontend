@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import { VisArea, VisAxis, VisLine, VisTooltip, VisXYContainer } from '@unovis/vue'
 import { CurveType } from '@unovis/ts'
@@ -31,8 +31,22 @@ type OrdersMetric = 'quantity' | 'amount'
 
 const ALL_CHANNELS_VALUE = 'all'
 
-const { currentUser } = useCurrentUser()
+const { currentUser, error: profileError } = useCurrentUser()
 const { formatMoney, currencySymbol } = useTenantMoney()
+
+const tenantId: ComputedRef<string | null> = computed<string | null>(() => {
+  const id: string | undefined = currentUser.value?.tenantId
+  return id !== undefined && id !== '' ? id : null
+})
+
+/** Профиль ещё не пришёл: запросы без tenantId не попадут в кэш. */
+const isWaitingForProfile: ComputedRef<boolean> = computed<boolean>(
+  () => tenantId.value === null && profileError.value === null,
+)
+
+const canLoadChart: ComputedRef<boolean> = computed<boolean>(
+  () => tenantId.value !== null || profileError.value !== null,
+)
 
 function resolveTenantTimeZone(): string {
   return currentUser.value?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -135,10 +149,17 @@ async function loadChart(): Promise<void> {
   }
 }
 
-onMounted(() => {
-  void loadChannels()
-  void loadChart()
-})
+watch(
+  [tenantId, profileError],
+  () => {
+    if (!canLoadChart.value) {
+      return
+    }
+    void loadChannels()
+    void loadChart()
+  },
+  { immediate: true },
+)
 
 onUnmounted(() => {
   isUnmounted = true
@@ -146,6 +167,9 @@ onUnmounted(() => {
 })
 
 watch([range, granularity, channelId], () => {
+  if (!canLoadChart.value) {
+    return
+  }
   void loadChart()
 })
 
@@ -292,7 +316,9 @@ const totalsLabel: ComputedRef<string> = computed<string>(() => {
   return `Итого: ${formatQuantity(data.totals.quantity)} · ${formatMoney(data.totals.amount)}`
 })
 
-const isInitialLoading: ComputedRef<boolean> = computed<boolean>(() => loading.value && !response.value && !errorMessage.value)
+const isInitialLoading: ComputedRef<boolean> = computed<boolean>(
+  () => !response.value && !errorMessage.value && (isWaitingForProfile.value || loading.value),
+)
 </script>
 
 <template>
