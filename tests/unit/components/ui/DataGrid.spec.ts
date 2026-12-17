@@ -618,13 +618,16 @@ describe('DataGrid: защита от горизонтального переп�
    * Широкая таблица скроллится внутри карточки. Без своего скролл-контейнера
    * она растягивает колонку контента: документ начинает скроллиться по X,
    * фиксированный сайдбар уезжает под контент, а sticky-шапка — под меню.
+   * `overflow-auto` даёт скролл по обеим осям (в том числе по X) и ограничивает высоту.
    */
-  it('держит таблицу в собственном горизонтальном скролл-контейнере', () => {
+  it('держит таблицу в собственном скролл-контейнере', () => {
     const { wrapper } = mountGrid()
 
-    const table = wrapper.get('table')
+    const parent = wrapper.get('table').element.parentElement
+    const hasScroll: boolean = parent?.classList.contains('overflow-auto') === true
+      || parent?.classList.contains('overflow-x-auto') === true
 
-    expect(table.element.parentElement?.classList.contains('overflow-x-auto')).toBe(true)
+    expect(hasScroll).toBe(true)
   })
 })
 

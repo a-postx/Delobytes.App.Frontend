@@ -315,7 +315,8 @@ const isBasisSwitchPending: ComputedRef<boolean> = computed<boolean>(
  * несёт явный базис «по составу», иначе сервер отказывал бы, пока на дату действует цифра.
  *
  * Добавленная, но ещё не заполненная строка состав не меняет: пересчёт для неё не нужен, иначе
- * пустая строка давала бы нулевую дельту и лишнее мигание индикатора.
+ * пустая строка давала бы нулевую дельту и лишнее мигание индикатора. В расчёт передаются только
+ * считаемые строки, чтобы пустая строка не меняла содержимое запроса.
  */
 const previewDraftLines = computed<PreviewProductBomCostLine[] | null>(() => {
   if (isDirectCostMode.value || !hasUnsavedChanges.value) {
@@ -329,7 +330,7 @@ const previewDraftLines = computed<PreviewProductBomCostLine[] | null>(() => {
   )
   const matchesSaved: boolean = priceableDraft.length === serverLines.value.length
     && serverLines.value.every((line) => draftByComponent.get(line.componentId) === Number(line.quantity))
-  return matchesSaved ? null : draftLines.value
+  return matchesSaved ? null : priceableDraft
 })
 
 const {

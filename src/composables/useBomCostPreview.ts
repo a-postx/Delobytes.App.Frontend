@@ -68,6 +68,12 @@ export function useBomCostPreview(
   // Счётчик запросов — доп. защита на случай, если отмена сигналом не сработает
   // (например, запрос уже дошёл до сервера) и устаревший ответ всё равно придёт.
   let requestSeq = 0
+  // Ключ последнего отправленного запроса: позволяет не пересчитывать тот же набор строк,
+  // когда черновик меняется только добавлением или удалением незаполненной строки.
+  let lastRequestKey: string | null = null
+
+  const requestKey = (lines: PreviewProductBomCostLine[]): string =>
+    `${asOfDate.value}|${JSON.stringify(lines)}`
 
   const clearState = (): void => {
     baseline.value = null
@@ -91,6 +97,7 @@ export function useBomCostPreview(
     if (lines === null) {
       cancelPending()
       clearState()
+      lastRequestKey = null
       isPreviewLoading.value = false
       return
     }
@@ -99,14 +106,21 @@ export function useBomCostPreview(
     // иначе цифры исчезали бы у уже заполненных позиций, пока пользователь не выберет компонент.
     const linesToPrice: PreviewProductBomCostLine[] = priceableLines(lines)
 
-    if (linesToPrice.length === 0 && lines.length > 0) {
+    if (linesToPrice.length === 0) {
       // Готовых строк нет вовсе: считать нечего, поэтому и запрос не нужен
       abortController?.abort()
       abortController = null
       clearState()
+      lastRequestKey = null
       isPreviewLoading.value = false
       return
     }
+
+    const key: string = requestKey(linesToPrice)
+    if (key === lastRequestKey) {
+      return
+    }
+    lastRequestKey = key
 
     abortController?.abort()
     const controller = new AbortController()
@@ -114,9 +128,8 @@ export function useBomCostPreview(
     const seq = ++requestSeq
 
     isPreviewLoading.value = true
-    // Старый расчёт черновика уже не соответствует вводу — UI покажет индикатор вместо него
-    preview.value = null
-    delta.value = null
+    // Прошлый расчёт черновика остаётся на экране до ответа: обнуление заставило бы UI
+    // показать сохранённые данные и мигнуть блоком готовности.
     try {
       const response = await productCostApi.previewCost(
         productId.value,
@@ -139,6 +152,7 @@ export function useBomCostPreview(
         return
       }
       clearState()
+      lastRequestKey = null
     } finally {
       if (seq === requestSeq) {
         isPreviewLoading.value = false
@@ -160,6 +174,7 @@ export function useBomCostPreview(
     cancelPending()
     requestSeq += 1 // отбрасываем ответ любого запроса, который всё же был в полёте
     clearState()
+    lastRequestKey = null
     isPreviewLoading.value = false
   }
 
@@ -172,6 +187,9 @@ export function useBomCostPreview(
         reset()
         return
       }
+      if (requestKey(priceableLines(lines)) === lastRequestKey) {
+        return
+      }
       scheduleDebouncedPreview()
     },
     { deep: true },
@@ -182,6 +200,7 @@ export function useBomCostPreview(
   watch(asOfDate, () => {
     cancelPending()
     clearState()
+    lastRequestKey = null
     void runPreview()
   })
 

@@ -190,7 +190,7 @@ describe('useBomCostPreview', () => {
     expect(result.hasPreview.value).toBe(false)
   })
 
-  it('keeps the calculation of filled rows while a new row has no component yet', async () => {
+  it('does not reload the calculation of filled rows when a new row has no component yet', async () => {
     previewMock.mockResolvedValue(buildResponse(120, 100))
 
     await editDraft([
@@ -199,22 +199,41 @@ describe('useBomCostPreview', () => {
     ])
     previewMock.mockClear()
 
-    // Пользователь добавил строку и ещё не выбрал компонент: расчёт по готовым строкам не пропадает
+    // Пользователь добавил строку и ещё не выбрал компонент: считаемый набор строк тот же,
+    // поэтому пересчёт не нужен и расчёт по готовым строкам остаётся на экране
     await editDraft([
       { componentId: 'c1', quantity: 2 },
       { componentId: 'c2', quantity: 3 },
       { componentId: '', quantity: 1 },
     ])
 
-    expect(previewMock).toHaveBeenCalledTimes(1)
-    expect(previewMock.mock.calls[0][1]).toMatchObject({
-      lines: [
-        { componentId: 'c1', quantity: 2 },
-        { componentId: 'c2', quantity: 3 },
-      ],
-    })
+    expect(previewMock).not.toHaveBeenCalled()
     expect(result.hasPreview.value).toBe(true)
     expect(result.preview.value?.totalCost).toBe(120)
+  })
+
+  it('keeps the previous result while a recalculation is in flight', async () => {
+    previewMock.mockResolvedValueOnce(buildResponse(120, 100))
+    await editDraft([{ componentId: 'c1', quantity: 2 }])
+    expect(result.hasPreview.value).toBe(true)
+    expect(result.preview.value?.totalCost).toBe(120)
+
+    const pending: Deferred<PreviewProductBomCostResponse> = createDeferred<PreviewProductBomCostResponse>()
+    previewMock.mockReturnValueOnce(pending.promise)
+
+    await editDraft([{ componentId: 'c1', quantity: 3 }])
+
+    expect(result.isPreviewLoading.value).toBe(true)
+    // Старый расчёт не обнуляется: иначе UI на время запроса показывал бы сохранённые данные
+    // и мигал блоком готовности
+    expect(result.hasPreview.value).toBe(true)
+    expect(result.preview.value?.totalCost).toBe(120)
+
+    pending.resolve(buildResponse(180, 100))
+    await settle()
+
+    expect(result.isPreviewLoading.value).toBe(false)
+    expect(result.preview.value?.totalCost).toBe(180)
   })
 
   it('does not send a request when a quantity is not positive', async () => {

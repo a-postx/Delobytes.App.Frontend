@@ -213,7 +213,6 @@ const sumText = (componentId: string): string => {
     class="flex flex-wrap items-center gap-3"
   >
     <Button
-      variant="outline"
       size="sm"
       class="gap-2"
       @click="props.addRow"
