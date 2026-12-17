@@ -57,6 +57,7 @@ const DataGridStub = defineComponent({
   props: {
     data: { type: Array, default: () => [] },
     expanded: { type: [Object, Boolean], default: () => ({}) },
+    getRowClassName: { type: Function, default: undefined },
   },
   template: '<div data-test="data-grid"><slot name="empty" /></div>',
 })
@@ -128,8 +129,8 @@ describe('ProductWorkRatesView — вход из карточки себесто
     getWorkRates.mockResolvedValue({ items: [{ id: 'wr-1', name: 'Сборщик', activeVersion: { id: 'v1', dailyWage: 2000, validFrom: '2024-01-01' }, isActive: true, createdAt: '2024-01-01' }] })
   })
 
-  it('ищет товар по SKU и снимает фильтр статуса из query', async () => {
-    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
+  it('фильтрует товар точно по productId и снимает фильтр статуса из query', async () => {
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', versionId: 'rate-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -137,14 +138,15 @@ describe('ProductWorkRatesView — вход из карточки себесто
     expect(getRates).toHaveBeenCalledTimes(1)
     expect(getRates).toHaveBeenCalledWith(expect.objectContaining({
       status: 'All',
-      search: 'SKU-1',
+      productId: 'product-1',
+      search: undefined,
       page: 1,
     }), expect.anything())
     wrapper.unmount()
   })
 
-  it('раскрывает историю, подсвечивает строку и показывает чип поиска', async () => {
-    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
+  it('раскрывает историю, подсвечивает точную версию нормы и показывает чип контекста', async () => {
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', versionId: 'rate-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -153,11 +155,16 @@ describe('ProductWorkRatesView — вход из карточки себесто
     expect(grid.props('expanded')).toEqual({ 'product-1': true })
     expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('SKU-1')
+
+    const rowClassName = grid.props('getRowClassName') as (row: Record<string, unknown>) => string | undefined
+    expect(rowClassName({ id: 'rate-1', isVersionRow: false, current: RATE })).toContain('bg-primary/5')
+    expect(rowClassName({ id: 'rate-1', isVersionRow: true, current: null })).toContain('bg-primary/5')
+    expect(rowClassName({ id: 'other-version', isVersionRow: true, current: null })).toBeUndefined()
     wrapper.unmount()
   })
 
   it('не подставляет SKU в поле поиска: поле остаётся свободным', async () => {
-    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', versionId: 'rate-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -170,7 +177,11 @@ describe('ProductWorkRatesView — вход из карточки себесто
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
 
-    expect(getRates).toHaveBeenCalledWith(expect.objectContaining({ status: 'Active', search: undefined }), expect.anything())
+    expect(getRates).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'Active',
+      search: undefined,
+      productId: undefined,
+    }), expect.anything())
     const grid = wrapper.findComponent(DataGridStub)
     expect(grid.props('expanded')).toEqual({})
     expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
@@ -178,7 +189,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
   })
 
   it('крестик на чипе снимает контекстный фильтр и очищает адрес', async () => {
-    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
+    applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', versionId: 'rate-1', sku: 'SKU-1', status: 'all' })
 
     const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
     await flushPromises()
@@ -191,7 +202,10 @@ describe('ProductWorkRatesView — вход из карточки себесто
     // Статус, выбранный пользователем в фильтре, остаётся в адресе и в состоянии.
     expect(routerReplace).toHaveBeenCalledWith({ query: { status: 'all' } })
     expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
-    expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: undefined }), expect.anything())
+    expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({
+      search: undefined,
+      productId: undefined,
+    }), expect.anything())
     wrapper.unmount()
   })
 
@@ -199,7 +213,7 @@ describe('ProductWorkRatesView — вход из карточки себесто
     // Поиск пишется в адрес после паузы в наборе: контекст снимается вместе с этим запросом.
     vi.useFakeTimers()
     try {
-      applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', sku: 'SKU-1', status: 'all' })
+      applyRouteQuery('/catalogs/product-work-rates', { productId: 'product-1', versionId: 'rate-1', sku: 'SKU-1', status: 'all' })
 
       const wrapper = mount(ProductWorkRatesView, { global: { stubs } })
       await flushPromises()
@@ -209,7 +223,10 @@ describe('ProductWorkRatesView — вход из карточки себесто
       await flushPromises()
 
       expect(wrapper.find('button[aria-label="Сбросить контекстный фильтр"]').exists()).toBe(false)
-      expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'шкаф' }), expect.anything())
+      expect(getRates).toHaveBeenLastCalledWith(expect.objectContaining({
+        search: 'шкаф',
+        productId: undefined,
+      }), expect.anything())
       wrapper.unmount()
     } finally {
       vi.useRealTimers()

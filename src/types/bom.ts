@@ -115,6 +115,12 @@ export interface ProductCostResponse {
   logisticsCost: number
   packagingCost: number
   laborCost: number
+  /** Версия нормы выработки, по которой посчитана работа; null при единой цифре или без нормы. */
+  productWorkRateId?: string | null
+  /** Ставка работы, к которой относится версия нормы. */
+  workRateId?: string | null
+  /** Версия дневной ставки, действовавшая на дату расчёта. */
+  workRateVersionId?: string | null
   totalCost: number
   /** Чем определена себестоимость на дату расчёта. */
   basis: CostBasis

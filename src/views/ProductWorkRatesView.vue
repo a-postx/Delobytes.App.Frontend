@@ -92,16 +92,19 @@ type StatusFilterValue = 'all' | 'active' | 'inactive'
 const STATUS_FILTERS: readonly StatusFilterValue[] = ['all', 'active', 'inactive']
 
 /**
- * Переход из карточки себестоимости несёт контекст товара: productId для подсветки строки,
- * sku для серверного поиска и статус all, чтобы снятая или вытесненная норма тоже нашлась.
- * Контекст живёт отдельным ключом адреса: `search` занят обычным полем поиска, и смешивать
- * эти два значения нельзя — иначе текст из поля читался бы как контекст.
+ * Переход из карточки себестоимости несёт точный контекст: productId — серверный фильтр по
+ * товару, versionId — версия нормы, по которой посчитана работа, status=all — чтобы снятая или
+ * вытесненная версия тоже нашлась. sku остаётся только подписью чипа, а не поиском: подстрока
+ * SKU находила и соседние артикулы. Контекст живёт отдельными ключами адреса: `search` занят
+ * обычным полем поиска.
  */
 const route = useRoute()
 
 const queryString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
 
 const deepLinkProductId = computed<string>(() => queryString(route.query.productId))
+
+const deepLinkVersionId = computed<string>(() => queryString(route.query.versionId))
 
 const skuContext = computed<string>(() => queryString(route.query.sku).slice(0, 200))
 
@@ -132,8 +135,9 @@ const list = useServerListQuery<StatusFilterValue, ProductWorkRateSortKey, Produ
     direction,
   }, signal) => productWorkRatesApi.getAll({
     status: statusByFilter[status],
-    // Бэкенд принимает единственный `search`: ввод в поле заменяет контекст входа, а не складывается с ним.
-    search: search ?? (skuContext.value || undefined),
+    // Ввод в поле поиска заменяет контекст входа, а не складывается с ним.
+    search: search ?? undefined,
+    productId: search === null && deepLinkProductId.value !== '' ? deepLinkProductId.value : undefined,
     page,
     pageSize,
     sortBy: sort,
@@ -201,9 +205,15 @@ const groups = computed(() => groupWorkRates(items.value))
 
 const filterOptions = computed(() => filterOptionsFromCounts(statusCounts.value))
 
-const isSearchActive = computed<boolean>(
-  () => list.search.value !== null || skuContext.value !== '',
+const isContextActive = computed<boolean>(
+  () => deepLinkProductId.value !== '' || skuContext.value !== '',
 )
+
+const isSearchActive = computed<boolean>(
+  () => list.search.value !== null || isContextActive.value,
+)
+
+const contextLabel = computed<string>(() => skuContext.value || deepLinkProductId.value)
 
 const conflictMessage = 'Запись была изменена другим пользователем. Закройте диалог и попробуйте снова.'
 
@@ -249,25 +259,45 @@ function expandOnLoad(): void {
 const isDeepLinkedProduct = (productId: string): boolean =>
   deepLinkProductId.value !== '' && productId === deepLinkProductId.value
 
+/** Подсветка именно той версии нормы, по которой посчитана работа в карточке товара. */
+const rowClassName = (row: GridRow): string | undefined => {
+  const versionId: string = deepLinkVersionId.value
+  if (versionId === '') {
+    return undefined
+  }
+  const rowVersionId: string = row.isVersionRow ? row.id : (row.current?.id ?? '')
+  return rowVersionId === versionId ? 'bg-primary/5 ring-1 ring-inset ring-primary/20' : undefined
+}
+
 /**
  * Снятие чипа возвращает полный список. Статус не трогаем: он виден в фильтре, и сбрасывать
  * выбранное пользователем значение молча нельзя.
  */
 const clearSkuContext = (): void => {
-  if (skuContext.value === '') {
+  if (!isContextActive.value) {
     return
   }
 
   expanded.value = {}
-  list.writeQuery({ productId: undefined, sku: undefined })
+  list.writeQuery({ productId: undefined, versionId: undefined, sku: undefined })
+}
 
-  // Контекст не входит в ключ выборки, поэтому после его снятия нужен явный запрос.
+/**
+ * Контекст не входит в ключ выборки: смена productId (в том числе снятие чипа) должна
+ * перезапросить список уже с новым фильтром, после того как адрес обновился.
+ */
+watch(deepLinkProductId, () => {
+  expanded.value = {}
+  if (list.search.value !== null) {
+    // Ввод поиска уже меняет ключ выборки и снимает контекст тем же запросом.
+    return
+  }
   if (list.page.value !== 1) {
     list.setPage(1)
   } else {
     void list.refresh()
   }
-}
+})
 
 /** Вкладка «Неактивные» показывает историю товаров, поэтому её раскрываем после ответа. */
 watch(list.status, (status) => {
@@ -289,11 +319,11 @@ watch(list.stateKey, () => {
  * с результатами, а не раньше их.
  */
 watch(list.search, (value: string | null) => {
-  if (value === null || skuContext.value === '') {
+  if (value === null || !isContextActive.value) {
     return
   }
   expanded.value = {}
-  list.writeQuery({ productId: undefined, sku: undefined })
+  list.writeQuery({ productId: undefined, versionId: undefined, sku: undefined })
 })
 
 /**
@@ -652,14 +682,14 @@ const emptyText = computed<string>(() =>
 
     <!-- Контекстный вход из карточки себестоимости: применённый фильтр виден и снимается одной кнопкой -->
     <div
-      v-if="skuContext !== ''"
+      v-if="isContextActive"
       class="-mt-3 flex flex-wrap items-center gap-2"
     >
       <Badge
         variant="secondary"
         class="gap-1.5 py-1 pl-2.5 pr-1"
       >
-        <span class="font-mono text-foreground">{{ skuContext }}</span>
+        <span class="font-mono text-foreground">{{ contextLabel }}</span>
         <button
           type="button"
           class="flex size-4 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/[var(--focus-ring-alpha)]"
@@ -715,7 +745,7 @@ const emptyText = computed<string>(() =>
           Ничего не найдено
         </p>
         <p class="text-sm text-muted-foreground">
-          {{ skuContext !== '' ? 'Измените запрос или снимите фильтр' : 'Измените запрос или очистите поле поиска' }}
+          {{ isContextActive ? 'Измените запрос или снимите фильтр' : 'Измените запрос или очистите поле поиска' }}
         </p>
       </div>
     </div>
@@ -735,6 +765,7 @@ const emptyText = computed<string>(() =>
       :aria-busy="isRefetching"
       :selectable="false"
       :get-sub-rows="subRowsOf"
+      :get-row-class-name="rowClassName"
       actions-column-id="actions"
       @update:pagination="handlePaginationChange"
       @update:sorting="handleSortingChange"

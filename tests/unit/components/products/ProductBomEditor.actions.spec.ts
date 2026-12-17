@@ -138,7 +138,7 @@ async function mountEditor(): Promise<{ wrapper: ReturnType<typeof mount>; draft
   const wrapper = mount(Host, {
     global: {
       stubs: {
-        RouterLink: { props: ['to'], template: '<a><slot /></a>' },
+        RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' },
       },
     },
   })
@@ -524,6 +524,9 @@ describe('ProductBomEditor — единая таблица состава и р�
     ...COST,
     basis: 'Components',
     directCost: 0,
+    productWorkRateId: 'pw-1',
+    workRateId: 'wr-1',
+    workRateVersionId: 'wrv-1',
     lines: [
       { componentId: 'c1', componentName: 'Ткань', category: 'Material', quantity: 2, pricePerUnit: 50, lineTotal: 100 },
       { componentId: 'c2', componentName: 'Нить', category: 'Material', quantity: 5, pricePerUnit: 4, lineTotal: 20 },
@@ -568,9 +571,25 @@ describe('ProductBomEditor — единая таблица состава и р�
     const workLink = footer.find('a[aria-label="Открыть нормы выработки"]')
     expect(workLink.exists()).toBe(true)
     expect(workLink.text().trim()).toBe('')
+    expect(JSON.parse(workLink.attributes('data-to') ?? '{}')).toEqual({
+      name: 'product-work-rates',
+      query: { productId: 'p1', status: 'all', versionId: 'pw-1' },
+    })
     expect(footer.text()).toContain('Итого за единицу')
     expect(footer.text()).toContain('120 ₽')
     expect(footer.text()).toContain('560 ₽')
+  })
+
+  it('без версии нормы в расчёте ведёт на фильтр товара без versionId', async () => {
+    costGet.mockResolvedValue({ ...COST_WITH_LINES, productWorkRateId: null })
+
+    const { wrapper } = await mountEditor()
+    const workLink = wrapper.get('tfoot').find('a[aria-label="Открыть нормы выработки"]')
+
+    expect(JSON.parse(workLink.attributes('data-to') ?? '{}')).toEqual({
+      name: 'product-work-rates',
+      query: { productId: 'p1', status: 'all' },
+    })
   })
 
   it('показывает прочерк в строке, для которой расчёт ещё не содержит цены', async () => {

@@ -458,6 +458,17 @@ describe('Catalogs API - Stage 7 & 8', () => {
       expect(result.items[0].assemblyRatePerDay).toBe(100)
     })
 
+    it('passes the exact productId filter to the server', async () => {
+      vi.mocked(axiosInstance.get).mockResolvedValue({ data: { items: [] } })
+
+      await productWorkRatesApi.getAll({ productId: 'product-1', status: 'All' })
+
+      expect(axiosInstance.get).toHaveBeenCalledWith('/api/catalogs/product-work-rates', {
+        params: { productId: 'product-1', status: 'All' },
+        signal: undefined,
+      })
+    })
+
     it('should get product work rates by product id', async () => {
       const productId = 'prod1'
       const mockResponse = {

@@ -51,15 +51,19 @@ const { canWrite } = useCurrentUser()
 const { formatMoney } = useTenantMoney()
 
 /**
- * Ссылка на норму именно этого товара: страница норм фильтрует по SKU и подсвечивает строку
- * с этим productId. Без контекста пользователь попадал на общий список и искал товар вручную.
+ * Ссылка на точную версию нормы товара, по которой посчитана работа на выбранную дату:
+ * страница норм фильтрует по productId и подсвечивает строку версии с этим id. Поиск по SKU
+ * не используется — он находил и другие артикулы, содержащие ту же подстроку.
  */
 const workRatesLink = computed<{ name: string; query: Record<string, string> }>(() => {
   const query: Record<string, string> = { productId: props.productId, status: 'all' }
+  const versionId: string = (cost.value?.productWorkRateId ?? '').trim()
+  if (versionId !== '') {
+    query.versionId = versionId
+  }
   const sku: string = (props.productSku ?? '').trim()
   if (sku !== '') {
-    // Отдельный ключ, а не `search`: поиск норм теперь живёт в адресе и должен означать
-    // только текст в поле поиска, иначе контекст входа смешивался бы с ним.
+    // Только подпись контекстного фильтра на странице норм; серверный фильтр — productId.
     query.sku = sku
   }
   return { name: 'product-work-rates', query }

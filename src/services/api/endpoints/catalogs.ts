@@ -349,6 +349,8 @@ export function isProductWorkRateSortKey(value: unknown): value is ProductWorkRa
 export interface GetProductWorkRatesParams {
   /** Регистронезависимая подстрока по названию и SKU товара. Пустое значение бэкенд игнорирует. */
   search?: string
+  /** Точный фильтр по товару: переход из карточки себестоимости не смешивает разные артикулы. */
+  productId?: string
   status?: ProductWorkRateGroupFilter
   /** 1-based. Отсутствие значения означает первую страницу, а не весь список. */
   page?: number
@@ -579,6 +581,9 @@ export const productWorkRatesApi = {
     if (params) {
       if (params.search !== undefined) {
         query.search = params.search
+      }
+      if (params.productId !== undefined) {
+        query.productId = params.productId
       }
       if (params.status !== undefined) {
         query.status = params.status

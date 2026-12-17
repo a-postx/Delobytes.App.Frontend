@@ -35,6 +35,8 @@ interface Props {
   getSubRows?: (row: T) => T[] | undefined
   /** Подсвечивает вложенные строки (строки с `row.depth > 0`). */
   subRowsClassName?: string
+  /** Дополнительные классы конкретной строки: например, точная версия, открытая по ссылке. */
+  getRowClassName?: (row: T) => string | undefined
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -339,6 +341,7 @@ const summaryClass = 'text-xs text-muted-foreground'
             :class="[
               row.depth > 0 ? (props.subRowsClassName ?? 'bg-muted/20 text-muted-foreground') : undefined,
               row.depth === 0 && row.getIsSelected() ? 'bg-muted/60' : undefined,
+              props.getRowClassName ? props.getRowClassName(row.original) : undefined,
             ]"
           >
             <TableCell
