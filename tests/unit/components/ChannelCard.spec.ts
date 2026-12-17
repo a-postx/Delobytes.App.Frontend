@@ -30,6 +30,7 @@ const stubs = {
 function mountCard(overrides: Partial<SalesChannelCardModel> = {}) {
   const card: SalesChannelCardModel = {
     key: 'wildberries',
+    templateCode: 'wildberries',
     channelId: 'channel-1',
     connectionId: 'conn-1',
     title: 'Wildberries',
@@ -97,7 +98,9 @@ describe('ChannelCard — состояние подключения', () => {
     expect(badge.text()).toBe('Подключено')
     expect(badge.attributes('data-variant')).toBe('success')
 
-    expect(wrapper.find('.card-title').text()).toBe('Wildberries')
+    const logo = wrapper.find('.card-title img')
+    expect(logo.attributes('src')).toBe('/connectors/wildberries.svg')
+    expect(logo.attributes('alt')).toBe('Wildberries')
     expect(wrapper.find('.card-description').text()).toBe('Интеграция с Wildberries')
 
     expect(wrapper.text()).toContain('ИП Якубина Ю. В.')
@@ -179,6 +182,15 @@ describe('ChannelCard — состояние подключения', () => {
     const wrapper = mountCard({ state: 'CredentialsRejected' })
 
     expect(wrapper.find('.editable-title').exists()).toBe(true)
+  })
+})
+
+describe('ChannelCard — логотип маркетплейса', () => {
+  it('неизвестный шаблон показывается текстом вместо логотипа', () => {
+    const wrapper = mountCard({ templateCode: 'unknown', title: 'Новый маркетплейс' })
+
+    expect(wrapper.find('.card-title img').exists()).toBe(false)
+    expect(wrapper.find('.card-title').text()).toBe('Новый маркетплейс')
   })
 })
 

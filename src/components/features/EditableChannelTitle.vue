@@ -23,11 +23,11 @@ const editValue = ref<string>(props.title)
 const inputRef = ref<HTMLInputElement | null>(null)
 
 const textClass = computed<string>(() =>
-  props.size === 'sm' ? 'text-sm font-medium' : 'text-lg font-semibold',
+  props.size === 'sm' ? 'text-sm font-semibold' : 'text-lg font-semibold',
 )
 
 const inputClass = computed<string>(() =>
-  props.size === 'sm' ? 'text-sm font-medium' : 'text-xl font-semibold',
+  props.size === 'sm' ? 'text-sm font-semibold' : 'text-xl font-semibold',
 )
 
 watch(() => props.title, (newTitle) => {

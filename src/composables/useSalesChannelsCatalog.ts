@@ -58,6 +58,7 @@ export function useSalesChannelsCatalog(): UseSalesChannelsCatalogReturn {
   const cards = computed<SalesChannelCardModel[]>(() =>
     catalog.value.map((item: CatalogCard) => ({
       key: item.templateCode,
+      templateCode: item.templateCode,
       channelId: item.channelId,
       connectionId: item.connectionId,
       title: item.displayName,

@@ -20,6 +20,7 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import type { CatalogCardState } from '@/types'
 import EditableChannelTitle from './EditableChannelTitle.vue'
+import { channelLogoUrl } from '@/utils/channelLogos'
 
 /**
  * Карточка каталога: маркетплейс, а не созданный канал. Состояние приходит с сервера
@@ -27,6 +28,7 @@ import EditableChannelTitle from './EditableChannelTitle.vue'
  */
 export interface SalesChannelCardModel {
   key: string
+  templateCode: string
   channelId: string | null
   connectionId: string | null
   title: string
@@ -49,6 +51,8 @@ const emit = defineEmits<{
   resume: [connectionId: string]
   rename: [channelId: string, name: string]
 }>()
+
+const logoSrc = computed<string | null>(() => channelLogoUrl(props.card.templateCode))
 
 const badgeVariant = computed<'success' | 'warning' | 'secondary'>(() => {
   switch (props.card.state) {
@@ -162,7 +166,15 @@ const runAction = (action: CardAction): void => {
   <Card class="flex flex-col">
     <CardHeader class="relative gap-1 pr-28">
       <CardTitle class="text-lg">
-        {{ props.card.title }}
+        <img
+          v-if="logoSrc"
+          :src="logoSrc"
+          :alt="props.card.title"
+          class="h-9 w-auto"
+        >
+        <template v-else>
+          {{ props.card.title }}
+        </template>
       </CardTitle>
       <CardDescription>
         {{ props.card.subtitle }}
@@ -179,9 +191,9 @@ const runAction = (action: CardAction): void => {
       <!-- Имя подключения: правится здесь, хранится в канале Catalog -->
       <div
         v-if="canRename"
-        class="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
+        class="flex min-w-0 items-center gap-1.5 text-sm text-foreground"
       >
-        <span class="shrink-0">Название:</span>
+        <span class="shrink-0 text-muted-foreground">Название:</span>
         <EditableChannelTitle
           :title="props.card.channelName ?? props.card.title"
           size="sm"
@@ -197,7 +209,7 @@ const runAction = (action: CardAction): void => {
       >
         <span
           v-if="props.card.customerName"
-          class="text-sm font-medium text-foreground leading-tight"
+          class="text-sm font-semibold text-foreground leading-tight"
         >{{ props.card.customerName }}</span>
         <span
           v-if="props.card.customerLegalName"
