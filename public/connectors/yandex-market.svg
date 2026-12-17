@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Яндекс.Маркет">
-  <rect width="64" height="64" rx="14" fill="#FFCC00"/>
-  <text x="32" y="43" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="800" fill="#21201F">Я</text>
+<svg width="64" height="64" viewBox="0 0 14 14" fill="currentColor" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Яндекс.Маркет">
+  <g clip-path="url(#clip0_13616_117875)">
+    <rect width="14" height="14" rx="4" fill="#FF5226"/>
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M14 8.8648L13.9888 8.848L11.984 9.3044L12.866 5.6056L10.6092 4.0964L7.8988 7.5096L9.0188 3.0184L5.9164 0.946396L0 10.178V13.132H1.6856L5.9976 6.4204L4.8356 11.0852L7.4844 11.55L9.9708 8.4252L9.1392 11.942L14 11.018V8.8648Z" fill="#FFDD00"/>
+  </g>
+  <defs>
+    <clipPath id="clip0_13616_117875">
+      <rect width="14" height="14" rx="4" fill="white"/>
+    </clipPath>
+  </defs>
 </svg>

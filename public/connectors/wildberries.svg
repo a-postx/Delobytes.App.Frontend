@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Wildberries">
+<svg width="64" height="64" viewBox="0 0 16 16" fill="currentColor" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Wildberries">
+  <rect width="16" height="16" rx="4" fill="url(#paint0_linear_11952_33852)"/>
+  <path d="M12.1512 5.75778C11.5885 5.75778 11.0798 5.92557 10.6486 6.21892V3.56561H9.45147V8.46509C9.45147 9.9563 10.6666 11.1544 12.1452 11.1544C13.6357 11.1544 14.8569 9.96254 14.8569 8.45309C14.8509 6.94964 13.6537 5.75778 12.1512 5.75778ZM6.58398 8.80645L5.48836 5.94934H4.65078L3.54916 8.80645L2.44777 5.94934H1.14258L3.07001 10.9808H3.90805L5.06345 7.98594L6.23085 10.9806H7.06866L8.99032 5.94934H7.69137L6.58398 8.80645ZM12.1452 9.9563C11.9485 9.9567 11.7536 9.91824 11.5718 9.84313C11.3901 9.76802 11.2249 9.65774 11.0858 9.51862C10.9468 9.3795 10.8366 9.21429 10.7616 9.03246C10.6865 8.85064 10.6482 8.65578 10.6486 8.45909C10.6486 7.63859 11.2891 6.96764 12.1512 6.96764C13.0132 6.96764 13.6537 7.63859 13.6537 8.45309C13.6537 9.30359 12.9712 9.9563 12.1452 9.9563Z" fill="white"/>
   <defs>
-    <linearGradient id="wb-bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#E10098"/>
-      <stop offset="1" stop-color="#7B0BB5"/>
+    <linearGradient id="paint0_linear_11952_33852" x1="16.5714" y1="-4.56158e-8" x2="4.93867e-7" y2="16" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F745D9"/>
+      <stop offset="1" stop-color="#7604FA"/>
     </linearGradient>
   </defs>
-  <rect width="64" height="64" rx="14" fill="url(#wb-bg)"/>
-  <text x="32" y="41" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="800" fill="#FFFFFF">WB</text>
 </svg>
