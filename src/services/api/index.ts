@@ -54,6 +54,7 @@ export {
 export { bomApi, productCostApi } from './endpoints/bom'
 export { salesOrdersApi } from './endpoints/sales'
 export { financePnlApi } from './endpoints/finance'
+export { financeMarginApi } from './endpoints/financeMargin'
 export { financeProductsApi } from './endpoints/financeProducts'
 export type {
   FinanceProductChannelRow,

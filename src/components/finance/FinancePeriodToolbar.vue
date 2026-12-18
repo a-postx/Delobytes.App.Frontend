@@ -19,9 +19,13 @@ interface Props {
   channelId: string | null
   channels: ChannelItem[]
   timeZone: string
+  /** Страница без фильтра по каналу скрывает выбор канала. */
+  showChannel?: boolean
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  showChannel: true,
+})
 
 const emit = defineEmits<{
   (event: 'update:preset', value: FinancePeriodPreset): void
@@ -91,6 +95,7 @@ function handleChannel(value: unknown): void {
     />
 
     <Select
+      v-if="props.showChannel"
       :model-value="channelSelectValue"
       @update:model-value="handleChannel"
     >

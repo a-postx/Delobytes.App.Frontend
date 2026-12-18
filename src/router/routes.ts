@@ -24,6 +24,7 @@ const WorkRatesView = () => import('@/views/WorkRatesView.vue')
 const ProductWorkRatesView = () => import('@/views/ProductWorkRatesView.vue')
 const StepperDemoView = () => import('@/views/StepperDemoView.vue')
 const FinanceOverviewView = () => import('@/views/finance/FinanceOverviewView.vue')
+const FinanceMarginView = () => import('@/views/finance/FinanceMarginView.vue')
 const FinanceProductsView = () => import('@/views/finance/FinanceProductsView.vue')
 const FinanceStubView = () => import('@/views/finance/FinanceStubView.vue')
 const ProductImportsView = () => import('@/views/ProductImportsView.vue')
@@ -168,6 +169,16 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           group: NavGroup.Finance,
           title: 'Обзор',
+          requiresAuth: true,
+        },
+      },
+      {
+        path: 'finance/margin',
+        name: 'finance-margin',
+        component: FinanceMarginView,
+        meta: {
+          group: NavGroup.Finance,
+          title: 'Маржа',
           requiresAuth: true,
         },
       },

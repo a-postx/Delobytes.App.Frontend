@@ -17,6 +17,7 @@ import {
   Package,
   ReceiptText,
   ShieldCheck,
+  TrendingUp,
 } from 'lucide-vue-next'
 import { RouterLink, useRoute } from 'vue-router'
 import {
@@ -49,6 +50,7 @@ const referenceItems = [
 
 const financeItems = [
   { to: '/finance', label: 'Обзор', icon: ChartLine },
+  { to: '/finance/margin', label: 'Маржа', icon: TrendingUp },
   { to: '/finance/products', label: 'Товары', icon: Package },
   { to: '/finance/operations', label: 'Операции', icon: ReceiptText },
   { to: '/finance/quality', label: 'Качество данных', icon: ShieldCheck },
