@@ -2,8 +2,10 @@ import { describe, it, expect } from 'vitest'
 import {
   MAX_PHOTO_BYTES,
   MAX_PRODUCT_PHOTOS,
+  applyPhotoGroupOrder,
   validatePhotoFiles,
 } from '@/utils/productPhotos'
+import type { ProductPhoto } from '@/types/products'
 
 const file = (name: string, type: string, size: number): File => {
   const result = new File(['x'], name, { type })
@@ -49,5 +51,33 @@ describe('validatePhotoFiles', () => {
     expect(result.valid).toHaveLength(1)
     expect(result.errors).toHaveLength(1)
     expect(result.errors[0]).toContain('30')
+  })
+})
+
+describe('applyPhotoGroupOrder', () => {
+  const photo = (groupId: string, displayOrder: number, sizeVariant: string): ProductPhoto => ({
+    id: `${groupId}-${sizeVariant}`,
+    groupId,
+    displayOrder,
+    sizeVariant,
+    url: `https://cdn.test/${groupId}.webp`,
+  })
+
+  it('reorders both size variants together and assigns new display orders', () => {
+    const photos = [
+      photo('group-1', 1, 'large'),
+      photo('group-1', 1, 'thumbnail'),
+      photo('group-2', 2, 'large'),
+      photo('group-2', 2, 'thumbnail'),
+    ]
+
+    const ordered = applyPhotoGroupOrder(photos, ['group-2', 'group-1'])
+
+    expect(ordered.map(item => `${item.groupId}:${item.sizeVariant}:${item.displayOrder}`)).toEqual([
+      'group-2:large:1',
+      'group-2:thumbnail:1',
+      'group-1:large:2',
+      'group-1:thumbnail:2',
+    ])
   })
 })

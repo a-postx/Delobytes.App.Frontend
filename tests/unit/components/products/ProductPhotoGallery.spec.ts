@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { mount, flushPromises } from '@vue/test-utils'
 import ProductPhotoGallery from '@/components/products/ProductPhotoGallery.vue'
 import type { ProductPhoto } from '@/types/products'
 
@@ -40,7 +40,38 @@ const factory = (props: Record<string, unknown> = {}) =>
     global: { stubs },
   })
 
+const pointerEvent = (
+  type: string,
+  init: { clientX: number; clientY: number; pointerId?: number; button?: number },
+): MouseEvent => {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: init.clientX,
+    clientY: init.clientY,
+    button: init.button ?? 0,
+  })
+  Object.defineProperty(event, 'pointerId', { value: init.pointerId ?? 1 })
+  return event
+}
+
+const setRect = (element: Element, left: number, top: number, width: number, height: number): void => {
+  element.getBoundingClientRect = () => ({
+    x: left,
+    y: top,
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+    toJSON: () => ({}),
+  } as DOMRect)
+}
+
 beforeEach(() => {
+  vi.clearAllMocks()
+  document.body.innerHTML = ''
   if (typeof URL.createObjectURL !== 'function') {
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:preview') })
   }
@@ -75,34 +106,66 @@ describe('ProductPhotoGallery: режим редактирования', () => {
     expect(wrapper.emitted('remove')).toEqual([['group-1']])
   })
 
-  it('makes a non-main photo the main one by moving it to the front', async () => {
-    const wrapper = factory({ editable: true })
-    const makeMain = wrapper.findAll('button[aria-label="Сделать главным"]')[0]
-
-    await makeMain.trigger('click')
-
-    expect(wrapper.emitted('reorder')).toEqual([[['group-2', 'group-1']]])
-  })
-
-  it('moves the main photo right', async () => {
+  it('has no star or arrow reorder buttons', () => {
     const wrapper = factory({ editable: true })
 
-    await wrapper.findAll('button[aria-label="Переместить фото вправо"]')[0].trigger('click')
-
-    expect(wrapper.emitted('reorder')).toEqual([[['group-2', 'group-1']]])
+    expect(wrapper.find('button[aria-label="Сделать главным"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Переместить фото влево"]').exists()).toBe(false)
+    expect(wrapper.find('button[aria-label="Переместить фото вправо"]').exists()).toBe(false)
+    expect(wrapper.findAll('button[aria-label="Удалить фото"]')).toHaveLength(2)
   })
 
-  it('moves a photo left', async () => {
-    const reversed = [
-      { ...photos[1], displayOrder: 1 },
-      { ...photos[0], displayOrder: 2 },
-      photos[2],
-    ]
-    const wrapper = factory({ photos: reversed, editable: true })
+  it('reorders photos by drag and drop with a floating copy and live preview', async () => {
+    const wrapper = factory({ editable: true })
+    const mainShell = wrapper.find('.photo-main-shell')
+    const tileShell = wrapper.find('.photo-tile-shell')
+    setRect(mainShell.element, 0, 0, 100, 133)
+    setRect(tileShell.element, 110, 0, 100, 133)
 
-    await wrapper.findAll('button[aria-label="Переместить фото влево"]')[0].trigger('click')
+    mainShell.element.dispatchEvent(pointerEvent('pointerdown', { clientX: 50, clientY: 60, pointerId: 1 }))
+    window.dispatchEvent(pointerEvent('pointermove', { clientX: 160, clientY: 60, pointerId: 1 }))
+    await flushPromises()
 
-    expect(wrapper.emitted('reorder')).toEqual([[['group-1', 'group-2']]])
+    const ghost = document.body.querySelector('.photo-drag-ghost')
+    expect(ghost).not.toBeNull()
+    expect(ghost!.querySelector('img')!.getAttribute('src')).toBe('https://cdn.test/1.webp')
+    expect(wrapper.find('.photo-main img').attributes('src')).toBe('https://cdn.test/2.webp')
+    expect(wrapper.emitted('reorder')).toBeUndefined()
+
+    window.dispatchEvent(pointerEvent('pointerup', { clientX: 160, clientY: 60, pointerId: 1 }))
+    await flushPromises()
+
+    expect(wrapper.emitted('reorder')).toEqual([[['group-2', 'group-1']]])
+    expect(document.body.querySelector('.photo-drag-ghost')).toBeNull()
+  })
+
+  it('restores the original order when dragging is cancelled', async () => {
+    const wrapper = factory({ editable: true })
+    const mainShell = wrapper.find('.photo-main-shell')
+    const tileShell = wrapper.find('.photo-tile-shell')
+    setRect(mainShell.element, 0, 0, 100, 133)
+    setRect(tileShell.element, 110, 0, 100, 133)
+
+    mainShell.element.dispatchEvent(pointerEvent('pointerdown', { clientX: 50, clientY: 60, pointerId: 1 }))
+    window.dispatchEvent(pointerEvent('pointermove', { clientX: 160, clientY: 60, pointerId: 1 }))
+    await flushPromises()
+    window.dispatchEvent(pointerEvent('pointercancel', { clientX: 160, clientY: 60, pointerId: 1 }))
+    await flushPromises()
+
+    expect(wrapper.find('.photo-main img').attributes('src')).toBe('https://cdn.test/1.webp')
+    expect(wrapper.emitted('reorder')).toBeUndefined()
+  })
+
+  it('does not start dragging when editing is disabled or busy', async () => {
+    const wrapper = factory({ editable: true, busy: true })
+    const mainShell = wrapper.find('.photo-main-shell')
+    setRect(mainShell.element, 0, 0, 100, 133)
+
+    mainShell.element.dispatchEvent(pointerEvent('pointerdown', { clientX: 50, clientY: 60, pointerId: 1 }))
+    window.dispatchEvent(pointerEvent('pointermove', { clientX: 160, clientY: 60, pointerId: 1 }))
+    await flushPromises()
+
+    expect(document.body.querySelector('.photo-drag-ghost')).toBeNull()
   })
 
   it('disables editing controls while busy', () => {

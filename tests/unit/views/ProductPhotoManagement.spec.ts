@@ -114,13 +114,28 @@ describe('ProductEditView: управление фотографиями', () =>
     expect(wrapper.findAll('button[aria-label="Удалить фото"]')).toHaveLength(1)
   })
 
-  it('changes the main photo through reorder', async () => {
+  it('changes the photo order through drag and drop', async () => {
     const wrapper = await mountView()
     reorderPhotos.mockResolvedValue({
       photos: [large('group-2', 1), thumb('group-2', 1), large('group-1', 2), thumb('group-1', 2)],
     })
 
-    await wrapper.find('button[aria-label="Сделать главным"]').trigger('click')
+    const shells = wrapper.findAll('[data-photo-group-id]')
+    const main = shells.find(shell => shell.attributes('data-photo-group-id') === 'group-1')!
+    const second = shells.find(shell => shell.attributes('data-photo-group-id') === 'group-2')!
+    main.element.getBoundingClientRect = () => ({ left: 0, top: 0, right: 100, bottom: 133, width: 100, height: 133, x: 0, y: 0, toJSON: () => ({}) } as DOMRect)
+    second.element.getBoundingClientRect = () => ({ left: 110, top: 0, right: 210, bottom: 133, width: 100, height: 133, x: 110, y: 0, toJSON: () => ({}) } as DOMRect)
+
+    const pointerEvent = (type: string, clientX: number, clientY: number): MouseEvent => {
+      const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button: 0 })
+      Object.defineProperty(event, 'pointerId', { value: 1 })
+      return event
+    }
+
+    second.element.dispatchEvent(pointerEvent('pointerdown', 160, 60))
+    window.dispatchEvent(pointerEvent('pointermove', 50, 60))
+    await flushPromises()
+    window.dispatchEvent(pointerEvent('pointerup', 50, 60))
     await flushPromises()
 
     expect(reorderPhotos).toHaveBeenCalledWith('product-1', ['group-2', 'group-1'])

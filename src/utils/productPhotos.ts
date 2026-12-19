@@ -1,3 +1,5 @@
+import type { ProductPhoto } from '@/types/products'
+
 export const MAX_PRODUCT_PHOTOS = 30
 export const MAX_PHOTO_BYTES = 10 * 1024 * 1024
 export const ACCEPTED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const
@@ -44,4 +46,24 @@ export const validatePhotoFiles = (
   }
 
   return { valid, errors }
+}
+
+/**
+ * Переставляет логические фото локально, до ответа сервера: порядок задаётся списком groupId,
+ * а оба варианта одного фото получают одинаковый displayOrder и остаются рядом.
+ */
+export const applyPhotoGroupOrder = (
+  photos: ProductPhoto[],
+  groupIds: string[],
+): ProductPhoto[] => {
+  const order = new Map<string, number>(groupIds.map((groupId, index) => [groupId, index + 1]))
+
+  return photos
+    .map(photo => {
+      const displayOrder = order.get(photo.groupId)
+      return displayOrder === undefined ? photo : { ...photo, displayOrder }
+    })
+    .sort((left, right) =>
+      left.displayOrder - right.displayOrder || left.sizeVariant.localeCompare(right.sizeVariant)
+    )
 }

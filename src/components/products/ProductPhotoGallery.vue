@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
-import { ChevronLeft, ChevronRight, Plus, Star, X, ZoomIn, ImageOff, Images } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Plus, X, ZoomIn, ImageOff, Images } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { MAX_PRODUCT_PHOTOS, PHOTO_ACCEPT_ATTRIBUTE } from '@/utils/productPhotos'
 import type { ProductPhoto } from '@/types/products'
@@ -32,11 +32,52 @@ const loadErrors = ref<Set<string>>(new Set())
 const lightboxEl = ref<HTMLElement | null>(null)
 const thumbnailStripEl = ref<HTMLElement | null>(null)
 
-const largePhotos = computed<ProductPhoto[]>(() =>
+const dragStartGroupId = ref<string | null>(null)
+const dragTargetGroupId = ref<string | null>(null)
+const dragGhost = ref<{ photo: ProductPhoto; x: number; y: number; width: number; height: number } | null>(null)
+
+const sortedPhotos = computed<ProductPhoto[]>(() =>
   props.photos
     .filter(p => p.sizeVariant === 'large')
     .sort((a, b) => a.displayOrder - b.displayOrder)
 )
+
+const originalGroupIds = computed<string[]>(() => sortedPhotos.value.map(photo => photo.groupId))
+
+const largePhotos = computed<ProductPhoto[]>(() => {
+  const list = [...sortedPhotos.value]
+  const draggedId = dragStartGroupId.value
+  const targetId = dragTargetGroupId.value
+
+  if (!draggedId || !targetId || draggedId === targetId) {
+    return list
+  }
+
+  const from = list.findIndex(photo => photo.groupId === draggedId)
+  const to = list.findIndex(photo => photo.groupId === targetId)
+
+  if (from < 0 || to < 0 || from === to) {
+    return list
+  }
+
+  const [dragged] = list.splice(from, 1)
+  list.splice(to, 0, dragged)
+
+  return list
+})
+
+const dragGhostStyle = computed<Record<string, string>>(() => {
+  if (!dragGhost.value) {
+    return {} as Record<string, string>
+  }
+
+  return {
+    left: `${dragGhost.value.x}px`,
+    top: `${dragGhost.value.y}px`,
+    width: `${dragGhost.value.width}px`,
+    height: `${dragGhost.value.height}px`,
+  }
+})
 
 const mainPhoto = computed<ProductPhoto | null>(() => largePhotos.value[0] ?? null)
 
@@ -163,30 +204,198 @@ const handleFileChange = (event: Event): void => {
   input.value = ''
 }
 
-const movePhoto = (index: number, delta: number): void => {
-  const target = index + delta
-  const ids = [...photoGroupIds.value]
+interface DragSlot {
+  groupId: string
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
 
-  if (target < 0 || target >= ids.length) {
+interface PendingDrag {
+  photo: ProductPhoto
+  pointerId: number
+  startX: number
+  startY: number
+  width: number
+  height: number
+  slots: DragSlot[]
+}
+
+let pendingDrag: PendingDrag | null = null
+let suppressClick = false
+let previousBodyUserSelect = ''
+let bodyUserSelectChanged = false
+
+const captureDragSlots = (root: Element | null): DragSlot[] =>
+  Array.from((root ?? document).querySelectorAll<HTMLElement>('[data-photo-group-id]'))
+    .map(element => {
+      const rect = element.getBoundingClientRect()
+      return {
+        groupId: element.dataset.photoGroupId ?? '',
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+      }
+    })
+    .filter(slot => slot.groupId.length > 0)
+
+const findNearestSlot = (x: number, y: number, slots: DragSlot[]): DragSlot | null => {
+  let nearest: DragSlot | null = null
+  let nearestDistance = Number.POSITIVE_INFINITY
+
+  for (const slot of slots) {
+    const dx = x < slot.left ? slot.left - x : (x > slot.right ? x - slot.right : 0)
+    const dy = y < slot.top ? slot.top - y : (y > slot.bottom ? y - slot.bottom : 0)
+    const distance = dx * dx + dy * dy
+
+    if (distance < nearestDistance) {
+      nearest = slot
+      nearestDistance = distance
+    }
+  }
+
+  return nearest
+}
+
+const clearDragListeners = (): void => {
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerCancel)
+}
+
+const clearDragState = (): void => {
+  pendingDrag = null
+  dragStartGroupId.value = null
+  dragTargetGroupId.value = null
+  dragGhost.value = null
+
+  if (bodyUserSelectChanged) {
+    document.body.style.userSelect = previousBodyUserSelect
+    bodyUserSelectChanged = false
+  }
+
+  clearDragListeners()
+}
+
+const onPhotoPointerDown = (event: PointerEvent, photo: ProductPhoto): void => {
+  if (!props.editable || props.busy || event.button !== 0 || photoGroupIds.value.length <= 1) {
     return
   }
 
-  const moved = ids[index]
-  ids[index] = ids[target]
-  ids[target] = moved
-  emit('reorder', ids)
-}
+  const target = event.target as HTMLElement | null
 
-const makeMain = (index: number): void => {
-  if (index <= 0 || index >= photoGroupIds.value.length) {
+  if (target?.closest('[data-photo-no-drag]')) {
     return
   }
 
-  const ids = [...photoGroupIds.value]
-  const [selected] = ids.splice(index, 1)
-  ids.unshift(selected)
-  emit('reorder', ids)
+  const shell = event.currentTarget as HTMLElement | null
+  const gallery = shell?.closest('.photo-gallery') ?? null
+  const photoEl = shell?.querySelector<HTMLElement>('.photo-main, .photo-tile')
+  const shellRect = shell?.getBoundingClientRect()
+  const photoRect = photoEl?.getBoundingClientRect()
+  const usePhotoRect = (photoRect?.width ?? 0) > 0 && (photoRect?.height ?? 0) > 0
+
+  pendingDrag = {
+    photo,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    width: usePhotoRect ? photoRect!.width : (shellRect?.width ?? 0),
+    height: usePhotoRect ? photoRect!.height : (shellRect?.height ?? 0),
+    slots: captureDragSlots(gallery),
+  }
+
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerCancel)
 }
+
+const onPointerMove = (event: PointerEvent): void => {
+  if (!pendingDrag || event.pointerId !== pendingDrag.pointerId) {
+    return
+  }
+
+  if (!dragStartGroupId.value) {
+    const dx = event.clientX - pendingDrag.startX
+    const dy = event.clientY - pendingDrag.startY
+
+    if (Math.sqrt(dx * dx + dy * dy) < 5) {
+      return
+    }
+
+    previousBodyUserSelect = document.body.style.userSelect
+    bodyUserSelectChanged = true
+    document.body.style.userSelect = 'none'
+    dragStartGroupId.value = pendingDrag.photo.groupId
+    dragTargetGroupId.value = pendingDrag.photo.groupId
+    dragGhost.value = {
+      photo: pendingDrag.photo,
+      x: event.clientX,
+      y: event.clientY,
+      width: pendingDrag.width,
+      height: pendingDrag.height,
+    }
+  }
+
+  event.preventDefault()
+
+  if (dragGhost.value) {
+    dragGhost.value = {
+      ...dragGhost.value,
+      x: event.clientX,
+      y: event.clientY,
+    }
+  }
+
+  const targetSlot = findNearestSlot(event.clientX, event.clientY, pendingDrag.slots)
+
+  if (targetSlot) {
+    dragTargetGroupId.value = targetSlot.groupId
+  }
+}
+
+const onPointerUp = (event: PointerEvent): void => {
+  if (!pendingDrag || event.pointerId !== pendingDrag.pointerId) {
+    return
+  }
+
+  const wasDragging = dragStartGroupId.value !== null
+  const finalIds = largePhotos.value.map(photo => photo.groupId)
+  const initialIds = originalGroupIds.value
+
+  clearDragState()
+
+  if (wasDragging) {
+    suppressClick = true
+    window.setTimeout(() => {
+      suppressClick = false
+    }, 0)
+  }
+
+  if (wasDragging && finalIds.join('|') !== initialIds.join('|')) {
+    emit('reorder', finalIds)
+  }
+}
+
+const onPointerCancel = (event: PointerEvent): void => {
+  if (!pendingDrag || event.pointerId !== pendingDrag.pointerId) {
+    return
+  }
+
+  clearDragState()
+}
+
+const openPhotoAt = (index: number): void => {
+  if (suppressClick) {
+    return
+  }
+
+  openLightbox(index)
+}
+
+onBeforeUnmount(clearDragState)
 </script>
 
 <template>
@@ -197,12 +406,18 @@ const makeMain = (index: number): void => {
     <div
       v-if="mainPhoto"
       class="photo-main-shell"
+      :class="{
+        'photo-item--draggable': editable && !busy,
+        'photo-item--dragging': dragStartGroupId === mainPhoto.groupId,
+      }"
+      :data-photo-group-id="mainPhoto.groupId"
+      @pointerdown="onPhotoPointerDown($event, mainPhoto)"
     >
       <button
         class="photo-main"
         type="button"
         aria-label="Просмотр главного фото"
-        @click.stop="openLightbox(0)"
+        @click.stop="openPhotoAt(0)"
       >
         <div
           v-if="loadErrors.has(mainPhoto.id)"
@@ -216,6 +431,7 @@ const makeMain = (index: number): void => {
             :alt="`Фото ${mainPhoto.displayOrder}`"
             class="photo-img"
             loading="eager"
+            draggable="false"
             @error="handleImageError(mainPhoto.id)"
           >
           <div
@@ -230,17 +446,8 @@ const makeMain = (index: number): void => {
       <div
         v-if="editable"
         class="photo-edit-controls photo-edit-controls--main"
+        data-photo-no-drag
       >
-        <button
-          v-if="largePhotos.length > 1"
-          class="photo-edit-btn"
-          type="button"
-          aria-label="Переместить фото вправо"
-          :disabled="busy"
-          @click.stop="movePhoto(0, 1)"
-        >
-          <ChevronRight class="size-3" />
-        </button>
         <button
           class="photo-edit-btn"
           type="button"
@@ -261,12 +468,18 @@ const makeMain = (index: number): void => {
         v-for="(photo, idx) in visibleRestPhotos"
         :key="photo.groupId"
         class="photo-tile-shell"
+        :class="{
+          'photo-item--draggable': editable && !busy,
+          'photo-item--dragging': dragStartGroupId === photo.groupId,
+        }"
+        :data-photo-group-id="photo.groupId"
+        @pointerdown="onPhotoPointerDown($event, photo)"
       >
         <button
           class="photo-tile"
           type="button"
           :aria-label="`Просмотр фото ${photo.displayOrder}`"
-          @click.stop="openLightbox(idx + 1)"
+          @click.stop="openPhotoAt(idx + 1)"
         >
           <div
             v-if="loadErrors.has(photo.id)"
@@ -280,6 +493,7 @@ const makeMain = (index: number): void => {
               :alt="`Фото ${photo.displayOrder}`"
               class="photo-img"
               loading="lazy"
+              draggable="false"
               @error="handleImageError(photo.id)"
             >
             <div
@@ -294,35 +508,8 @@ const makeMain = (index: number): void => {
         <div
           v-if="editable"
           class="photo-edit-controls"
+          data-photo-no-drag
         >
-          <button
-            class="photo-edit-btn"
-            type="button"
-            aria-label="Сделать главным"
-            :disabled="busy"
-            @click.stop="makeMain(idx + 1)"
-          >
-            <Star class="size-3" />
-          </button>
-          <button
-            class="photo-edit-btn"
-            type="button"
-            aria-label="Переместить фото влево"
-            :disabled="busy"
-            @click.stop="movePhoto(idx + 1, -1)"
-          >
-            <ChevronLeft class="size-3" />
-          </button>
-          <button
-            v-if="idx + 2 < largePhotos.length"
-            class="photo-edit-btn"
-            type="button"
-            aria-label="Переместить фото вправо"
-            :disabled="busy"
-            @click.stop="movePhoto(idx + 1, 1)"
-          >
-            <ChevronRight class="size-3" />
-          </button>
           <button
             class="photo-edit-btn photo-edit-btn--danger"
             type="button"
@@ -461,6 +648,22 @@ const makeMain = (index: number): void => {
         </div>
       </div>
     </Teleport>
+
+    <Teleport to="body">
+      <div
+        v-if="dragGhost"
+        class="photo-drag-ghost"
+        :style="dragGhostStyle"
+        aria-hidden="true"
+      >
+        <img
+          :src="dragGhost.photo.url"
+          :alt="dragGhost.photo.displayOrder ? `Фото ${dragGhost.photo.displayOrder}` : ''"
+          class="photo-drag-ghost-img"
+          draggable="false"
+        >
+      </div>
+    </Teleport>
   </div>
 
   <div
@@ -504,11 +707,57 @@ const makeMain = (index: number): void => {
 .photo-main-shell,
 .photo-tile-shell {
   position: relative;
+  user-select: none;
+}
+
+.photo-item--draggable {
+  cursor: grab;
+  touch-action: none;
+}
+
+.photo-item--draggable .photo-main,
+.photo-item--draggable .photo-tile {
+  cursor: grab;
+}
+
+.photo-item--draggable:active,
+.photo-item--draggable:active .photo-main,
+.photo-item--draggable:active .photo-tile {
+  cursor: grabbing;
+}
+
+.photo-item--draggable .photo-img {
+  -webkit-user-drag: none;
+}
+
+.photo-item--dragging .photo-main,
+.photo-item--dragging .photo-tile {
+  opacity: 0.35;
+  transform: none;
 }
 
 .photo-main-shell .photo-main,
 .photo-tile-shell .photo-tile {
   width: 100%;
+}
+
+.photo-drag-ghost {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: calc(var(--radius) * 1.25);
+  background: hsl(var(--muted));
+  box-shadow: 0 16px 36px hsl(0 0% 0% / 0.28);
+  transform: translate(-50%, -50%) rotate(1.5deg);
+  opacity: 0.95;
+}
+
+.photo-drag-ghost-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .photo-edit-controls {

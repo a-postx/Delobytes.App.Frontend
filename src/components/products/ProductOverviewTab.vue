@@ -13,7 +13,7 @@ import { extractErrorMessage } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useDraftSection } from '@/composables/usePageDraft'
 import { removeBarcodeRow, stripBarcodeRowKey, toBarcodeRow, toBarcodeRows } from '@/utils/barcodeRows'
-import { validatePhotoFiles } from '@/utils/productPhotos'
+import { applyPhotoGroupOrder, validatePhotoFiles } from '@/utils/productPhotos'
 import type { BarcodeRow } from '@/utils/barcodeRows'
 import type { GetProductResponse, ProductPhoto, UpdateProductRequest, PackingUnit } from '@/types/products'
 
@@ -154,6 +154,10 @@ const handlePhotoReorder = async (groupIds: string[]): Promise<void> => {
     return
   }
 
+  const previous = photos.value
+  const optimistic = applyPhotoGroupOrder(previous, groupIds)
+  photos.value = optimistic
+  emit('saved', { photos: optimistic })
   isPhotoBusy.value = true
 
   try {
@@ -162,6 +166,8 @@ const handlePhotoReorder = async (groupIds: string[]): Promise<void> => {
     toast.success('Порядок фотографий сохранён')
     emit('saved', { photos: response.photos })
   } catch (error: unknown) {
+    photos.value = previous
+    emit('saved', { photos: previous })
     toast.error(extractErrorMessage(error, 'Не удалось изменить порядок фотографий'))
   } finally {
     isPhotoBusy.value = false
