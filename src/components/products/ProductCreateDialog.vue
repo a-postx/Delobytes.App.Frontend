@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { Plus, X, X as XIcon } from 'lucide-vue-next'
+import { Images, Plus, X, X as XIcon } from 'lucide-vue-next'
 import {
   DialogClose,
   DialogContent,
@@ -82,7 +82,7 @@ const photoInputEl = ref<HTMLInputElement | null>(null)
 const createdProductId = ref<string | null>(null)
 const uploadNotice = ref<string>('')
 
-const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[900px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto'
+const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[820px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto'
 const fieldClass = 'flex flex-col gap-1'
 const inputClass = 'mt-1'
 
@@ -130,6 +130,14 @@ const handlePhotoFiles = (event: Event): void => {
     return
   }
 
+  applyPhotoFiles(files)
+}
+
+const applyPhotoFiles = (files: File[]): void => {
+  if (isPhotoDropDisabled()) {
+    return
+  }
+
   const { valid, errors } = validatePhotoFiles(files, pendingPhotos.value.length)
 
   if (errors.length > 0) {
@@ -143,6 +151,40 @@ const handlePhotoFiles = (event: Event): void => {
       previewUrl: URL.createObjectURL(file),
     })
   }
+}
+
+const isPhotoDragOver = ref<boolean>(false)
+
+const isPhotoDropDisabled = (): boolean =>
+  isSaving.value || pendingPhotos.value.length >= MAX_PRODUCT_PHOTOS
+
+const handlePhotoDragOver = (event: DragEvent): void => {
+  if (isPhotoDropDisabled()) {
+    return
+  }
+
+  event.preventDefault()
+  isPhotoDragOver.value = true
+}
+
+const handlePhotoDragLeave = (): void => {
+  isPhotoDragOver.value = false
+}
+
+const handlePhotoDrop = (event: DragEvent): void => {
+  isPhotoDragOver.value = false
+
+  if (isPhotoDropDisabled()) {
+    return
+  }
+
+  const dropped = Array.from(event.dataTransfer?.files ?? [])
+
+  if (dropped.length === 0) {
+    return
+  }
+
+  applyPhotoFiles(dropped)
 }
 
 const removePendingPhoto = (key: string): void => {
@@ -308,9 +350,17 @@ const handleCreate = async (): Promise<void> => {
           </DialogClose>
         </div>
 
-        <div class="grid gap-6 sm:grid-cols-[240px_1fr]">
+        <div class="grid gap-6 sm:grid-cols-[260px_1fr]">
           <div class="flex flex-col gap-2">
-            <Label>Фотографии товара</Label>
+            <input
+              ref="photoInputEl"
+              type="file"
+              :accept="PHOTO_ACCEPT_ATTRIBUTE"
+              multiple
+              class="hidden"
+              aria-label="Выбрать фотографии"
+              @change="handlePhotoFiles"
+            >
             <div
               v-if="pendingPhotos.length > 0"
               class="photo-preview-grid"
@@ -335,35 +385,46 @@ const handleCreate = async (): Promise<void> => {
                   <XIcon class="size-3" />
                 </button>
               </div>
+              <button
+                v-if="pendingPhotos.length < MAX_PRODUCT_PHOTOS"
+                type="button"
+                class="photo-drop-tile photo-drop-tile--compact"
+                :class="{ 'photo-drop-tile--over': isPhotoDragOver }"
+                :disabled="isSaving"
+                aria-label="Добавить фото"
+                @click="openPhotoPicker"
+                @dragover="handlePhotoDragOver"
+                @dragleave="handlePhotoDragLeave"
+                @drop.prevent="handlePhotoDrop"
+              >
+                <Plus class="size-5 text-muted-foreground" />
+              </button>
             </div>
-            <div
+            <button
               v-else
-              class="photo-preview-empty"
-            >
-              Нет фотографий
-            </div>
-            <input
-              ref="photoInputEl"
-              type="file"
-              :accept="PHOTO_ACCEPT_ATTRIBUTE"
-              multiple
-              class="hidden"
-              aria-label="Выбрать фотографии"
-              @change="handlePhotoFiles"
-            >
-            <Button
-              variant="outline"
-              size="sm"
-              class="gap-2"
-              :disabled="isSaving || pendingPhotos.length >= MAX_PRODUCT_PHOTOS"
+              type="button"
+              class="photo-drop-tile"
+              :class="{ 'photo-drop-tile--over': isPhotoDragOver }"
+              :disabled="isSaving"
+              aria-label="Загрузить фотографии"
               @click="openPhotoPicker"
+              @dragover="handlePhotoDragOver"
+              @dragleave="handlePhotoDragLeave"
+              @drop.prevent="handlePhotoDrop"
             >
-              <Plus class="size-4" />
-              Добавить фото
-            </Button>
-            <p class="text-xs text-muted-foreground">
-              JPEG, PNG или WebP до 10 МБ. Не более 30 фотографий.
-            </p>
+              <span class="photo-drop-icon">
+                <Images class="size-9 text-muted-foreground" />
+              </span>
+              <span class="photo-drop-title">
+                Загрузите фото
+              </span>
+              <span class="photo-drop-subtitle">
+                кликом или перетащите сюда
+              </span>
+              <span class="photo-drop-hint">
+                JPEG, PNG или WebP до 10 МБ. Не более 30 фотографий.
+              </span>
+            </button>
             <p
               v-if="uploadNotice"
               class="text-xs text-destructive"
@@ -523,7 +584,7 @@ const handleCreate = async (): Promise<void> => {
 .photo-preview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
+  gap: 8px;
 }
 
 .photo-preview {
@@ -564,16 +625,77 @@ const handleCreate = async (): Promise<void> => {
   cursor: not-allowed;
 }
 
-.photo-preview-empty {
+.photo-drop-tile {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 120px;
+  gap: 8px;
+  width: 100%;
+  aspect-ratio: 3 / 4;
   padding: 16px;
   border: 1px dashed hsl(var(--border));
   border-radius: var(--radius);
-  background: hsl(var(--muted) / 0.4);
+  background: hsl(var(--muted) / 0.35);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  text-align: center;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.photo-drop-tile:hover:not(:disabled),
+.photo-drop-tile--over {
+  background: hsl(var(--muted) / 0.8);
+  border-color: hsl(var(--ring) / 0.6);
+}
+
+.photo-drop-tile:not(.photo-drop-tile--compact)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: hsl(var(--foreground) / 0.04);
+  opacity: 0;
+  transition: opacity 120ms ease;
+  pointer-events: none;
+}
+
+.photo-drop-tile:not(.photo-drop-tile--compact):hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.photo-drop-tile:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.photo-drop-tile--compact {
+  padding: 0;
+}
+
+.photo-drop-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.8;
+}
+
+.photo-drop-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.photo-drop-subtitle {
+  font-size: 12px;
   color: hsl(var(--muted-foreground));
-  font-size: 13px;
+}
+
+.photo-drop-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: hsl(var(--muted-foreground));
 }
 </style>

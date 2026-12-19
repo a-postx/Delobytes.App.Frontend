@@ -121,6 +121,45 @@ describe('ProductCreateDialog: фотографии', () => {
     expect(wrapper.find('img[src="blob:preview"]').exists()).toBe(true)
   })
 
+  it('has no "Фотографии товара" label and no "Нет фотографий" placeholder', () => {
+    const wrapper = factory()
+
+    expect(wrapper.text()).not.toContain('Фотографии товара')
+    expect(wrapper.text()).not.toContain('Нет фотографий')
+    expect(wrapper.find('button[aria-label="Загрузить фотографии"]').exists()).toBe(true)
+  })
+
+  it('opens the file picker when the drop zone is clicked', async () => {
+    const wrapper = factory()
+    const input = wrapper.find('input[aria-label="Выбрать фотографии"]').element as HTMLInputElement
+    const clickSpy = vi.spyOn(input, 'click')
+
+    await wrapper.find('button[aria-label="Загрузить фотографии"]').trigger('click')
+
+    expect(clickSpy).toHaveBeenCalledOnce()
+  })
+
+  it('accepts photos dropped onto the drop zone', async () => {
+    const wrapper = factory()
+    const file = photoFile('dropped.png')
+    const dropZone = wrapper.find('button[aria-label="Загрузить фотографии"]')
+
+    await dropZone.trigger('dragover')
+    await dropZone.trigger('drop', {
+      dataTransfer: { files: [file] },
+    })
+
+    expect(wrapper.find('img[src="blob:preview"]').exists()).toBe(true)
+  })
+
+  it('shows the photo requirements inside the empty drop zone', () => {
+    const wrapper = factory()
+    const dropZone = wrapper.find('button[aria-label="Загрузить фотографии"]')
+
+    expect(dropZone.text()).toContain('JPEG, PNG или WebP до 10 МБ')
+    expect(dropZone.text()).toContain('Не более 30 фотографий')
+  })
+
   it('rejects a non-image file on the client', async () => {
     const wrapper = factory()
 
