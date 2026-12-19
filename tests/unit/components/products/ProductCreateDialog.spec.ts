@@ -1,12 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
-vi.mock('@/services/api', () => ({ catalogProductsApi: { create: vi.fn() } }))
+vi.mock('@/services/api', () => ({
+  catalogProductsApi: {
+    create: vi.fn(),
+    uploadPhoto: vi.fn(),
+  },
+}))
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 import { catalogProductsApi } from '@/services/api'
+import { toast } from 'vue-sonner'
 import ProductCreateDialog from '@/components/products/ProductCreateDialog.vue'
 
 const createApi = catalogProductsApi.create as ReturnType<typeof vi.fn>
+const uploadPhotoApi = catalogProductsApi.uploadPhoto as ReturnType<typeof vi.fn>
+const toastError = toast.error as ReturnType<typeof vi.fn>
+
+const photoFile = (name = 'photo.png', type = 'image/png', size = 1024): File => {
+  const file = new File(['x'], name, { type })
+  Object.defineProperty(file, 'size', { value: size })
+  return file
+}
+
+const selectFiles = async (wrapper: ReturnType<typeof factory>, files: File[]): Promise<void> => {
+  const input = wrapper.find('input[aria-label="Выбрать фотографии"]')
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
+  await input.trigger('change')
+}
 
 const globalStubs = {
   DialogRoot: { template: '<div><slot /></div>' },
@@ -31,8 +51,19 @@ function factory() {
   })
 }
 
+beforeEach(() => {
+  vi.clearAllMocks()
+  if (typeof URL.createObjectURL !== 'function') {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:preview') })
+  }
+  if (typeof URL.revokeObjectURL !== 'function') {
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+  }
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+})
+
 describe('ProductCreateDialog: символика баркодов', () => {
-  beforeEach(() => vi.clearAllMocks())
 
   it('offers a symbology selector with exactly one option', () => {
     const wrapper = factory()
@@ -73,5 +104,75 @@ describe('ProductCreateDialog: символика баркодов', () => {
       description: undefined,
       barcodes: [{ value: '4600000000001', type: 'EAN13', isDefault: false }],
     })
+  })
+})
+
+describe('ProductCreateDialog: фотографии', () => {
+  beforeEach(() => {
+    createApi.mockResolvedValue({ id: 'product-1', code: 'P-000001' })
+    uploadPhotoApi.mockResolvedValue({ photos: [] })
+  })
+
+  it('shows a preview after selecting a valid image', async () => {
+    const wrapper = factory()
+
+    await selectFiles(wrapper, [photoFile()])
+
+    expect(wrapper.find('img[src="blob:preview"]').exists()).toBe(true)
+  })
+
+  it('rejects a non-image file on the client', async () => {
+    const wrapper = factory()
+
+    await selectFiles(wrapper, [photoFile('notes.txt', 'text/plain')])
+
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining('JPEG, PNG и WebP'))
+    expect(wrapper.find('img[src="blob:preview"]').exists()).toBe(false)
+  })
+
+  it('creates the product and uploads the selected photos', async () => {
+    const wrapper = factory()
+    const file = photoFile('photo.png')
+
+    await selectFiles(wrapper, [file])
+    await wrapper.find('#create-sku').setValue('SKU-001')
+    await wrapper.find('#create-name').setValue('Товар')
+
+    const createButton = wrapper.findAll('button').find(button => button.text() === 'Создать')
+    await createButton!.trigger('click')
+    await flushPromises()
+
+    expect(createApi).toHaveBeenCalledOnce()
+    expect(uploadPhotoApi).toHaveBeenCalledWith('product-1', file)
+    expect(wrapper.emitted('created')).toEqual([[]])
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
+  })
+
+  it('keeps the dialog open and retries failed uploads without recreating the product', async () => {
+    uploadPhotoApi
+      .mockRejectedValueOnce(new Error('upload failed'))
+      .mockResolvedValueOnce({ photos: [] })
+    const wrapper = factory()
+
+    await selectFiles(wrapper, [photoFile('photo.png')])
+    await wrapper.find('#create-sku').setValue('SKU-001')
+    await wrapper.find('#create-name').setValue('Товар')
+
+    const createButton = wrapper.findAll('button').find(button => button.text() === 'Создать')
+    await createButton!.trigger('click')
+    await flushPromises()
+
+    expect(createApi).toHaveBeenCalledOnce()
+    expect(uploadPhotoApi).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain('Товар создан, но часть фотографий не загружена')
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+
+    const retryButton = wrapper.findAll('button').find(button => button.text().includes('Повторить загрузку'))
+    await retryButton!.trigger('click')
+    await flushPromises()
+
+    expect(createApi).toHaveBeenCalledOnce()
+    expect(uploadPhotoApi).toHaveBeenCalledTimes(2)
+    expect(wrapper.emitted('update:open')).toEqual([[false]])
   })
 })

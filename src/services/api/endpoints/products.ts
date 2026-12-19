@@ -1,4 +1,4 @@
-import { axiosInstance } from '../client'
+import { axiosInstance, HEAVY_API_TIMEOUT_MS } from '../client'
 import { requireItems, requireObject } from '../responseShape'
 import type {
   ProductStatus,
@@ -7,6 +7,7 @@ import type {
   GetProductResponse,
   GetProductChannelLinksResponse,
   ProductDeletionStatusResponse,
+  ProductPhotosResponse,
 } from '@/types/products'
 import type {
   CreateProductRequest,
@@ -90,6 +91,35 @@ export const catalogProductsApi = {
 
   update: async (id: string, data: UpdateProductRequest): Promise<void> => {
     await axiosInstance.put(`/api/catalogs/products/${id}`, data)
+  },
+
+  uploadPhoto: async (id: string, file: File): Promise<ProductPhotosResponse> => {
+    const formData = new FormData()
+    formData.append('file', file)
+    const response = await axiosInstance.post<ProductPhotosResponse>(
+      `/api/catalogs/products/${id}/photos`,
+      formData,
+      {
+        timeout: HEAVY_API_TIMEOUT_MS,
+        headers: { 'Content-Type': 'multipart/form-data' },
+      },
+    )
+    return requireObject<ProductPhotosResponse>(response.data, 'загрузка фотографии товара')
+  },
+
+  deletePhoto: async (id: string, groupId: string): Promise<ProductPhotosResponse> => {
+    const response = await axiosInstance.delete<ProductPhotosResponse>(
+      `/api/catalogs/products/${id}/photos/${groupId}`,
+    )
+    return requireObject<ProductPhotosResponse>(response.data, 'удаление фотографии товара')
+  },
+
+  reorderPhotos: async (id: string, groupIds: string[]): Promise<ProductPhotosResponse> => {
+    const response = await axiosInstance.put<ProductPhotosResponse>(
+      `/api/catalogs/products/${id}/photos/order`,
+      { groupIds },
+    )
+    return requireObject<ProductPhotosResponse>(response.data, 'изменение порядка фотографий товара')
   },
 
   archive: async (id: string): Promise<void> => {

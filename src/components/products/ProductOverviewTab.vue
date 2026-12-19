@@ -13,15 +13,16 @@ import { extractErrorMessage } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useDraftSection } from '@/composables/usePageDraft'
 import { removeBarcodeRow, stripBarcodeRowKey, toBarcodeRow, toBarcodeRows } from '@/utils/barcodeRows'
+import { validatePhotoFiles } from '@/utils/productPhotos'
 import type { BarcodeRow } from '@/utils/barcodeRows'
-import type { GetProductResponse, UpdateProductRequest, PackingUnit } from '@/types/products'
+import type { GetProductResponse, ProductPhoto, UpdateProductRequest, PackingUnit } from '@/types/products'
 
 const props = defineProps<{
   productId: string
   product: GetProductResponse
 }>()
 
-type SavedPatch = Pick<GetProductResponse, 'sku' | 'name' | 'description' | 'barcodes' | 'packingUnit'>
+type SavedPatch = Partial<Pick<GetProductResponse, 'sku' | 'name' | 'description' | 'barcodes' | 'packingUnit' | 'photos'>>
 
 const emit = defineEmits<{
   saved: [patch: SavedPatch]
@@ -83,6 +84,89 @@ const formSnapshot = (): string =>
       weightKg: packingValue(form.value.packingUnit.weightKg),
     },
   })
+
+const photos = ref<ProductPhoto[]>([])
+const isPhotoBusy = ref<boolean>(false)
+
+watch(() => props.product.photos, (next: ProductPhoto[] | undefined) => {
+  photos.value = [...(next ?? [])]
+}, { immediate: true })
+
+const countPhotoGroups = (list: ProductPhoto[]): number =>
+  new Set(list.filter(photo => photo.sizeVariant === 'large').map(photo => photo.groupId)).size
+
+const handlePhotosSelected = async (files: File[]): Promise<void> => {
+  if (!canWrite.value) {
+    return
+  }
+
+  const { valid, errors } = validatePhotoFiles(files, countPhotoGroups(photos.value))
+
+  if (errors.length > 0) {
+    toast.error(errors[0])
+  }
+
+  if (valid.length === 0) {
+    return
+  }
+
+  isPhotoBusy.value = true
+
+  try {
+    let latest: ProductPhoto[] = photos.value
+
+    for (const file of valid) {
+      const response = await catalogProductsApi.uploadPhoto(props.productId, file)
+      latest = response.photos
+      photos.value = latest
+    }
+
+    toast.success('Фотографии добавлены')
+    emit('saved', { photos: latest })
+  } catch (error: unknown) {
+    toast.error(extractErrorMessage(error, 'Не удалось загрузить фотографию'))
+  } finally {
+    isPhotoBusy.value = false
+  }
+}
+
+const handlePhotoRemove = async (groupId: string): Promise<void> => {
+  if (!canWrite.value) {
+    return
+  }
+
+  isPhotoBusy.value = true
+
+  try {
+    const response = await catalogProductsApi.deletePhoto(props.productId, groupId)
+    photos.value = response.photos
+    toast.success('Фотография удалена')
+    emit('saved', { photos: response.photos })
+  } catch (error: unknown) {
+    toast.error(extractErrorMessage(error, 'Не удалось удалить фотографию'))
+  } finally {
+    isPhotoBusy.value = false
+  }
+}
+
+const handlePhotoReorder = async (groupIds: string[]): Promise<void> => {
+  if (!canWrite.value || isPhotoBusy.value) {
+    return
+  }
+
+  isPhotoBusy.value = true
+
+  try {
+    const response = await catalogProductsApi.reorderPhotos(props.productId, groupIds)
+    photos.value = response.photos
+    toast.success('Порядок фотографий сохранён')
+    emit('saved', { photos: response.photos })
+  } catch (error: unknown) {
+    toast.error(extractErrorMessage(error, 'Не удалось изменить порядок фотографий'))
+  } finally {
+    isPhotoBusy.value = false
+  }
+}
 
 const hasUnsavedChanges = computed<boolean>(() => {
   // До загрузки товара снимок пуст: считать незаполненную форму изменённой нельзя.
@@ -207,8 +291,13 @@ useDraftSection({
   <div class="product-layout">
     <div class="product-photos">
       <ProductPhotoGallery
-        :photos="product.photos ?? []"
+        :photos="photos"
         :product-id="productId"
+        :editable="canWrite"
+        :busy="isPhotoBusy"
+        @files-selected="handlePhotosSelected"
+        @remove="handlePhotoRemove"
+        @reorder="handlePhotoReorder"
       />
     </div>
 

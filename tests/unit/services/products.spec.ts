@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 vi.mock('@/services/api/client', () => ({
+  HEAVY_API_TIMEOUT_MS: 60000,
   axiosInstance: {
     get: vi.fn(),
     post: vi.fn(),
@@ -16,6 +17,9 @@ import type { GetProductsResponse } from '@/types/products'
 
 const ax = axiosInstance as unknown as {
   get: ReturnType<typeof vi.fn>
+  post: ReturnType<typeof vi.fn>
+  put: ReturnType<typeof vi.fn>
+  delete: ReturnType<typeof vi.fn>
 }
 
 const emptyResponse: GetProductsResponse = { items: [] }
@@ -94,5 +98,46 @@ describe('catalogProductsApi.getAll — поиск в query', () => {
       includeCounts: false,
       search: 'SKU-42',
     })
+  })
+})
+
+describe('catalogProductsApi — фотографии товара', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    ax.post.mockResolvedValue({ data: { photos: [] } })
+    ax.put.mockResolvedValue({ data: { photos: [] } })
+    ax.delete.mockResolvedValue({ data: { photos: [] } })
+  })
+
+  it('uploadPhoto sends multipart FormData and uses the heavy timeout', async () => {
+    const file = new File(['x'], 'photo.png', { type: 'image/png' })
+
+    await catalogProductsApi.uploadPhoto('product-1', file)
+
+    expect(ax.post).toHaveBeenCalledWith(
+      '/api/catalogs/products/product-1/photos',
+      expect.any(FormData),
+      expect.objectContaining({
+        timeout: 60000,
+        headers: { 'Content-Type': 'multipart/form-data' },
+      }),
+    )
+    const formData = ax.post.mock.calls[0][1] as FormData
+    expect(formData.get('file')).toBe(file)
+  })
+
+  it('deletePhoto addresses the logical photo by groupId', async () => {
+    await catalogProductsApi.deletePhoto('product-1', 'group-1')
+
+    expect(ax.delete).toHaveBeenCalledWith('/api/catalogs/products/product-1/photos/group-1')
+  })
+
+  it('reorderPhotos sends the full ordered list of group ids', async () => {
+    await catalogProductsApi.reorderPhotos('product-1', ['group-2', 'group-1'])
+
+    expect(ax.put).toHaveBeenCalledWith(
+      '/api/catalogs/products/product-1/photos/order',
+      { groupIds: ['group-2', 'group-1'] },
+    )
   })
 })

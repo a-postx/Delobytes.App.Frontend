@@ -1,16 +1,30 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onBeforeUnmount } from 'vue'
-import { ChevronLeft, ChevronRight, X, ZoomIn, ImageOff, Images } from 'lucide-vue-next'
+import { ChevronLeft, ChevronRight, Plus, Star, X, ZoomIn, ImageOff, Images } from 'lucide-vue-next'
+import { Button } from '@/components/ui/button'
+import { MAX_PRODUCT_PHOTOS, PHOTO_ACCEPT_ATTRIBUTE } from '@/utils/productPhotos'
 import type { ProductPhoto } from '@/types/products'
 
 interface Props {
   photos: ProductPhoto[]
   maxVisibleTiles?: number
+  editable?: boolean
+  busy?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   maxVisibleTiles: 5,
+  editable: false,
+  busy: false,
 })
+
+const emit = defineEmits<{
+  'files-selected': [files: File[]]
+  'remove': [groupId: string]
+  'reorder': [groupIds: string[]]
+}>()
+
+const fileInputEl = ref<HTMLInputElement | null>(null)
 
 const lightboxOpen = ref<boolean>(false)
 const activeIndex = ref<number>(0)
@@ -123,6 +137,56 @@ onBeforeUnmount(unlockScroll)
 const handleImageError = (photoId: string): void => {
   loadErrors.value = new Set([...loadErrors.value, photoId])
 }
+
+const photoGroupIds = computed<string[]>(() => largePhotos.value.map(photo => photo.groupId))
+
+const canAddMore = computed<boolean>(() =>
+  photoGroupIds.value.length < MAX_PRODUCT_PHOTOS && !props.busy
+)
+
+const openFilePicker = (): void => {
+  if (!canAddMore.value) {
+    return
+  }
+
+  fileInputEl.value?.click()
+}
+
+const handleFileChange = (event: Event): void => {
+  const input = event.target as HTMLInputElement
+  const files = Array.from(input.files ?? [])
+
+  if (files.length > 0) {
+    emit('files-selected', files)
+  }
+
+  input.value = ''
+}
+
+const movePhoto = (index: number, delta: number): void => {
+  const target = index + delta
+  const ids = [...photoGroupIds.value]
+
+  if (target < 0 || target >= ids.length) {
+    return
+  }
+
+  const moved = ids[index]
+  ids[index] = ids[target]
+  ids[target] = moved
+  emit('reorder', ids)
+}
+
+const makeMain = (index: number): void => {
+  if (index <= 0 || index >= photoGroupIds.value.length) {
+    return
+  }
+
+  const ids = [...photoGroupIds.value]
+  const [selected] = ids.splice(index, 1)
+  ids.unshift(selected)
+  emit('reorder', ids)
+}
 </script>
 
 <template>
@@ -130,70 +194,146 @@ const handleImageError = (photoId: string): void => {
     v-if="largePhotos.length > 0"
     class="photo-gallery"
   >
-    <button
-      v-if="mainPhoto"
-      class="photo-main"
-      type="button"
-      aria-label="Просмотр главного фото"
-      @click.stop="openLightbox(0)"
-    >
-      <div
-        v-if="loadErrors.has(mainPhoto.id)"
-        class="photo-error"
-      >
-        <ImageOff class="size-6 text-muted-foreground" />
-      </div>
-      <template v-else>
-        <img
-          :src="mainPhoto.url"
-          :alt="`Фото ${mainPhoto.displayOrder}`"
-          class="photo-img"
-          loading="eager"
-          @error="handleImageError(mainPhoto.id)"
-        >
-        <div
-          class="photo-overlay"
-          aria-hidden="true"
-        >
-          <ZoomIn class="size-5" />
-        </div>
-      </template>
-    </button>
-
     <div
-      v-if="visibleRestPhotos.length > 0 || remainingCount > 0"
-      class="photo-grid"
+      v-if="mainPhoto"
+      class="photo-main-shell"
     >
       <button
-        v-for="(photo, idx) in visibleRestPhotos"
-        :key="photo.id"
-        class="photo-tile"
+        class="photo-main"
         type="button"
-        :aria-label="`Просмотр фото ${photo.displayOrder}`"
-        @click.stop="openLightbox(idx + 1)"
+        aria-label="Просмотр главного фото"
+        @click.stop="openLightbox(0)"
       >
         <div
-          v-if="loadErrors.has(photo.id)"
+          v-if="loadErrors.has(mainPhoto.id)"
           class="photo-error"
         >
-          <ImageOff class="size-4 text-muted-foreground" />
+          <ImageOff class="size-6 text-muted-foreground" />
         </div>
         <template v-else>
           <img
-            :src="photo.url"
-            :alt="`Фото ${photo.displayOrder}`"
+            :src="mainPhoto.url"
+            :alt="`Фото ${mainPhoto.displayOrder}`"
             class="photo-img"
-            loading="lazy"
-            @error="handleImageError(photo.id)"
+            loading="eager"
+            @error="handleImageError(mainPhoto.id)"
           >
           <div
             class="photo-overlay"
             aria-hidden="true"
           >
-            <ZoomIn class="size-3" />
+            <ZoomIn class="size-5" />
           </div>
         </template>
       </button>
+
+      <div
+        v-if="editable"
+        class="photo-edit-controls photo-edit-controls--main"
+      >
+        <button
+          v-if="largePhotos.length > 1"
+          class="photo-edit-btn"
+          type="button"
+          aria-label="Переместить фото вправо"
+          :disabled="busy"
+          @click.stop="movePhoto(0, 1)"
+        >
+          <ChevronRight class="size-3" />
+        </button>
+        <button
+          class="photo-edit-btn"
+          type="button"
+          aria-label="Удалить фото"
+          :disabled="busy"
+          @click.stop="emit('remove', mainPhoto.groupId)"
+        >
+          <X class="size-3" />
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="visibleRestPhotos.length > 0 || remainingCount > 0"
+      class="photo-grid"
+    >
+      <div
+        v-for="(photo, idx) in visibleRestPhotos"
+        :key="photo.groupId"
+        class="photo-tile-shell"
+      >
+        <button
+          class="photo-tile"
+          type="button"
+          :aria-label="`Просмотр фото ${photo.displayOrder}`"
+          @click.stop="openLightbox(idx + 1)"
+        >
+          <div
+            v-if="loadErrors.has(photo.id)"
+            class="photo-error"
+          >
+            <ImageOff class="size-4 text-muted-foreground" />
+          </div>
+          <template v-else>
+            <img
+              :src="photo.url"
+              :alt="`Фото ${photo.displayOrder}`"
+              class="photo-img"
+              loading="lazy"
+              @error="handleImageError(photo.id)"
+            >
+            <div
+              class="photo-overlay"
+              aria-hidden="true"
+            >
+              <ZoomIn class="size-3" />
+            </div>
+          </template>
+        </button>
+
+        <div
+          v-if="editable"
+          class="photo-edit-controls"
+        >
+          <button
+            class="photo-edit-btn"
+            type="button"
+            aria-label="Сделать главным"
+            :disabled="busy"
+            @click.stop="makeMain(idx + 1)"
+          >
+            <Star class="size-3" />
+          </button>
+          <button
+            class="photo-edit-btn"
+            type="button"
+            aria-label="Переместить фото влево"
+            :disabled="busy"
+            @click.stop="movePhoto(idx + 1, -1)"
+          >
+            <ChevronLeft class="size-3" />
+          </button>
+          <button
+            v-if="idx + 2 < largePhotos.length"
+            class="photo-edit-btn"
+            type="button"
+            aria-label="Переместить фото вправо"
+            :disabled="busy"
+            @click.stop="movePhoto(idx + 1, 1)"
+          >
+            <ChevronRight class="size-3" />
+          </button>
+          <button
+            class="photo-edit-btn photo-edit-btn--danger"
+            type="button"
+            aria-label="Удалить фото"
+            :disabled="busy"
+            @click.stop="emit('remove', photo.groupId)"
+          >
+            <X class="size-3" />
+          </button>
+        </div>
+      </div>
 
       <button
         v-if="remainingCount > 0"
@@ -207,6 +347,31 @@ const handleImageError = (photoId: string): void => {
           <span class="text-lg font-semibold">+{{ remainingCount }}</span>
         </div>
       </button>
+    </div>
+
+    <div
+      v-if="editable"
+      class="photo-add-row"
+    >
+      <input
+        ref="fileInputEl"
+        type="file"
+        :accept="PHOTO_ACCEPT_ATTRIBUTE"
+        multiple
+        class="photo-file-input"
+        aria-label="Выбрать фотографии"
+        @change="handleFileChange"
+      >
+      <Button
+        variant="outline"
+        size="sm"
+        class="w-full gap-2"
+        :disabled="!canAddMore"
+        @click="openFilePicker"
+      >
+        <Plus class="size-4" />
+        Добавить фото
+      </Button>
     </div>
 
     <Teleport to="body">
@@ -304,6 +469,27 @@ const handleImageError = (photoId: string): void => {
   >
     <ImageOff class="size-5 text-muted-foreground" />
     <span class="text-sm text-muted-foreground">Фотографии не загружены</span>
+    <template v-if="editable">
+      <input
+        ref="fileInputEl"
+        type="file"
+        :accept="PHOTO_ACCEPT_ATTRIBUTE"
+        multiple
+        class="photo-file-input"
+        aria-label="Выбрать фотографии"
+        @change="handleFileChange"
+      >
+      <Button
+        variant="outline"
+        size="sm"
+        class="gap-2"
+        :disabled="!canAddMore"
+        @click="openFilePicker"
+      >
+        <Plus class="size-4" />
+        Добавить фото
+      </Button>
+    </template>
   </div>
 </template>
 
@@ -313,6 +499,62 @@ const handleImageError = (photoId: string): void => {
   display: flex;
   flex-direction: column;
   gap: 6px;
+}
+
+.photo-main-shell,
+.photo-tile-shell {
+  position: relative;
+}
+
+.photo-main-shell .photo-main,
+.photo-tile-shell .photo-tile {
+  width: 100%;
+}
+
+.photo-edit-controls {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  z-index: 2;
+}
+
+.photo-edit-btn {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--background) / 0.9);
+  color: hsl(var(--foreground));
+  cursor: pointer;
+  padding: 0;
+}
+
+.photo-edit-btn:hover:not(:disabled) {
+  background: hsl(var(--muted));
+}
+
+.photo-edit-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.photo-edit-btn--danger:hover:not(:disabled) {
+  color: hsl(var(--destructive));
+}
+
+.photo-add-row {
+  margin-top: 2px;
+}
+
+.photo-file-input {
+  display: none;
 }
 
 .photo-main {

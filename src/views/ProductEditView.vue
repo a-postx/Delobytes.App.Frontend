@@ -30,7 +30,7 @@ import { provideDraftRegistry } from '@/composables/usePageDraft'
 
 type ProductTab = 'overview' | 'channels' | 'cost'
 
-type SavedPatch = Pick<GetProductResponse, 'sku' | 'name' | 'description' | 'barcodes' | 'packingUnit'>
+type SavedPatch = Partial<Pick<GetProductResponse, 'sku' | 'name' | 'description' | 'barcodes' | 'packingUnit' | 'photos'>>
 
 const PRODUCT_TABS: readonly ProductTab[] = ['overview', 'channels', 'cost']
 const DEFAULT_TAB: ProductTab = 'overview'

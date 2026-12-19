@@ -26,11 +26,18 @@ export interface PackingUnit {
 
 export interface ProductPhoto {
   id: string
+  /** Идентификатор логического фото, общий для его вариантов размера. */
+  groupId: string
   displayOrder: number
   sizeVariant: string
   url: string
   width?: number
   height?: number
+}
+
+/** Ответ эндпоинтов управления канонической галереей товара. */
+export interface ProductPhotosResponse {
+  photos: ProductPhoto[]
 }
 
 /** Баркод, который канал сообщает для своей карточки. Тип — тип канала, не символика. */
