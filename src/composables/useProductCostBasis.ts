@@ -17,6 +17,11 @@ export interface UseProductCostBasisOptions {
   todayIso: () => string
   canWrite: Readonly<Ref<boolean>>
   versions: Readonly<Ref<ProductDirectCostVersionDto[]>>
+  /**
+   * Режим, который показывается на исторической дате до появления первого источника.
+   * Это режим самой ранней записи истории товара; null — источников не было никогда.
+   */
+  historicalFallbackBasis?: Readonly<Ref<CostBasis | null>>
   /** Перечитывает расчёт, состав и версии после успешной записи. */
   reload: () => Promise<void>
   /** Состав для возврата к покомпонентному расчёту (из истории). */
@@ -72,10 +77,14 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     return cost.basis === 'DirectCost' || cost.totalCost > 0
   })
 
+  const hasMissingBom: ComputedRef<boolean> = computed<boolean>(
+    () => (options.cost.value?.warnings ?? []).some(warning => warning.type === 'MissingBom'),
+  )
+
   /**
    * Источник по умолчанию: у товара без себестоимости на сегодня сразу открывается ввод цифры.
-   * На прошлую дату нулевой итог означает «на эту дату данных нет», а не «у товара нет
-   * источника»: иначе просмотр истории самовольно показывал бы режим одной цифры.
+   * На прошлую дату без действующего источника показывается режим самой ранней записи истории:
+   * до первой записи товар ещё не имел источника, но переключать режим вглубь истории нельзя.
    */
   const defaultDraftBasis = (): CostBasis => {
     const cost: ProductCostResponse | null = options.cost.value
@@ -86,6 +95,9 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
       return 'DirectCost'
     }
     if (!isToday.value) {
+      if (hasMissingBom.value) {
+        return options.historicalFallbackBasis?.value ?? 'Components'
+      }
       return 'Components'
     }
     return hasCostSource.value ? 'Components' : 'DirectCost'
@@ -116,12 +128,20 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
   )
 
   /** Сумма, которая сейчас записана: цифра в режиме цифры, иначе итог по составу. */
-  const savedAmount = (): number => {
+  const savedAmount = (basis: CostBasis = draftBasis.value): number => {
     const cost: ProductCostResponse | null = options.cost.value
     if (cost === null) {
       return 0
     }
-    return cost.basis === 'DirectCost' ? cost.directCost : cost.totalCost
+    if (cost.basis === 'DirectCost') {
+      return cost.directCost
+    }
+    // До появления первой цифры на прошлой дате показывать нечего: итог по составу здесь
+    // относится к другому режиму и не должен подставляться в поле единой себестоимости.
+    if (!isToday.value && basis === 'DirectCost') {
+      return 0
+    }
+    return cost.totalCost
   }
 
   const isDirty: ComputedRef<boolean> = computed<boolean>(() => {
@@ -177,7 +197,8 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
    * смена даты расчёта) поля показывают то, что действительно записано.
    */
   const syncFromCost = (): void => {
-    payloadReset(defaultDraftBasis(), amountInputText(savedAmount()))
+    const nextBasis: CostBasis = defaultDraftBasis()
+    payloadReset(nextBasis, amountInputText(savedAmount(nextBasis)))
   }
 
   const payloadReset = (basis: CostBasis, amount: string): void => {
@@ -188,6 +209,15 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
 
   watch(options.cost, syncFromCost, { immediate: true })
   watch(options.asOfDate, syncFromCost)
+
+  const historicalFallbackBasis = options.historicalFallbackBasis
+  if (historicalFallbackBasis) {
+    watch(historicalFallbackBasis, () => {
+      if (!isToday.value) {
+        syncFromCost()
+      }
+    })
+  }
 
   const requestBasis = (next: CostBasis): void => {
     if (!isEditable.value || next === draftBasis.value) {

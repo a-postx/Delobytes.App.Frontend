@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import type { Ref } from 'vue'
 
 vi.mock('@/services/api', () => ({
@@ -8,7 +8,7 @@ vi.mock('@/services/api', () => ({
 
 import { productCostApi } from '@/services/api'
 import { useProductCostBasis } from '@/composables/useProductCostBasis'
-import type { ProductCostResponse, ProductDirectCostVersionDto, SetProductCostBasisItem } from '@/types/bom'
+import type { CostBasis, ProductCostResponse, ProductDirectCostVersionDto, SetProductCostBasisItem } from '@/types/bom'
 
 const setBasis = vi.mocked(productCostApi.setBasis)
 
@@ -69,6 +69,7 @@ interface SetupOptions {
   asOf?: string
   canWrite?: boolean
   versions?: ProductDirectCostVersionDto[]
+  fallback?: CostBasis | null
   lines?: SetProductCostBasisItem[]
 }
 
@@ -76,6 +77,7 @@ function setup(options: SetupOptions = {}) {
   const cost: Ref<ProductCostResponse | null> = ref<ProductCostResponse | null>(options.cost ?? compositionCost())
   const asOfDate: Ref<string> = ref<string>(options.asOf ?? TODAY)
   const versions: Ref<ProductDirectCostVersionDto[]> = ref<ProductDirectCostVersionDto[]>(options.versions ?? [])
+  const fallback: Ref<CostBasis | null> = ref<CostBasis | null>(options.fallback ?? null)
   const canWrite: Ref<boolean> = ref<boolean>(options.canWrite ?? true)
   const reload = vi.fn(async (): Promise<void> => undefined)
   const loadCompositionForReturn = vi.fn(
@@ -90,13 +92,14 @@ function setup(options: SetupOptions = {}) {
     todayIso: (): string => TODAY,
     canWrite,
     versions,
+    historicalFallbackBasis: fallback,
     reload,
     loadCompositionForReturn,
     formatMoney: (value: number): string => `${value.toFixed(2)} ₽`,
     notify,
   })
 
-  return { basis, cost, asOfDate, versions, canWrite, reload, loadCompositionForReturn, notify }
+  return { basis, cost, asOfDate, versions, fallback, canWrite, reload, loadCompositionForReturn, notify }
 }
 
 describe('useProductCostBasis — черновик переключения', () => {
@@ -239,6 +242,48 @@ describe('useProductCostBasis — черновик переключения', ()
 
     expect(basis.draftBasis.value).toBe('Components')
     expect(basis.isDirectCostMode.value).toBe(false)
+  })
+
+  it('до первой записи истории следует первому заданному режиму и не подставляет чужой итог', () => {
+    const beforeDirect: ProductCostResponse = {
+      ...withoutSource(),
+      laborCost: 400,
+      totalCost: 400,
+      warnings: [{ type: 'MissingBom', message: 'Состав товара не определён.' }],
+    }
+    const { basis } = setup({
+      cost: beforeDirect,
+      asOf: '2026-03-10',
+      fallback: 'DirectCost',
+    })
+
+    expect(basis.draftBasis.value).toBe('DirectCost')
+    expect(basis.amountText.value).toBe('')
+  })
+
+  it('подхватывает первый режим, когда история догрузилась после расчёта', async () => {
+    const { basis, fallback } = setup({ cost: withoutSource(), asOf: '2026-03-10' })
+
+    expect(basis.draftBasis.value).toBe('Components')
+    fallback.value = 'DirectCost'
+    await nextTick()
+
+    expect(basis.draftBasis.value).toBe('DirectCost')
+    expect(basis.amountText.value).toBe('')
+  })
+
+  it('действующий состав на дату важнее первого режима', () => {
+    const withComposition: ProductCostResponse = {
+      ...compositionCost(),
+      warnings: [],
+    }
+    const { basis } = setup({
+      cost: withComposition,
+      asOf: '2026-03-10',
+      fallback: 'DirectCost',
+    })
+
+    expect(basis.draftBasis.value).toBe('Components')
   })
 
   it('в прошлой дате не даёт переключать источник и не показывает черновик', () => {

@@ -2,6 +2,7 @@
 import type { BomLineItem, ProductDirectCostVersionDto } from '@/types/bom'
 import {
   compositionAt,
+  firstAssignedBasis,
   formatAmountInput,
   hasBasisConflict,
   parseAmountInput,
@@ -144,6 +145,30 @@ describe('hasBasisConflict', () => {
   it('не реагирует на прочие предупреждения', () => {
     expect(hasBasisConflict([{ type: 'MissingComponentPrice', message: '' }])).toBe(false)
     expect(hasBasisConflict([])).toBe(false)
+  })
+})
+
+describe('firstAssignedBasis', () => {
+  it('возвращает режим самой ранней записи, а не последующий', () => {
+    expect(firstAssignedBasis(
+      [version('v1', 900, '2026-06-01', null)],
+      [bomLine('a', 'c1', 2, '2026-05-01', '2026-06-01')],
+    )).toBe('Components')
+    expect(firstAssignedBasis(
+      [version('v1', 900, '2026-05-01', '2026-06-01')],
+      [bomLine('a', 'c1', 2, '2026-06-01', null)],
+    )).toBe('DirectCost')
+  })
+
+  it('возвращает null, если источников не было никогда', () => {
+    expect(firstAssignedBasis([], [])).toBeNull()
+  })
+
+  it('не считает пустой интервал записи заданным режимом', () => {
+    expect(firstAssignedBasis(
+      [version('v-empty', 900, '2026-05-01', '2026-05-01')],
+      [bomLine('a', 'c1', 2, '2026-06-01', null)],
+    )).toBe('Components')
   })
 })
 

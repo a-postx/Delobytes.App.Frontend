@@ -909,8 +909,7 @@ describe('ProductBomEditor — просмотр истории', () => {
 
     expect(costGet).toHaveBeenLastCalledWith('p1', '2024-07-01', expect.any(AbortSignal))
     expect(bomHistoryGet).toHaveBeenCalledTimes(1)
-    expect(wrapper.text()).toContain('Просмотр на 01.07.2024')
-    expect(wrapper.text()).toContain('доступны только для чтения')
+    expect(wrapper.text()).toContain('Данные на 01.07.2024 - доступны только для чтения.')
     expect(basisButtons(wrapper).every(button => button.attributes('disabled') !== undefined)).toBe(true)
     expect(wrapper.findAll('tbody tr input[type="number"]')).toHaveLength(0)
     expect(buttonsWithText(wrapper, 'Добавить компонент')).toHaveLength(0)
@@ -921,7 +920,7 @@ describe('ProductBomEditor — просмотр истории', () => {
     await flushPromises()
 
     expect((wrapper.get('#cost-as-of').element as HTMLInputElement).value).toBe(today)
-    expect(wrapper.text()).not.toContain('Просмотр на 01.07.2024')
+    expect(wrapper.text()).not.toContain('Данные на 01.07.2024')
     expect(draft.isDirty.value).toBe(false)
   })
 
@@ -1018,6 +1017,192 @@ describe('ProductBomEditor — просмотр истории', () => {
     expect(wrapper.text()).not.toContain('Полная себестоимость одной единицы')
   })
 
+  it('до первой записи истории следует первому режиму: цифра -> состав -> пустая дата показывает цифру', async () => {
+    const directVersion = {
+      id: 'v1',
+      amountPerUnit: 900,
+      validFrom: '2024-05-01',
+      validTo: '2024-06-01',
+      createdAt: '2024-05-01T00:00:00Z',
+    }
+    const compositionLine = {
+      id: 'l1',
+      productId: 'p1',
+      componentId: 'c1',
+      quantity: 2,
+      validFrom: '2024-06-01',
+      validTo: null,
+      createdAt: '2024-06-01',
+      component: { id: 'c1', name: 'Ткань', unit: 'Piece', category: 'Material' },
+    }
+    const directResponse = {
+      ...COST,
+      basis: 'DirectCost',
+      directCost: 900,
+      materialCost: 0,
+      logisticsCost: 0,
+      packagingCost: 0,
+      laborCost: 0,
+      totalCost: 900,
+      lines: [],
+      warnings: [],
+    }
+    const componentsResponse = {
+      ...COMPONENT_COST,
+      materialCost: 100,
+      totalCost: 560,
+      isComplete: true,
+      lines: [
+        {
+          componentId: 'c1',
+          componentName: 'Ткань',
+          category: 'Material',
+          quantity: 2,
+          pricePerUnit: 50,
+          lineTotal: 100,
+        },
+      ],
+      warnings: [],
+    }
+    const emptyResponse = {
+      ...COMPONENT_COST,
+      materialCost: 0,
+      logisticsCost: 0,
+      packagingCost: 0,
+      laborCost: 400,
+      totalCost: 400,
+      isComplete: false,
+      lines: [],
+      warnings: [
+        { type: 'MissingBom', message: 'Состав товара не определён на дату.' },
+        { type: 'MissingWorkRate', message: 'Норма выработки не задана на дату.' },
+      ],
+    }
+    bomHistoryGet.mockResolvedValue({ items: [compositionLine] })
+    versionsGet.mockResolvedValue({ items: [directVersion] })
+    costGet.mockImplementation((_productId, asOf) => {
+      if (asOf === '2024-05-15') {
+        return Promise.resolve(directResponse)
+      }
+      if (asOf === '2024-04-15') {
+        return Promise.resolve(emptyResponse)
+      }
+      return Promise.resolve(componentsResponse)
+    })
+
+    const { wrapper } = await mountEditor()
+    const dateInput = wrapper.get('#cost-as-of')
+
+    await dateInput.setValue('2024-05-15')
+    await flushPromises()
+    expect(pressedBasis(wrapper)).toContain('Одной цифрой')
+    expect((wrapper.get('#direct-cost-amount').element as HTMLInputElement).value).toBe('900,00')
+
+    await wrapper.get('#cost-as-of').setValue('2024-06-15')
+    await flushPromises()
+    expect(pressedBasis(wrapper)).toContain('По составу')
+    expect(wrapper.find('#direct-cost-amount').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Ткань')
+
+    await wrapper.get('#cost-as-of').setValue('2024-04-15')
+    await flushPromises()
+    expect(pressedBasis(wrapper)).toContain('Одной цифрой')
+    const amountInput = wrapper.get('#direct-cost-amount')
+    expect((amountInput.element as HTMLInputElement).value).toBe('')
+    expect(amountInput.attributes('disabled')).toBeDefined()
+    expect(wrapper.text()).toContain('На 15.04.2024 себестоимость не задана')
+    expect(wrapper.text()).not.toContain('400')
+  })
+
+  it('до первой записи истории следует первому режиму: состав -> цифра, до начала остаётся состав', async () => {
+    const compositionLine = {
+      id: 'l1',
+      productId: 'p1',
+      componentId: 'c1',
+      quantity: 2,
+      validFrom: '2024-05-01',
+      validTo: '2024-06-01',
+      createdAt: '2024-05-01',
+      component: { id: 'c1', name: 'Ткань', unit: 'Piece', category: 'Material' },
+    }
+    const directVersion = {
+      id: 'v1',
+      amountPerUnit: 900,
+      validFrom: '2024-06-01',
+      validTo: null,
+      createdAt: '2024-06-01T00:00:00Z',
+    }
+    const directResponse = {
+      ...COST,
+      basis: 'DirectCost',
+      directCost: 900,
+      materialCost: 0,
+      logisticsCost: 0,
+      packagingCost: 0,
+      laborCost: 0,
+      totalCost: 900,
+      lines: [],
+      warnings: [],
+    }
+    const componentsResponse = {
+      ...COMPONENT_COST,
+      materialCost: 100,
+      totalCost: 500,
+      isComplete: true,
+      lines: [
+        {
+          componentId: 'c1',
+          componentName: 'Ткань',
+          category: 'Material',
+          quantity: 2,
+          pricePerUnit: 50,
+          lineTotal: 100,
+        },
+      ],
+      warnings: [],
+    }
+    const emptyResponse = {
+      ...COMPONENT_COST,
+      materialCost: 0,
+      logisticsCost: 0,
+      packagingCost: 0,
+      laborCost: 400,
+      totalCost: 400,
+      isComplete: false,
+      lines: [],
+      warnings: [{ type: 'MissingBom', message: 'Состав товара не определён на дату.' }],
+    }
+    bomHistoryGet.mockResolvedValue({ items: [compositionLine] })
+    versionsGet.mockResolvedValue({ items: [directVersion] })
+    costGet.mockImplementation((_productId, asOf) => {
+      if (asOf === '2024-06-15') {
+        return Promise.resolve(directResponse)
+      }
+      if (asOf === '2024-04-15') {
+        return Promise.resolve(emptyResponse)
+      }
+      return Promise.resolve(componentsResponse)
+    })
+
+    const { wrapper } = await mountEditor()
+
+    await wrapper.get('#cost-as-of').setValue('2024-04-15')
+    await flushPromises()
+    expect(pressedBasis(wrapper)).toContain('По составу')
+    expect(wrapper.find('#direct-cost-amount').exists()).toBe(false)
+    expect(wrapper.text()).toContain('На 15.04.2024 состав товара не действовал')
+
+    await wrapper.get('#cost-as-of').setValue('2024-05-15')
+    await flushPromises()
+    expect(pressedBasis(wrapper)).toContain('По составу')
+    expect(wrapper.text()).toContain('Ткань')
+
+    await wrapper.get('#cost-as-of').setValue('2024-06-15')
+    await flushPromises()
+    expect(pressedBasis(wrapper)).toContain('Одной цифрой')
+    expect((wrapper.get('#direct-cost-amount').element as HTMLInputElement).value).toBe('900,00')
+  })
+
   it('в прямой режиме на прошлую дату поле суммы заблокировано и не показывает ноль как прошлое значение', async () => {
     versionsGet.mockResolvedValue({
       items: [
@@ -1048,12 +1233,56 @@ describe('ProductBomEditor — просмотр истории', () => {
     await flushPromises()
 
     expect(pressedBasis(wrapper)).toContain('Одной цифрой')
-    expect(wrapper.text()).toContain('Просмотр на 01.05.2024')
+    expect(wrapper.text()).toContain('Данные на 01.05.2024 - доступны только для чтения.')
     const amountInput = wrapper.get('#direct-cost-amount')
     expect(amountInput.attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('прошлой версии нет')
     expect(wrapper.text()).not.toContain('0,00 ₽')
     expect(basisButtons(wrapper).every(button => button.attributes('disabled') !== undefined)).toBe(true)
+  })
+
+  it('не допускает пустую дату при очистке поля и оставляет прежний расчёт', async () => {
+    const { wrapper } = await mountEditor()
+    const dateInput = wrapper.get('#cost-as-of')
+    const today: string = (dateInput.element as HTMLInputElement).value
+    const callsBefore: number = costGet.mock.calls.length
+
+    await dateInput.setValue('')
+    await flushPromises()
+
+    expect((wrapper.get('#cost-as-of').element as HTMLInputElement).value).toBe(today)
+    expect(costGet.mock.calls.length).toBe(callsBefore)
+    expect(bomHistoryGet).not.toHaveBeenCalled()
+    expect(wrapper.text()).not.toContain('доступны только для чтения')
+  })
+
+  it('не допускает пустую дату в историческом режиме и не сбрасывает выбранную дату', async () => {
+    const { wrapper } = await mountEditor()
+    await wrapper.get('#cost-as-of').setValue('2024-07-01')
+    await flushPromises()
+    const callsAfterDate: number = costGet.mock.calls.length
+
+    await wrapper.get('#cost-as-of').setValue('')
+    await flushPromises()
+
+    expect((wrapper.get('#cost-as-of').element as HTMLInputElement).value).toBe('2024-07-01')
+    expect(costGet.mock.calls.length).toBe(callsAfterDate)
+    expect(wrapper.text()).toContain('Данные на 01.07.2024 - доступны только для чтения.')
+  })
+
+  it('переиспользует загруженную историю при смене одной прошлой даты на другую', async () => {
+    const { wrapper } = await mountEditor()
+
+    await wrapper.get('#cost-as-of').setValue('2024-07-01')
+    await flushPromises()
+    expect(bomHistoryGet).toHaveBeenCalledTimes(1)
+    const callsAfterFirst: number = costGet.mock.calls.length
+
+    await wrapper.get('#cost-as-of').setValue('2024-08-01')
+    await flushPromises()
+
+    expect(costGet.mock.calls.length).toBe(callsAfterFirst + 1)
+    expect(bomHistoryGet).toHaveBeenCalledTimes(1)
   })
 
   it('скрывает черновик сегодняшнего состава на время просмотра истории и возвращает его при возврате', async () => {

@@ -23,6 +23,7 @@ import { toast } from 'vue-sonner'
 import { bomApi, productCostApi } from '@/services/api'
 import type {
   BomLineItem,
+  CostBasis,
   ProductCostResponse,
   CostWarningType,
   CostLineDto,
@@ -40,7 +41,7 @@ import { useBomCostPreview } from '@/composables/useBomCostPreview'
 import { useProductCostBasis } from '@/composables/useProductCostBasis'
 import { useProductBomRows } from '@/composables/useProductBomRows'
 import type { EditableBomRow } from '@/composables/useProductBomRows'
-import { compositionAt, pickLatestCompositionLines } from '@/utils/costBasis'
+import { compositionAt, firstAssignedBasis, pickLatestCompositionLines } from '@/utils/costBasis'
 import { formatIsoDateOnly } from '@/utils/format'
 import { deltaPresentation, roundMoney } from '@/utils/bomPresentation'
 import type { ComponentDisplayInfo } from '@/utils/bomPresentation'
@@ -119,6 +120,21 @@ const returnToToday = (): void => {
   asOfDate.value = today()
 }
 
+/**
+ * Нативный date-input умеет очищать значение кнопкой «Очистить». Пустая дата ломает и расчёт,
+ * и исторический режим, поэтому такой ввод игнорируется, а поле пересоздаётся с прежней датой.
+ */
+const dateInputKey = ref<number>(0)
+
+const onAsOfDateInput = (value: string | number): void => {
+  const next: string = String(value)
+  if (next === '') {
+    dateInputKey.value += 1
+    return
+  }
+  asOfDate.value = next
+}
+
 // ---------- Сохранение ----------
 
 const handleSaveBom = async (): Promise<boolean> => {
@@ -139,6 +155,7 @@ const handleSaveBom = async (): Promise<boolean> => {
 
   try {
     await bomApi.upsert(props.productId, { lines: draftLines.value })
+    invalidateHistory()
     toast.success('Состав товара сохранён')
     await Promise.all([loadBom(), loadCost()])
     resetPreview()
@@ -192,17 +209,29 @@ const bomHistory = ref<BomLineItem[]>([])
 const isLoadingHistory = ref<boolean>(false)
 const historyLoadError = ref<string | null>(null)
 let historyRequestSeq = 0
+let historyLoadedProductId: string | null = null
 
-const loadHistory = async (): Promise<void> => {
+const loadHistory = async (force: boolean = false): Promise<void> => {
+  // История состава не зависит от выбранной даты: её достаточно один раз загрузить для товара
+  // и переиспользовать при листании дат. После записи состава кэш сбрасывается.
+  if (!force && historyLoadedProductId === props.productId) {
+    return
+  }
+  if (!force && isLoadingHistory.value) {
+    return
+  }
+
+  const productId: string = props.productId
   const requestId: number = ++historyRequestSeq
   isLoadingHistory.value = true
   historyLoadError.value = null
   try {
-    const response = await bomApi.getHistory(props.productId)
+    const response = await bomApi.getHistory(productId)
     if (requestId !== historyRequestSeq || isUnmounted) {
       return
     }
     bomHistory.value = response.items
+    historyLoadedProductId = productId
   } catch (error: unknown) {
     if (requestId !== historyRequestSeq || isUnmounted) {
       return
@@ -213,6 +242,10 @@ const loadHistory = async (): Promise<void> => {
       isLoadingHistory.value = false
     }
   }
+}
+
+const invalidateHistory = (): void => {
+  historyLoadedProductId = null
 }
 
 const historicalLines: ComputedRef<BomLineItem[]> = computed<BomLineItem[]>(
@@ -297,6 +330,10 @@ onUnmounted(() => {
 
 const versions = ref<ProductDirectCostVersionDto[]>([])
 
+const historicalFallbackBasis: ComputedRef<CostBasis | null> = computed<CostBasis | null>(
+  () => firstAssignedBasis(versions.value, bomHistory.value),
+)
+
 const loadVersions = async (): Promise<void> => {
   try {
     versions.value = (await productCostApi.getDirectCostVersions(props.productId)).items
@@ -334,6 +371,7 @@ const loadCompositionForReturn = async (): Promise<SetProductCostBasisItem[]> =>
 }
 
 const reloadCostBasis = async (): Promise<void> => {
+  invalidateHistory()
   await Promise.all([loadCost(), loadBom(), loadVersions()])
 }
 
@@ -358,6 +396,7 @@ const {
   todayIso,
   canWrite,
   versions,
+  historicalFallbackBasis,
   reload: reloadCostBasis,
   loadCompositionForReturn,
   notify: { error: toast.error },
@@ -677,7 +716,7 @@ const loadComposition = async (): Promise<void> => {
 
 const retryBomLoad = (): void => {
   if (isReadingHistory.value) {
-    void loadHistory()
+    void loadHistory(true)
     return
   }
   void loadComposition()
@@ -699,6 +738,12 @@ const ensureVersions = async (): Promise<void> => {
 }
 
 watch(isDirectCostMode, (value: boolean) => {
+  if (value) {
+    void ensureVersions()
+  }
+}, { immediate: true })
+
+watch(isReadingHistory, (value: boolean) => {
   if (value) {
     void ensureVersions()
   }
@@ -798,9 +843,11 @@ onMounted(() => {
         >Себестоимость на</Label>
         <Input
           id="cost-as-of"
-          v-model="asOfDate"
+          :key="dateInputKey"
+          :model-value="asOfDate"
           type="date"
           class="w-40"
+          @update:model-value="onAsOfDateInput"
         />
       </div>
     </div>
@@ -813,8 +860,7 @@ onMounted(() => {
       <div class="flex items-start gap-2.5">
         <Calendar class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <span>
-          Просмотр на <strong>{{ formatIsoDateOnly(asOfDate) }}</strong>. Данные на прошлую и будущую дату
-          доступны только для чтения: изменения себестоимости вступают в силу с сегодняшнего дня.
+          Данные на <strong>{{ formatIsoDateOnly(asOfDate) }}</strong> - доступны только для чтения.
         </span>
       </div>
       <Button

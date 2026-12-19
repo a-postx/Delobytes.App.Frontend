@@ -1,5 +1,6 @@
 import type {
   BomLineItem,
+  CostBasis,
   CostWarningDto,
   ProductDirectCostVersionDto,
   SetProductCostBasisItem,
@@ -152,6 +153,42 @@ export function compositionAt(lines: readonly BomLineItem[], asOf: string): BomL
     const byName: number = (a.component?.name ?? '').localeCompare(b.component?.name ?? '', 'ru')
     return byName !== 0 ? byName : a.componentId.localeCompare(b.componentId)
   })
+}
+
+/**
+ * Режим, в котором товар впервые получил себестоимость. Нужен для дат раньше первой записи:
+ * там источника ещё не было, и отображение должно следовать первому заданному режиму,
+ * а не переключаться самовольно. Пустые интервалы (validFrom === validTo) не считаются:
+ * такая версия была закрыта в день создания и фактически никогда не действовала.
+ */
+export function firstAssignedBasis(
+  versions: readonly ProductDirectCostVersionDto[],
+  bomLines: readonly BomLineItem[],
+): CostBasis | null {
+  const earliestDirect: string | null = versions
+    .filter(version => version.validTo === null || version.validFrom < version.validTo)
+    .reduce<string | null>(
+      (earliest, version) => (earliest === null || version.validFrom < earliest ? version.validFrom : earliest),
+      null,
+    )
+
+  const earliestComposition: string | null = bomLines
+    .filter(line => line.validTo === null || line.validFrom < line.validTo)
+    .reduce<string | null>(
+      (earliest, line) => (earliest === null || line.validFrom < earliest ? line.validFrom : earliest),
+      null,
+    )
+
+  if (earliestDirect === null && earliestComposition === null) {
+    return null
+  }
+  if (earliestComposition === null) {
+    return 'DirectCost'
+  }
+  if (earliestDirect === null) {
+    return 'Components'
+  }
+  return earliestDirect <= earliestComposition ? 'DirectCost' : 'Components'
 }
 
 /**
