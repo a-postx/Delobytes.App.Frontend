@@ -182,4 +182,34 @@ describe('ProductPhotoGallery: режим редактирования', () => {
     expect(wrapper.text()).toContain('Добавить фото')
     expect(wrapper.find('input[aria-label="Выбрать фотографии"]').exists()).toBe(true)
   })
+
+  it('renders all photos without a "+N" tile while editing', () => {
+    const manyPhotos = Array.from({ length: 8 }, (_, index) => ({
+      id: `large-${index + 1}`,
+      groupId: `group-${index + 1}`,
+      displayOrder: index + 1,
+      sizeVariant: 'large',
+      url: `https://cdn.test/${index + 1}.webp`,
+    }))
+
+    const wrapper = factory({ photos: manyPhotos, editable: true })
+
+    expect(wrapper.findAll('.photo-tile-shell')).toHaveLength(7)
+    expect(wrapper.text()).not.toContain('Показать все фото')
+  })
+
+  it('collapses extra photos behind "+N" in read-only mode', () => {
+    const manyPhotos = Array.from({ length: 8 }, (_, index) => ({
+      id: `large-${index + 1}`,
+      groupId: `group-${index + 1}`,
+      displayOrder: index + 1,
+      sizeVariant: 'large',
+      url: `https://cdn.test/${index + 1}.webp`,
+    }))
+
+    const wrapper = factory({ photos: manyPhotos })
+
+    expect(wrapper.findAll('.photo-tile-shell')).toHaveLength(5)
+    expect(wrapper.text()).toContain('+2')
+  })
 })

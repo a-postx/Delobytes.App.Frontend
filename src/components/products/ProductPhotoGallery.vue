@@ -83,10 +83,19 @@ const mainPhoto = computed<ProductPhoto | null>(() => largePhotos.value[0] ?? nu
 
 const visibleRestPhotos = computed<ProductPhoto[]>(() => {
   const rest = largePhotos.value.slice(1)
+
+  if (props.editable) {
+    return rest
+  }
+
   return rest.slice(0, props.maxVisibleTiles)
 })
 
 const remainingCount = computed<number>(() => {
+  if (props.editable) {
+    return 0
+  }
+
   const rest = largePhotos.value.slice(1)
   return Math.max(0, rest.length - props.maxVisibleTiles)
 })
