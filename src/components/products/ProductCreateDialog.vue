@@ -53,8 +53,10 @@ const emptyForm = (): FormData => ({
   },
 })
 
+const BARCODE_SYMBOLOGY_EAN13 = 'EAN13'
+
 const form = ref<FormData>(emptyForm())
-const newBarcode = ref({ value: '', type: '', isDefault: false })
+const newBarcode = ref({ value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false })
 const isSaving = ref<boolean>(false)
 
 const dialogContentClass = 'bg-popover text-popover-foreground fixed top-[50%] left-[50%] max-h-[90vh] w-[90vw] max-w-[560px] translate-x-[-50%] translate-y-[-50%] rounded-lg border shadow-lg p-6 focus:outline-none z-[100] overflow-y-auto'
@@ -69,7 +71,7 @@ watch(
     }
 
     form.value = emptyForm()
-    newBarcode.value = { value: '', type: '', isDefault: false }
+    newBarcode.value = { value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false }
   },
 )
 
@@ -80,7 +82,7 @@ const addBarcode = (): void => {
   }
 
   form.value.barcodes.push(toBarcodeRow({ ...newBarcode.value }))
-  newBarcode.value = { value: '', type: '', isDefault: false }
+  newBarcode.value = { value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false }
 }
 
 const removeBarcode = (key: string): void => {
@@ -215,7 +217,7 @@ const handleCreate = async (): Promise<void> => {
                     {{ barcode.value }}
                   </Badge>
                   <span
-                    v-if="barcode.type"
+                    v-if="barcode.type && barcode.type !== BARCODE_SYMBOLOGY_EAN13"
                     class="text-xs text-muted-foreground"
                   >{{ barcode.type }}</span>
                   <Button
@@ -233,12 +235,17 @@ const handleCreate = async (): Promise<void> => {
                   v-model="newBarcode.value"
                   placeholder="Значение баркода"
                   class="flex-1"
+                  aria-label="Значение баркода"
                 />
-                <Input
+                <select
                   v-model="newBarcode.type"
-                  placeholder="Тип (опц.)"
-                  class="w-32"
-                />
+                  class="w-32 rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  aria-label="Символика баркода"
+                >
+                  <option :value="BARCODE_SYMBOLOGY_EAN13">
+                    {{ BARCODE_SYMBOLOGY_EAN13 }}
+                  </option>
+                </select>
                 <Button
                   variant="outline"
                   size="sm"
