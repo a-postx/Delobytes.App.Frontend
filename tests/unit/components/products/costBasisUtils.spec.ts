@@ -1,6 +1,7 @@
 ﻿import { describe, expect, it } from 'vitest'
 import type { BomLineItem, ProductDirectCostVersionDto } from '@/types/bom'
 import {
+  compositionAt,
   formatAmountInput,
   hasBasisConflict,
   parseAmountInput,
@@ -143,6 +144,40 @@ describe('hasBasisConflict', () => {
   it('не реагирует на прочие предупреждения', () => {
     expect(hasBasisConflict([{ type: 'MissingComponentPrice', message: '' }])).toBe(false)
     expect(hasBasisConflict([])).toBe(false)
+  })
+})
+
+describe('compositionAt', () => {
+  const withComponent = (line: BomLineItem, name: string): BomLineItem => ({
+    ...line,
+    component: { id: line.componentId, name, unit: 'Piece', category: 'Material' },
+  })
+
+  it('возвращает строки, действовавшие на дату, с учётом полуоткрытого интервала', () => {
+    const lines = [
+      withComponent(bomLine('a', 'c1', 2, '2026-02-01', '2026-05-14'), 'Ткань'),
+      withComponent(bomLine('b', 'c2', 1, '2026-02-01', '2026-05-14'), 'Нить'),
+    ]
+
+    expect(compositionAt(lines, '2026-03-10').map(line => line.componentId)).toEqual(['c2', 'c1'])
+    expect(compositionAt(lines, '2026-05-14')).toEqual([])
+  })
+
+  it('не показывает состав до даты его начала', () => {
+    const lines = [withComponent(bomLine('a', 'c1', 2, '2026-05-12', null), 'Ткань')]
+
+    expect(compositionAt(lines, '2026-05-11')).toEqual([])
+  })
+
+  it('при пересечении интервалов оставляет более позднюю версию компонента', () => {
+    const lines = [
+      withComponent(bomLine('a', 'c1', 2, '2026-02-01', null), 'Ткань'),
+      withComponent(bomLine('b', 'c1', 5, '2026-03-01', null), 'Ткань'),
+    ]
+
+    const result = compositionAt(lines, '2026-03-10')
+    expect(result).toHaveLength(1)
+    expect(result[0].quantity).toBe(5)
   })
 })
 

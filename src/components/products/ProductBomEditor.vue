@@ -3,7 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import {
   Boxes,
-  RefreshCw,
+  Calendar,
   ArrowRight,
   HelpCircle,
   Check,
@@ -22,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { toast } from 'vue-sonner'
 import { bomApi, productCostApi } from '@/services/api'
 import type {
+  BomLineItem,
   ProductCostResponse,
   CostWarningType,
   CostLineDto,
@@ -38,9 +39,11 @@ import { useDraftSection } from '@/composables/usePageDraft'
 import { useBomCostPreview } from '@/composables/useBomCostPreview'
 import { useProductCostBasis } from '@/composables/useProductCostBasis'
 import { useProductBomRows } from '@/composables/useProductBomRows'
-import { pickLatestCompositionLines } from '@/utils/costBasis'
+import type { EditableBomRow } from '@/composables/useProductBomRows'
+import { compositionAt, pickLatestCompositionLines } from '@/utils/costBasis'
 import { formatIsoDateOnly } from '@/utils/format'
 import { deltaPresentation, roundMoney } from '@/utils/bomPresentation'
+import type { ComponentDisplayInfo } from '@/utils/bomPresentation'
 import CostBasisSwitch from './CostBasisSwitch.vue'
 import DirectCostSummary from './DirectCostSummary.vue'
 import ProductBomLinesEditor from './ProductBomLinesEditor.vue'
@@ -91,9 +94,38 @@ const {
   setRowComponent,
 } = bom
 
+// ---------- Дата расчёта и режим просмотра ----------
+
+const { todayIso } = useTenantToday()
+
+const today = (): string => todayIso()
+
+const asOfDate = ref<string>(today())
+
+/**
+ * Любая дата, кроме сегодняшней, — только просмотр. Сохранение правок на бэкенде всегда
+ * действует с сегодняшнего дня, поэтому в историческом режиме состав, источник и черновик
+ * заблокированы: иначе интерфейс обещал бы изменить историю, которой сервер не изменит.
+ */
+const isReadingHistory: ComputedRef<boolean> = computed<boolean>(
+  () => asOfDate.value !== today(),
+)
+
+const hasUnsavedBomDraft: ComputedRef<boolean> = computed<boolean>(
+  () => !isReadingHistory.value && hasUnsavedChanges.value,
+)
+
+const returnToToday = (): void => {
+  asOfDate.value = today()
+}
+
 // ---------- Сохранение ----------
 
 const handleSaveBom = async (): Promise<boolean> => {
+  if (isReadingHistory.value) {
+    return false
+  }
+
   // Состав, который вступает в силу только вместе с переключением источника, записывает само
   // переключение: PUT /basis принимает линии и закрывает цифру той же транзакцией, а отдельный
   // PUT /bom сервер отвергнет, пока цифра ещё действует.
@@ -132,20 +164,15 @@ const resetDraftChanges = (): void => {
 useDraftSection({
   id: 'product-bom',
   label: 'Состав и себестоимость',
-  isDirty: hasUnsavedChanges,
+  isDirty: hasUnsavedBomDraft,
   save: handleSaveBom,
   discard: resetDraftChanges,
 })
 
 // ---------- Cost calculation state ----------
 
-const { todayIso } = useTenantToday()
-
-const today = (): string => todayIso()
-
 const cost = ref<ProductCostResponse | null>(null)
 const isLoadingCost = ref<boolean>(true)
-const asOfDate = ref<string>(today())
 
 /**
  * Источник себестоимости ещё не известен: до первого ответа расчёта нельзя показывать
@@ -158,6 +185,62 @@ const isCostSourcePending: ComputedRef<boolean> = computed<boolean>(
 let costRequestSeq = 0
 let costAbortController: AbortController | null = null
 let isUnmounted = false
+
+// ---------- История состава ----------
+
+const bomHistory = ref<BomLineItem[]>([])
+const isLoadingHistory = ref<boolean>(false)
+const historyLoadError = ref<string | null>(null)
+let historyRequestSeq = 0
+
+const loadHistory = async (): Promise<void> => {
+  const requestId: number = ++historyRequestSeq
+  isLoadingHistory.value = true
+  historyLoadError.value = null
+  try {
+    const response = await bomApi.getHistory(props.productId)
+    if (requestId !== historyRequestSeq || isUnmounted) {
+      return
+    }
+    bomHistory.value = response.items
+  } catch (error: unknown) {
+    if (requestId !== historyRequestSeq || isUnmounted) {
+      return
+    }
+    historyLoadError.value = extractErrorMessage(error, 'Не удалось загрузить историю состава')
+  } finally {
+    if (requestId === historyRequestSeq && !isUnmounted) {
+      isLoadingHistory.value = false
+    }
+  }
+}
+
+const historicalLines: ComputedRef<BomLineItem[]> = computed<BomLineItem[]>(
+  () => compositionAt(bomHistory.value, asOfDate.value),
+)
+
+const historyRows: ComputedRef<EditableBomRow[]> = computed<EditableBomRow[]>(
+  () => historicalLines.value.map((line: BomLineItem): EditableBomRow => ({
+    key: line.id,
+    componentId: line.componentId,
+    quantity: line.quantity,
+    isNew: false,
+  })),
+)
+
+const historyComponentDisplay = (componentId: string): ComponentDisplayInfo | null => {
+  const line: BomLineItem | undefined = historicalLines.value.find(
+    candidate => candidate.componentId === componentId,
+  )
+  if (!line?.component) {
+    return null
+  }
+  return {
+    name: line.component.name,
+    unit: line.component.unit,
+    category: line.component.category,
+  }
+}
 
 const cancelCostRequest = (): void => {
   costAbortController?.abort()
@@ -198,11 +281,15 @@ const loadCost = async (): Promise<void> => {
 
 watch(asOfDate, () => {
   void loadCost()
+  if (isReadingHistory.value) {
+    void loadHistory()
+  }
 })
 
 onUnmounted(() => {
   isUnmounted = true
   costRequestSeq += 1
+  historyRequestSeq += 1
   cancelCostRequest()
 })
 
@@ -285,17 +372,20 @@ useDraftSection({
   dependsOn: 'product-bom',
 })
 
-/** «Было» для плитки разницы: сумма прошлой версии либо итог по составу. */
-const previousCostAmount = computed<number | null>(() => {
-  if (previousVersion.value) {
-    return previousVersion.value.amountPerUnit
-  }
-  return cost.value?.totalCost ?? null
-})
+/** «Было» для плитки разницы: только сумма предыдущей версии, отсутствие версии — не ноль. */
+const previousCostAmount: ComputedRef<number | null> = computed<number | null>(
+  () => previousVersion.value?.amountPerUnit ?? null,
+)
 
 const previousCostFrom = computed<string | null>(() => previousVersion.value?.validFrom ?? null)
 
 const currentVersionFrom = computed<string | null>(() => versionInForce.value?.validFrom ?? null)
+
+const directCostEmptyVersionNote: ComputedRef<string> = computed<string>(() =>
+  isReadingHistory.value
+    ? `На ${formatIsoDateOnly(asOfDate.value)} себестоимость не задана`
+    : 'Будет действовать с сегодняшнего дня',
+)
 
 /**
  * Пользователь уже выбрал расчёт по составу, но переключение ещё не записано: на дату действует
@@ -319,7 +409,7 @@ const isBasisSwitchPending: ComputedRef<boolean> = computed<boolean>(
  * считаемые строки, чтобы пустая строка не меняла содержимое запроса.
  */
 const previewDraftLines = computed<PreviewProductBomCostLine[] | null>(() => {
-  if (isDirectCostMode.value || !hasUnsavedChanges.value) {
+  if (isReadingHistory.value || isDirectCostMode.value || !hasUnsavedChanges.value) {
     return null
   }
   const priceableDraft: PreviewProductBomCostLine[] = draftLines.value.filter(
@@ -362,7 +452,7 @@ const EMPTY_COST_TOTALS: CostTotals = {
 }
 
 const isDraftPreviewActive: ComputedRef<boolean> = computed<boolean>(
-  () => hasUnsavedChanges.value && hasPreview.value,
+  () => !isReadingHistory.value && hasUnsavedChanges.value && hasPreview.value,
 )
 
 const draftCost: ComputedRef<ProductCostResponse | null> = computed<ProductCostResponse | null>(
@@ -539,7 +629,7 @@ const costReadiness: ComputedRef<CostReadinessRow[]> = computed<CostReadinessRow
     {
       key: 'bom',
       label: 'Состав товара',
-      detail: hasBom ? `строк: ${lineCount}` : 'не задан',
+      detail: hasBom ? `строк: ${lineCount}` : (isReadingHistory.value ? 'на дату не действовал' : 'не задан'),
       ok: hasBom,
     },
   ]
@@ -583,6 +673,14 @@ const loadComposition = async (): Promise<void> => {
   } finally {
     isLoadingBom.value = false
   }
+}
+
+const retryBomLoad = (): void => {
+  if (isReadingHistory.value) {
+    void loadHistory()
+    return
+  }
+  void loadComposition()
 }
 
 /**
@@ -633,7 +731,7 @@ onMounted(() => {
         <div class="flex flex-wrap items-center gap-2">
           <CostBasisSwitch
             :model-value="draftBasis"
-            :disabled="!canWrite || isSavingCostBasis"
+            :disabled="!canWrite || isSavingCostBasis || isReadingHistory"
             @update:model-value="requestBasis"
           />
           <Badge
@@ -704,20 +802,29 @@ onMounted(() => {
           type="date"
           class="w-40"
         />
-        <Button
-          variant="ghost"
-          size="icon"
-          class="size-9"
-          :disabled="isLoadingCost"
-          aria-label="Обновить"
-          @click="loadCost"
-        >
-          <RefreshCw
-            class="size-4"
-            :class="{ 'animate-spin': isLoadingCost }"
-          />
-        </Button>
       </div>
+    </div>
+
+    <div
+      v-if="isReadingHistory"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-4 py-3 text-sm"
+      role="status"
+    >
+      <div class="flex items-start gap-2.5">
+        <Calendar class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+        <span>
+          Просмотр на <strong>{{ formatIsoDateOnly(asOfDate) }}</strong>. Данные на прошлую и будущую дату
+          доступны только для чтения: изменения себестоимости вступают в силу с сегодняшнего дня.
+        </span>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        @click="returnToToday"
+      >
+        Вернуться к сегодняшней дате
+      </Button>
     </div>
 
     <!-- Одновременно действующие состав и цифра — дефект данных, а не выбор UI -->
@@ -763,6 +870,7 @@ onMounted(() => {
         :previous-amount="previousCostAmount"
         :previous-from="previousCostFrom"
         :is-draft="hasCostBasisChanges"
+        :empty-version-note="directCostEmptyVersionNote"
       />
     </template>
 
@@ -794,19 +902,31 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-col gap-4">
+        <div
+          v-if="isReadingHistory && !isLoadingHistory && !historyLoadError && historyRows.length === 0"
+          class="rounded-lg border border-border bg-muted/20 px-4 py-8 text-center"
+        >
+          <p class="text-sm font-medium">
+            На {{ formatIsoDateOnly(asOfDate) }} состав товара не действовал
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">
+            Состав появился позже — выберите дату, начиная с которой он действует.
+          </p>
+        </div>
         <ProductBomLinesEditor
-          :rows="rows"
-          :can-write="canWrite"
-          :is-loading-bom="isLoadingBom"
-          :bom-load-error="bomLoadError"
-          :component-display="componentDisplay"
+          v-else
+          :rows="isReadingHistory ? historyRows : rows"
+          :can-write="canWrite && !isReadingHistory"
+          :is-loading-bom="isReadingHistory ? isLoadingHistory : isLoadingBom"
+          :bom-load-error="isReadingHistory ? historyLoadError : bomLoadError"
+          :component-display="isReadingHistory ? historyComponentDisplay : componentDisplay"
           :cost-line-by-component="costLineByComponent"
           :used-component-ids="usedComponentIds"
           :set-row-component="setRowComponent"
           :remember-component="rememberComponent"
           :remove-row="removeRow"
           :add-row="addRow"
-          @retry="loadComposition"
+          @retry="retryBomLoad"
         >
           <template #footer>
             <tr

@@ -233,6 +233,33 @@ describe('useProductCostBasis — черновик переключения', ()
     expect(setup({ cost: conflicting }).basis.isConflict.value).toBe(true)
     expect(setup().basis.isConflict.value).toBe(false)
   })
+
+  it('на прошлую дату с нулевым итогом не выдумывает источник «одной цифрой»', () => {
+    const { basis } = setup({ cost: withoutSource(), asOf: '2026-03-10' })
+
+    expect(basis.draftBasis.value).toBe('Components')
+    expect(basis.isDirectCostMode.value).toBe(false)
+  })
+
+  it('в прошлой дате не даёт переключать источник и не показывает черновик', () => {
+    const { basis } = setup({ asOf: '2026-03-10' })
+
+    basis.requestBasis('DirectCost')
+    basis.amountText.value = '999'
+
+    expect(basis.draftBasis.value).toBe('Components')
+    expect(basis.isDirty.value).toBe(false)
+  })
+
+  it('не сохраняет источник на прошлую дату', async () => {
+    const { basis } = setup({ asOf: '2026-03-10' })
+
+    basis.amountText.value = '999'
+    const saved: boolean = await basis.save()
+
+    expect(saved).toBe(false)
+    expect(setBasis).not.toHaveBeenCalled()
+  })
 })
 
 describe('useProductCostBasis — запись', () => {
@@ -322,6 +349,20 @@ describe('useProductCostBasis — версии и последствия', () =>
     const { basis } = setup({ cost: directCost(198.4), versions, asOf: '2026-03-10' })
 
     expect(basis.versionInForce.value?.id).toBe('v1')
+    expect(basis.previousVersion.value).toBeNull()
+  })
+
+  it('не показывает будущую версию как предыдущую для прошлой даты', () => {
+    const futureVersions: ProductDirectCostVersionDto[] = [
+      version('vFuture', 300, '2026-04-01', null),
+    ]
+    const { basis } = setup({
+      cost: compositionCost(),
+      versions: futureVersions,
+      asOf: '2026-03-10',
+    })
+
+    expect(basis.versionInForce.value).toBeNull()
     expect(basis.previousVersion.value).toBeNull()
   })
 })

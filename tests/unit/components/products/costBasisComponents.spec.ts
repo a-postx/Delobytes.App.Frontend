@@ -108,9 +108,11 @@ describe('DirectCostSummary', () => {
 
   it('помечает незаписанную сумму как черновик и блокирует ввод при чтении', () => {
     const wrapper = mount(DirectCostSummary, { props: { ...baseProps, isDraft: true, readOnly: true } })
+    const input = wrapper.find('input')
 
     expect(wrapper.text()).toContain('черновик')
-    expect(wrapper.find('input').attributes('readonly')).toBeDefined()
+    expect(input.attributes('disabled')).toBeDefined()
+    expect(input.attributes('readonly')).toBeUndefined()
   })
 
   it('не показывает разницу, если прошлой версии нет', () => {
@@ -119,5 +121,21 @@ describe('DirectCostSummary', () => {
     })
 
     expect(wrapper.text()).toContain('прошлой версии нет')
+  })
+
+  it('показывает переданную подпись вместо «с сегодняшнего дня», когда версии нет', () => {
+    const wrapper = mount(DirectCostSummary, {
+      props: {
+        ...baseProps,
+        versionFrom: null,
+        previousAmount: null,
+        previousFrom: null,
+        emptyVersionNote: 'На 08.12.2026 себестоимость не задана',
+        readOnly: true,
+      },
+    })
+
+    expect(wrapper.text()).toContain('На 08.12.2026 себестоимость не задана')
+    expect(wrapper.text()).not.toContain('Будет действовать с сегодняшнего дня')
   })
 })

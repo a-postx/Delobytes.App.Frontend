@@ -127,6 +127,34 @@ export function hasBasisConflict(warnings: readonly CostWarningDto[]): boolean {
 }
 
 /**
+ * Состав, действовавший на дату: строки с интервалом [validFrom, validTo).
+ * При пересечении интервалов одного компонента берётся версия с самой поздней
+ * validFrom, как в расчёте на бэкенде. Порядок строк — по названию компонента,
+ * чтобы исторический просмотр совпадал с редактором действующего состава.
+ */
+export function compositionAt(lines: readonly BomLineItem[], asOf: string): BomLineItem[] {
+  const effective: BomLineItem[] = lines.filter(
+    line => line.validFrom <= asOf && (line.validTo === null || asOf < line.validTo),
+  )
+
+  const byComponent: Map<string, BomLineItem> = new Map<string, BomLineItem>()
+  for (const line of effective) {
+    const current: BomLineItem | undefined = byComponent.get(line.componentId)
+    const isNewer: boolean = current === undefined
+      || line.validFrom > current.validFrom
+      || (line.validFrom === current.validFrom && line.createdAt > current.createdAt)
+    if (isNewer) {
+      byComponent.set(line.componentId, line)
+    }
+  }
+
+  return Array.from(byComponent.values()).sort((a: BomLineItem, b: BomLineItem): number => {
+    const byName: number = (a.component?.name ?? '').localeCompare(b.component?.name ?? '', 'ru')
+    return byName !== 0 ? byName : a.componentId.localeCompare(b.componentId)
+  })
+}
+
+/**
  * Последняя версия состава из истории — то, что нужно вернуть при переходе
  * с цифры обратно на покомпонентный расчёт. Перезапись состава закрывает все
  * открытые строки одной датой и добавляет новые с той же validFrom, поэтому

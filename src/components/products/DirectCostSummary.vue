@@ -19,9 +19,13 @@ interface Props {
   previousFrom: string | null
   /** Сумма ещё не записана — отличается от действующей версии. */
   isDraft: boolean
+  /** Подпись под пустым полем, когда действующей версии нет. */
+  emptyVersionNote?: string
 }
 
-const props = defineProps<Props>()
+const props = withDefaults(defineProps<Props>(), {
+  emptyVersionNote: 'Будет действовать с сегодняшнего дня',
+})
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
@@ -68,6 +72,9 @@ const onInput = (event: Event): void => {
 }
 
 const onFocus = (event: FocusEvent): void => {
+  if (props.readOnly) {
+    return
+  }
   const input: HTMLInputElement = event.target as HTMLInputElement
   // Выделение, выставленное на focus, снимает клик, завершающий фокус. Возвращаем его, чтобы
   // набранное число заменяло сумму, а не дописывалось к ней.
@@ -98,7 +105,8 @@ const onFocus = (event: FocusEvent): void => {
       <div
         :class="[
           'flex h-16 items-center gap-2 rounded-lg border bg-card px-3.5 transition-shadow',
-          invalid ? 'border-destructive ring-3 ring-destructive/15' : 'border-input focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/[var(--focus-ring-alpha)]',
+          invalid ? 'border-destructive ring-3 ring-destructive/15' : 'border-input',
+          readOnly ? 'bg-muted/40' : 'focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/[var(--focus-ring-alpha)]',
         ]"
       >
         <input
@@ -106,8 +114,8 @@ const onFocus = (event: FocusEvent): void => {
           :value="modelValue"
           type="text"
           inputmode="decimal"
-          class="h-full min-w-0 flex-1 bg-transparent text-2xl font-semibold tabular-nums tracking-tight outline-none"
-          :readonly="readOnly"
+          class="h-full min-w-0 flex-1 bg-transparent text-2xl font-semibold tabular-nums tracking-tight outline-none disabled:cursor-not-allowed"
+          :disabled="readOnly"
           :aria-invalid="invalid"
           aria-label="Полная себестоимость одной единицы, рублей"
           @input="onInput"
@@ -132,7 +140,7 @@ const onFocus = (event: FocusEvent): void => {
           v-if="versionFrom"
           class="tabular-nums"
         >Действует с {{ formatIsoDateOnly(versionFrom) }}</span>
-        <span v-else>Будет действовать с сегодняшнего дня</span>
+        <span v-else>{{ emptyVersionNote }}</span>
       </div>
     </div>
 

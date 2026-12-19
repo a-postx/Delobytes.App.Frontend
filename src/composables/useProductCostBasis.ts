@@ -72,7 +72,11 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     return cost.basis === 'DirectCost' || cost.totalCost > 0
   })
 
-  /** Источник по умолчанию: у товара без себестоимости сразу открывается ввод цифры. */
+  /**
+   * Источник по умолчанию: у товара без себестоимости на сегодня сразу открывается ввод цифры.
+   * На прошлую дату нулевой итог означает «на эту дату данных нет», а не «у товара нет
+   * источника»: иначе просмотр истории самовольно показывал бы режим одной цифры.
+   */
   const defaultDraftBasis = (): CostBasis => {
     const cost: ProductCostResponse | null = options.cost.value
     if (cost === null) {
@@ -81,15 +85,22 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     if (cost.basis === 'DirectCost') {
       return 'DirectCost'
     }
+    if (!isToday.value) {
+      return 'Components'
+    }
     return hasCostSource.value ? 'Components' : 'DirectCost'
   }
+
+  const isToday: ComputedRef<boolean> = computed<boolean>(
+    () => options.asOfDate.value === options.todayIso(),
+  )
 
   const isDirectCostMode: ComputedRef<boolean> = computed<boolean>(
     () => draftBasis.value === 'DirectCost',
   )
 
   const isEditable: ComputedRef<boolean> = computed<boolean>(
-    () => options.canWrite.value && options.asOfDate.value === options.todayIso() && !isSaving.value,
+    () => options.canWrite.value && isToday.value && !isSaving.value,
   )
 
   const isConflict: ComputedRef<boolean> = computed<boolean>(
@@ -114,7 +125,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
   }
 
   const isDirty: ComputedRef<boolean> = computed<boolean>(() => {
-    if (options.cost.value === null) {
+    if (options.cost.value === null || !isToday.value) {
       return false
     }
 
@@ -149,7 +160,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
     ProductDirectCostVersionDto | null
   >(() => {
     const inForce: ProductDirectCostVersionDto | null = versionInForce.value
-    return previousVersionBefore(options.versions.value, inForce?.validFrom ?? options.todayIso())
+    return previousVersionBefore(options.versions.value, inForce?.validFrom ?? options.asOfDate.value)
   })
 
   /**
@@ -179,7 +190,7 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
   watch(options.asOfDate, syncFromCost)
 
   const requestBasis = (next: CostBasis): void => {
-    if (next === draftBasis.value) {
+    if (!isEditable.value || next === draftBasis.value) {
       return
     }
     if (next === basisInForce.value && hasCostSource.value) {
@@ -199,6 +210,9 @@ export function useProductCostBasis(options: UseProductCostBasisOptions): UsePro
   }
 
   const save = async (): Promise<boolean> => {
+    if (!isToday.value) {
+      return false
+    }
     touched.value = true
     if (isSaving.value) {
       return false
