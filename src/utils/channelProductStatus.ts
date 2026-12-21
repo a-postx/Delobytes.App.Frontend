@@ -35,6 +35,14 @@ export const channelLinkStatusLabel = (link: ProductChannelLink): string | null 
   return channelProductStatusLabel(link.status)
 }
 
+export const channelBadgeStatusLabel = (link: ProductChannelLink): string | null => {
+  if (!link.isActive || link.status === ChannelProductStatus.Active || !link.status) {
+    return null
+  }
+
+  return channelProductStatusLabel(link.status)
+}
+
 export const channelLinkStatusVariant = (link: ProductChannelLink): LinkStatusBadgeVariant => {
   if (!link.isActive) {
     return 'secondary'

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ChannelProductStatus } from '@/types/products'
 import type { ProductChannelLink } from '@/types/products'
 import {
+  channelBadgeStatusLabel,
   channelLinkStatusLabel,
   channelLinkStatusTitle,
   channelLinkStatusVariant,
@@ -25,6 +26,15 @@ describe('channelProductStatus', () => {
     expect(channelProductStatusLabel(ChannelProductStatus.Unavailable)).toBe('Не продаётся')
     expect(channelProductStatusLabel(ChannelProductStatus.Unknown)).toBeNull()
     expect(channelProductStatusLabel(null)).toBeNull()
+  })
+
+  it('keeps compact badges unlabeled for active and missing cards', () => {
+    expect(channelBadgeStatusLabel({ ...baseLink, status: ChannelProductStatus.Active })).toBeNull()
+    expect(channelBadgeStatusLabel({ ...baseLink, isActive: false, status: ChannelProductStatus.Archived })).toBeNull()
+
+    expect(channelBadgeStatusLabel({ ...baseLink, status: ChannelProductStatus.Archived })).toBe('В архиве')
+    expect(channelBadgeStatusLabel({ ...baseLink, status: ChannelProductStatus.Trashed })).toBe('В корзине')
+    expect(channelBadgeStatusLabel({ ...baseLink, status: ChannelProductStatus.Unavailable })).toBe('Не продаётся')
   })
 
   it('reports a missing card regardless of the last status', () => {

@@ -4,7 +4,7 @@ import { ExternalLink } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import type { ProductChannelLink } from '@/types/products'
 import { channelDisplayForLink } from '@/utils/channelBadges'
-import { channelLinkStatusLabel, isChannelLinkMuted } from '@/utils/channelProductStatus'
+import { channelBadgeStatusLabel, isChannelLinkMuted } from '@/utils/channelProductStatus'
 import { buildMarketplaceProductUrl } from '@/utils/marketplaceLinks'
 
 const props = withDefaults(
@@ -32,7 +32,7 @@ const items = computed<ChannelBadgeItem[]>(() =>
   props.links.map((link: ProductChannelLink) => ({
     link,
     url: buildMarketplaceProductUrl(link.channelCode, link.externalProductId),
-    statusLabel: channelLinkStatusLabel(link),
+    statusLabel: channelBadgeStatusLabel(link),
     muted: isChannelLinkMuted(link),
   })),
 )

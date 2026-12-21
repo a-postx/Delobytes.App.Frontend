@@ -47,7 +47,20 @@ describe('ProductChannelBadges', () => {
 
     expect(inactive).toBeTruthy()
     expect(inactive!.classes()).toContain('opacity-50')
-    expect(inactive!.text()).toContain('Нет в канале')
+    expect(inactive!.text()).not.toContain('Нет в канале')
+  })
+
+  it('does not label an active card as on sale', () => {
+    const wrapper = mount(ProductChannelBadges, {
+      props: {
+        links: [{
+          ...links[0],
+          status: ChannelProductStatus.Active,
+        }],
+      },
+    })
+
+    expect(wrapper.text()).not.toContain('В продаже')
   })
 
   it('renders the channel status next to the card identifier', () => {
