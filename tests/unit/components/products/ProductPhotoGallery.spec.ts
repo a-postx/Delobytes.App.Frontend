@@ -75,6 +75,114 @@ beforeEach(() => {
   if (typeof URL.createObjectURL !== 'function') {
     Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:preview') })
   }
+  if (typeof HTMLElement.prototype.scrollIntoView !== 'function') {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() })
+  }
+})
+
+describe('ProductPhotoGallery: выбор варианта изображения', () => {
+  const photosWithThumbnails: ProductPhoto[] = [
+    {
+      id: 'large-1',
+      groupId: 'group-1',
+      displayOrder: 1,
+      sizeVariant: 'large',
+      url: 'https://cdn.test/1.webp',
+      width: 1600,
+      height: 2000,
+    },
+    {
+      id: 'large-2',
+      groupId: 'group-2',
+      displayOrder: 2,
+      sizeVariant: 'large',
+      url: 'https://cdn.test/2.webp',
+      width: 1600,
+      height: 1200,
+    },
+    {
+      id: 'large-3',
+      groupId: 'group-3',
+      displayOrder: 3,
+      sizeVariant: 'large',
+      url: 'https://cdn.test/3.webp',
+      width: 1600,
+      height: 1200,
+    },
+    {
+      id: 'thumb-1',
+      groupId: 'group-1',
+      displayOrder: 1,
+      sizeVariant: 'thumbnail',
+      url: 'https://cdn.test/1-thumb.webp',
+      width: 400,
+      height: 500,
+    },
+    {
+      id: 'thumb-2',
+      groupId: 'group-2',
+      displayOrder: 2,
+      sizeVariant: 'thumbnail',
+      url: 'https://cdn.test/2-thumb.webp',
+      width: 400,
+      height: 300,
+    },
+  ]
+
+  it('keeps the large variant for the main photo and uses thumbnails for grid tiles with fallback', () => {
+    const wrapper = factory({ photos: photosWithThumbnails })
+
+    expect(wrapper.find('.photo-main img').attributes('src')).toBe('https://cdn.test/1.webp')
+
+    const tiles = wrapper.findAll('.photo-tile-shell img')
+    expect(tiles.map(tile => tile.attributes('src'))).toEqual([
+      'https://cdn.test/2-thumb.webp',
+      'https://cdn.test/3.webp',
+    ])
+    expect(tiles[0].attributes('width')).toBe('400')
+    expect(tiles[0].attributes('height')).toBe('300')
+    expect(tiles[1].attributes('width')).toBe('1600')
+    expect(tiles[1].attributes('height')).toBe('1200')
+  })
+
+  it('keeps the large variant in the lightbox and uses thumbnails in its strip with fallback', async () => {
+    const wrapper = factory({ photos: photosWithThumbnails })
+
+    await wrapper.find('.photo-main').trigger('click')
+    await flushPromises()
+
+    expect(document.body.querySelector('.lightbox-img')?.getAttribute('src')).toBe('https://cdn.test/1.webp')
+
+    const thumbs = Array.from(document.body.querySelectorAll('.lightbox-thumb-img'))
+    expect(thumbs.map(thumb => thumb.getAttribute('src'))).toEqual([
+      'https://cdn.test/1-thumb.webp',
+      'https://cdn.test/2-thumb.webp',
+      'https://cdn.test/3.webp',
+    ])
+    expect(thumbs[0].getAttribute('width')).toBe('400')
+    expect(thumbs[0].getAttribute('height')).toBe('500')
+
+    ;(document.body.querySelector('[data-thumb-index="1"]') as HTMLElement).click()
+    await flushPromises()
+
+    expect(document.body.querySelector('.lightbox-img')?.getAttribute('src')).toBe('https://cdn.test/2.webp')
+
+    wrapper.unmount()
+  })
+
+  it('uses the large variant as a fallback when a thumbnail row is missing', () => {
+    const wrapper = factory({
+      photos: [
+        photosWithThumbnails[0],
+        photosWithThumbnails[1],
+      ],
+    })
+
+    const tile = wrapper.find('.photo-tile-shell img')
+    expect(tile.attributes('src')).toBe('https://cdn.test/2.webp')
+    expect(tile.attributes('width')).toBe('1600')
+    expect(tile.attributes('height')).toBe('1200')
+  })
 })
 
 describe('ProductPhotoGallery: режим редактирования', () => {
@@ -128,7 +236,7 @@ describe('ProductPhotoGallery: режим редактирования', () => {
 
     const ghost = document.body.querySelector('.photo-drag-ghost')
     expect(ghost).not.toBeNull()
-    expect(ghost!.querySelector('img')!.getAttribute('src')).toBe('https://cdn.test/1.webp')
+    expect(ghost!.querySelector('img')!.getAttribute('src')).toBe('https://cdn.test/1-thumb.webp')
     expect(wrapper.find('.photo-main img').attributes('src')).toBe('https://cdn.test/2.webp')
     expect(wrapper.emitted('reorder')).toBeUndefined()
 

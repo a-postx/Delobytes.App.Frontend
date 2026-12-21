@@ -42,6 +42,21 @@ const sortedPhotos = computed<ProductPhoto[]>(() =>
     .sort((a, b) => a.displayOrder - b.displayOrder)
 )
 
+const thumbnailByGroupId = computed<Map<string, ProductPhoto>>(() => {
+  const thumbnails = new Map<string, ProductPhoto>()
+
+  for (const photo of props.photos) {
+    if (photo.sizeVariant === 'thumbnail') {
+      thumbnails.set(photo.groupId, photo)
+    }
+  }
+
+  return thumbnails
+})
+
+const thumbnailPhoto = (photo: ProductPhoto): ProductPhoto =>
+  thumbnailByGroupId.value.get(photo.groupId) ?? photo
+
 const originalGroupIds = computed<string[]>(() => sortedPhotos.value.map(photo => photo.groupId))
 
 const largePhotos = computed<ProductPhoto[]>(() => {
@@ -498,7 +513,9 @@ onBeforeUnmount(clearDragState)
           </div>
           <template v-else>
             <img
-              :src="photo.url"
+              :src="thumbnailPhoto(photo).url"
+              :width="thumbnailPhoto(photo).width"
+              :height="thumbnailPhoto(photo).height"
               :alt="`Фото ${photo.displayOrder}`"
               class="photo-img"
               loading="lazy"
@@ -630,7 +647,9 @@ onBeforeUnmount(clearDragState)
               @click.stop="openLightbox(idx)"
             >
               <img
-                :src="photo.url"
+                :src="thumbnailPhoto(photo).url"
+                :width="thumbnailPhoto(photo).width"
+                :height="thumbnailPhoto(photo).height"
                 :alt="`Миниатюра ${photo.displayOrder}`"
                 class="lightbox-thumb-img"
               >
@@ -666,7 +685,7 @@ onBeforeUnmount(clearDragState)
         aria-hidden="true"
       >
         <img
-          :src="dragGhost.photo.url"
+          :src="thumbnailPhoto(dragGhost.photo).url"
           :alt="dragGhost.photo.displayOrder ? `Фото ${dragGhost.photo.displayOrder}` : ''"
           class="photo-drag-ghost-img"
           draggable="false"
