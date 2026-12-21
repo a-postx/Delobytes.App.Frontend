@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProductChannelBadges from '@/components/products/ProductChannelBadges.vue'
+import { ChannelProductStatus } from '@/types/products'
 import type { ProductChannelLink } from '@/types/products'
 
 const links: ProductChannelLink[] = [
@@ -42,10 +43,26 @@ describe('ProductChannelBadges', () => {
   it('marks inactive links as muted', () => {
     const wrapper = mount(ProductChannelBadges, { props: { links } })
     const inactive = wrapper.findAll('a')
-      .find(node => node.text() === '987654321')
+      .find(node => node.text().includes('987654321'))
 
     expect(inactive).toBeTruthy()
     expect(inactive!.classes()).toContain('opacity-50')
+    expect(inactive!.text()).toContain('Нет в канале')
+  })
+
+  it('renders the channel status next to the card identifier', () => {
+    const wrapper = mount(ProductChannelBadges, {
+      props: {
+        links: [{
+          ...links[0],
+          status: ChannelProductStatus.Archived,
+          externalStatus: 'ARCHIVED',
+        }],
+      },
+    })
+
+    expect(wrapper.text()).toContain('В архиве')
+    expect(wrapper.find('a').classes()).toContain('opacity-50')
   })
 
   it('uses the marketplace color when only the channel name identifies it', () => {

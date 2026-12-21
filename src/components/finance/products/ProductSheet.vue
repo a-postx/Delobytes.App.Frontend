@@ -16,6 +16,7 @@ import type { FinanceProductDetailsResponse, FinanceProductRow } from '@/types/f
 import type { GetProductResponse, ProductChannelLink } from '@/types/products'
 import { channelDisplay } from '@/utils/channelBadges'
 import type { ChannelBadgeVariant } from '@/utils/channelBadges'
+import { channelLinkStatusTitle, isChannelLinkMuted } from '@/utils/channelProductStatus'
 import { MINUS, formatMoney, formatNumber, formatPercent, pluralRu } from '@/utils/financeFormat'
 import {
   buildDocumentViews,
@@ -187,7 +188,8 @@ interface ChannelLinkView {
   key: string
   label: string
   tone: string
-  active: boolean
+  muted: boolean
+  title: string | undefined
 }
 
 const channelLinkViews: ComputedRef<ChannelLinkView[]> = computed<ChannelLinkView[]>(() =>
@@ -195,7 +197,8 @@ const channelLinkViews: ComputedRef<ChannelLinkView[]> = computed<ChannelLinkVie
     key: `${link.channelId}-${link.externalProductId}`,
     label: `${channelShortLabel(link.channelCode, link.channelName)} · ${link.externalProductId}`,
     tone: channelToneClasses[channelDisplay(link.channelCode).variant],
-    active: link.isActive,
+    muted: isChannelLinkMuted(link),
+    title: channelLinkStatusTitle(link),
   })),
 )
 
@@ -323,8 +326,9 @@ function retryDetails(): void {
         <span
           v-for="link in channelLinkViews"
           :key="link.key"
+          :title="link.title"
           class="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium"
-          :class="[link.tone, link.active ? '' : 'opacity-60']"
+          :class="[link.tone, link.muted ? 'opacity-60' : '']"
         >
           {{ link.label }}
         </span>

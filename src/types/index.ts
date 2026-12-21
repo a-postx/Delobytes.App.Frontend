@@ -174,7 +174,7 @@ export interface CreateChannelResult {
   id: string
 }
 
-export type { ProductItem, ProductStatus, GetProductsResponse, GetProductResponse, ProductDeletionStatusResponse, ProductChannelLink } from './products'
+export type { ProductItem, ProductStatus, GetProductsResponse, GetProductResponse, ProductDeletionStatusResponse, ProductChannelLink, ChannelProductStatus } from './products'
 export { ProductStatus as ProductStatusEnum } from './products'
 export type { ProductImportJob, ProductImportCreateResponse, GetProductImportsResponse, StartProductImportRequest, ProductImportJobType } from './productImports'
 export { ProductImportStatus, PRODUCTS_IMPORT_JOB_TYPE, OZON_PRODUCTS_IMPORT_JOB_TYPE } from './productImports'

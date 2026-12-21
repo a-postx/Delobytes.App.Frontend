@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { ChevronDown, ChevronUp, X } from 'lucide-vue-next'
 import { Badge } from '@/components/ui/badge'
 import { channelDisplayForLink } from '@/utils/channelBadges'
+import { channelLinkStatusLabel, channelLinkStatusVariant } from '@/utils/channelProductStatus'
 import type { ChannelProductBarcode, ProductChannelLink, ProductChannelPhoto } from '@/types/products'
 
 // Deliberate placeholder for the planned comparison/propagation screen: this row is the only
@@ -20,6 +21,10 @@ const lightboxIndex = ref<number | null>(null)
 const channelVariant = computed(() =>
   channelDisplayForLink(props.link.channelCode, props.link.channelName).variant,
 )
+
+const statusLabel = computed<string | null>(() => channelLinkStatusLabel(props.link))
+
+const statusVariant = computed(() => channelLinkStatusVariant(props.link))
 
 const barcodes = computed<ChannelProductBarcode[]>(() => props.link.barcodes ?? [])
 
@@ -97,10 +102,10 @@ const nextPhoto = (): void => {
       <span class="text-xs text-muted-foreground">Баркоды: {{ barcodes.length }}</span>
       <span class="text-xs text-muted-foreground">Синхронизация: {{ lastSyncedAtLabel }}</span>
       <Badge
-        v-if="!link.isActive"
-        variant="secondary"
+        v-if="statusLabel"
+        :variant="statusVariant"
       >
-        Неактивна
+        {{ statusLabel }}
       </Badge>
       <span class="ml-auto inline-flex items-center gap-1 text-xs text-muted-foreground">
         {{ expanded ? 'Свернуть' : 'Подробнее' }}

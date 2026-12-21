@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import ProductChannelSummaryRow from '@/components/products/ProductChannelSummaryRow.vue'
+import { ChannelProductStatus } from '@/types/products'
 import type { ProductChannelLink } from '@/types/products'
 
 const wildberriesLink: ProductChannelLink = {
@@ -73,6 +74,25 @@ describe('ProductChannelSummaryRow', () => {
 
     expect(wrapper.text()).toContain('Фотографии в канале отсутствуют')
     expect(wrapper.find('img').exists()).toBe(false)
+  })
+
+  it('shows the channel-reported card status next to the link', () => {
+    const wrapper = mountRow({
+      ...wildberriesLink,
+      status: ChannelProductStatus.Archived,
+      externalStatus: 'ARCHIVED',
+    })
+
+    expect(wrapper.text()).toContain('В архиве')
+  })
+
+  it('shows that the card is missing from the channel when the link is inactive', () => {
+    const wrapper = mountRow({
+      ...wildberriesLink,
+      isActive: false,
+    })
+
+    expect(wrapper.text()).toContain('Нет в канале')
   })
 
   it('renders barcodes as spans when the channel has no derivable product URL', async () => {

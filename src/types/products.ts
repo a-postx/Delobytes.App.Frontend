@@ -53,6 +53,19 @@ export interface ProductChannelPhoto {
   url: string
 }
 
+/**
+ * Статус карточки в канале, нормализованный бэкендом по разным маркетплейсам.
+ * Отличается от `isActive`: `isActive` отвечает за присутствие карточки в каталоге канала,
+ * а `status` — что с ней там происходит (продаётся, в архиве, в корзине и т.д.).
+ */
+export enum ChannelProductStatus {
+  Unknown = 'Unknown',
+  Active = 'Active',
+  Archived = 'Archived',
+  Trashed = 'Trashed',
+  Unavailable = 'Unavailable',
+}
+
 export interface ProductChannelLink {
   channelId: string
   channelName: string
@@ -61,7 +74,12 @@ export interface ProductChannelLink {
   externalProductId: string
   /** Артикул продавца: `vendorCode` для Wildberries, `offer_id` для Ozon. */
   externalSku?: string | null
+  /** Карточка существует в каталоге канала (не удалена окончательно). */
   isActive: boolean
+  /** Статус карточки в канале; отсутствует в старых ответах и читается как `Unknown`. */
+  status?: ChannelProductStatus | null
+  /** Статус в исходном виде, как его сообщил канал — для подсказки, не для логики. */
+  externalStatus?: string | null
   /** Название карточки в том виде, в каком его отдал маркетплейс. */
   name?: string | null
   description?: string | null
