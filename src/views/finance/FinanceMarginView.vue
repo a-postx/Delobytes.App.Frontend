@@ -10,10 +10,11 @@ import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
 import MarginHeroCard from '@/components/finance/margin/MarginHeroCard.vue'
 import CoverageCard from '@/components/finance/margin/CoverageCard.vue'
 import ChannelMarginTable from '@/components/finance/margin/ChannelMarginTable.vue'
-import { queryValue, useFinanceFilters } from '@/composables/useFinanceFilters'
+import { FINANCE_MAX_PERIODS, queryValue, useFinanceFilters } from '@/composables/useFinanceFilters'
 import { useMarginDashboardData } from '@/composables/useMarginDashboardData'
 import { useTenantToday } from '@/composables/useTenantToday'
-import type { MarginHorizon } from '@/types/financeMargin'
+import { defaultGranularity, granularityPeriodCount } from '@/utils/financePeriod'
+import type { FinanceGranularity } from '@/utils/financePeriod'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,13 +23,35 @@ const filters = useFinanceFilters()
 
 const { preset, currentRange, rangeLabel, setPreset, setCustomRange } = filters
 
-const horizon: ComputedRef<MarginHorizon> = computed<MarginHorizon>(() => {
-  const raw: string | null = queryValue(route.query.horizon)
-  return raw === 'Week' || raw === 'Day' ? raw : 'Month'
+function isStepAllowed(candidate: FinanceGranularity): boolean {
+  return granularityPeriodCount(currentRange.value, candidate) <= FINANCE_MAX_PERIODS
+}
+
+const accessibleSteps: ComputedRef<Record<FinanceGranularity, boolean>> = computed(
+  () => ({
+    Day: granularityPeriodCount(currentRange.value, 'Day') <= FINANCE_MAX_PERIODS,
+    Week: granularityPeriodCount(currentRange.value, 'Week') <= FINANCE_MAX_PERIODS,
+    Month: granularityPeriodCount(currentRange.value, 'Month') <= FINANCE_MAX_PERIODS,
+  }),
+)
+
+const stepOverride: ComputedRef<FinanceGranularity | null> = computed<FinanceGranularity | null>(() => {
+  const raw: string | null = queryValue(route.query.step)
+  return raw === 'Day' || raw === 'Week' || raw === 'Month' ? raw : null
 })
 
-function setHorizon(next: MarginHorizon): void {
-  void router.replace({ query: { ...route.query, horizon: next } })
+const step: ComputedRef<FinanceGranularity> = computed<FinanceGranularity>(() => {
+  if (stepOverride.value !== null && isStepAllowed(stepOverride.value)) {
+    return stepOverride.value
+  }
+  return defaultGranularity(currentRange.value)
+})
+
+function setStep(next: FinanceGranularity): void {
+  if (!isStepAllowed(next)) {
+    return
+  }
+  void router.replace({ query: { ...route.query, step: next } })
 }
 
 const {
@@ -45,7 +68,7 @@ const {
   loading,
   error,
   retry,
-} = useMarginDashboardData(filters, horizon)
+} = useMarginDashboardData(filters, step)
 </script>
 
 <template>
@@ -108,11 +131,12 @@ const {
         <MarginHeroCard
           :margin="marginSummary"
           :chart="chart"
-          :horizon="horizon"
+          :step="step"
+          :accessible-steps="accessibleSteps"
           :loading="loading"
           :error="error"
           @retry="retry"
-          @update:horizon="setHorizon"
+          @update:step="setStep"
         />
 
         <CoverageCard

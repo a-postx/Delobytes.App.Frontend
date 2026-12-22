@@ -7,12 +7,13 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import MarginDynamicsChart from './MarginDynamicsChart.vue'
 import type { MarginChartModel, MarginSummaryView } from './marginDashboardModel'
-import type { MarginHorizon } from '@/types/financeMargin'
+import type { FinanceGranularity } from '@/utils/financePeriod'
 
 interface Props {
   margin: MarginSummaryView | null
   chart: MarginChartModel | null
-  horizon: MarginHorizon
+  step: FinanceGranularity
+  accessibleSteps: Record<FinanceGranularity, boolean>
   loading: boolean
   error: string | null
 }
@@ -21,7 +22,7 @@ const props = defineProps<Props>()
 
 const emit = defineEmits<{
   (event: 'retry'): void
-  (event: 'update:horizon', value: MarginHorizon): void
+  (event: 'update:step', value: FinanceGranularity): void
 }>()
 
 function deltaToneClass(tone: 'positive' | 'negative' | 'neutral'): string {
@@ -196,9 +197,10 @@ function deltaToneClass(tone: 'positive' | 'negative' | 'neutral'): string {
 
         <MarginDynamicsChart
           :points="props.chart.points"
-          :horizon="props.horizon"
+          :step="props.step"
+          :accessible-steps="props.accessibleSteps"
           :summary-label="props.chart.ariaLabel"
-          @update:horizon="emit('update:horizon', $event)"
+          @update:step="emit('update:step', $event)"
         />
       </div>
     </CardContent>

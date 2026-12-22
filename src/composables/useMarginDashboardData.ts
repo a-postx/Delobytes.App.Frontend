@@ -10,8 +10,8 @@ import { useChannelsStore } from '@/stores/channels'
 import type {
   GetMarginDashboardParams,
   MarginDashboardResponse,
-  MarginHorizon,
 } from '@/types/financeMargin'
+import type { FinanceGranularity } from '@/utils/financePeriod'
 import type { PnlFeedFreshnessResponse } from '@/types/finance'
 import { buildFreshnessView } from '@/components/finance/overview/overviewModel'
 import type { FreshnessView } from '@/components/finance/overview/overviewModel'
@@ -42,12 +42,12 @@ function errorOf(resource: UseAsyncResource<unknown>): string | null {
 
 /**
  * Data workflow of the margin dashboard: the single dashboard request of the selected period and
- * horizon, the channels store for names and colours, the feed freshness for the header, and the
- * derived view models the page renders.
+ * dynamics step, the channels store for names and colours, the feed freshness for the header, and
+ * the derived view models the page renders.
  */
 export function useMarginDashboardData(
   filters: FinanceFilters,
-  horizon: ComputedRef<MarginHorizon>,
+  step: ComputedRef<FinanceGranularity>,
 ) {
   const { timeZone, todayIso } = useTenantToday()
 
@@ -70,7 +70,7 @@ export function useMarginDashboardData(
           to: filters.currentRange.value.to,
           compareFrom: filters.comparisonRange.value.from,
           compareTo: filters.comparisonRange.value.to,
-          horizon: horizon.value,
+          horizon: step.value,
           asOf: todayIso(),
         }
         return financeMarginApi.getDashboard(params, signal)
@@ -83,7 +83,7 @@ export function useMarginDashboardData(
   void freshness.load()
 
   watch(
-    [filters.currentRange, filters.comparisonRange, horizon],
+    [filters.currentRange, filters.comparisonRange, step],
     () => {
       void dashboard.load()
     },

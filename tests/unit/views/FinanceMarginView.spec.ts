@@ -148,9 +148,9 @@ function createTestRouter(): Router {
 }
 
 const chartStub = {
-  props: ['horizon'],
-  emits: ['update:horizon'],
-  template: '<button data-test="horizon-week" @click="$emit(\'update:horizon\', \'Week\')">12 нед</button>',
+  props: ['step', 'accessibleSteps'],
+  emits: ['update:step'],
+  template: '<button data-test="step-week" @click="$emit(\'update:step\', \'Week\')">Неделя</button>',
 }
 
 async function mountView(url: string): Promise<{ wrapper: VueWrapper; router: Router }> {
@@ -217,7 +217,7 @@ beforeEach(() => {
 describe('FinanceMarginView', () => {
   it('requests the dashboard for the URL period and renders the three blocks', async () => {
     const { wrapper } = await mountView(
-      '/finance/margin?period=custom&from=2026-11-18&to=2026-12-17&horizon=Month',
+      '/finance/margin?period=custom&from=2026-11-18&to=2026-12-17&step=Month',
     )
 
     expect(getDashboard).toHaveBeenCalledTimes(1)
@@ -244,17 +244,27 @@ describe('FinanceMarginView', () => {
     expect(wrapper.findAll('[data-test="sparkline"]')).toHaveLength(3)
   })
 
-  it('reloads the dashboard with the next horizon and keeps it in the URL', async () => {
+  it('reloads the dashboard with the next step and keeps it in the URL', async () => {
     const { wrapper, router } = await mountView(
-      '/finance/margin?period=custom&from=2026-11-18&to=2026-12-17',
+      '/finance/margin?period=custom&from=2026-11-18&to=2026-12-17&step=Month',
     )
 
-    await wrapper.find('[data-test="horizon-week"]').trigger('click')
+    await wrapper.find('[data-test="step-week"]').trigger('click')
     await flushPromises()
     await flushPromises()
 
-    expect(router.currentRoute.value.query.horizon).toBe('Week')
+    expect(router.currentRoute.value.query.step).toBe('Week')
     expect(getDashboard.mock.calls.at(-1)?.[0]).toMatchObject({ horizon: 'Week' })
+  })
+
+  it('picks the default step from the length of the period', async () => {
+    await mountView('/finance/margin?period=custom&from=2026-11-18&to=2026-12-17')
+
+    expect(getDashboard.mock.calls.at(-1)?.[0]).toMatchObject({
+      from: '2026-11-18',
+      to: '2026-12-17',
+      horizon: 'Week',
+    })
   })
 
   it('shows the empty-period state when the period has no lines', async () => {
@@ -263,7 +273,7 @@ describe('FinanceMarginView', () => {
     const { wrapper } = await mountView('/finance/margin?period=lastMonth')
 
     expect(wrapper.text()).toContain('За выбранный период операций нет')
-    expect(wrapper.find('[data-test="horizon-week"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="step-week"]').exists()).toBe(false)
   })
 
   it('shows the no-finance-data state when no channel has delivered a report', async () => {
@@ -274,7 +284,7 @@ describe('FinanceMarginView', () => {
     const { wrapper } = await mountView('/finance/margin?period=lastMonth')
 
     expect(wrapper.text()).toContain('Финансовых данных пока нет')
-    expect(wrapper.find('[data-test="horizon-week"]').exists()).toBe(false)
+    expect(wrapper.find('[data-test="step-week"]').exists()).toBe(false)
   })
 
   it('reports a failed request and retries it', async () => {
@@ -296,6 +306,6 @@ describe('FinanceMarginView', () => {
     await flushPromises()
 
     expect(getDashboard.mock.calls.length).toBeGreaterThan(before)
-    expect(wrapper.find('[data-test="horizon-week"]').exists()).toBe(true)
+    expect(wrapper.find('[data-test="step-week"]').exists()).toBe(true)
   })
 })

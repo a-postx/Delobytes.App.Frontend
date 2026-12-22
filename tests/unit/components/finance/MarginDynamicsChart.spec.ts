@@ -60,7 +60,8 @@ describe('MarginDynamicsChart', () => {
     const wrapper = mount(MarginDynamicsChart, {
       props: {
         points,
-        horizon: 'Month',
+        step: 'Month',
+        accessibleSteps: { Day: true, Week: true, Month: true },
         summaryLabel: 'График маржи до налогов по месяцам',
       },
     })

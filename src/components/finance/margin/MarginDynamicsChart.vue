@@ -8,26 +8,27 @@ import { ChartContainer, ChartCrosshair, componentToString } from '@/components/
 import type { ChartConfig } from '@/components/ui/chart'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { formatCompactMoney } from '@/utils/financeFormat'
-import type { MarginHorizon } from '@/types/financeMargin'
+import type { FinanceGranularity } from '@/utils/financePeriod'
 import MarginChartTooltip from './MarginChartTooltip.vue'
 import type { MarginChartPoint } from './marginDashboardModel'
 
 interface Props {
   points: MarginChartPoint[]
-  horizon: MarginHorizon
+  step: FinanceGranularity
+  accessibleSteps: Record<FinanceGranularity, boolean>
   summaryLabel: string
 }
 
 const props = defineProps<Props>()
 
 const emit = defineEmits<{
-  (event: 'update:horizon', value: MarginHorizon): void
+  (event: 'update:step', value: FinanceGranularity): void
 }>()
 
-const HORIZONS: { id: MarginHorizon; label: string }[] = [
-  { id: 'Month', label: '12 мес' },
-  { id: 'Week', label: '12 нед' },
-  { id: 'Day', label: '30 дн' },
+const STEPS: { id: FinanceGranularity; label: string }[] = [
+  { id: 'Day', label: 'День' },
+  { id: 'Week', label: 'Неделя' },
+  { id: 'Month', label: 'Месяц' },
 ]
 
 const BAR_SUCCESS = 'hsl(var(--success))'
@@ -52,9 +53,17 @@ function barStyle(point: MarginChartPoint): { opacity: number } | undefined {
   return point.isPartial ? { opacity: 0.55 } : undefined
 }
 
-function handleHorizon(value: unknown): void {
+function stepTitle(step: FinanceGranularity): string | undefined {
+  return props.accessibleSteps[step]
+    ? undefined
+    : 'Слишком много точек — выберите шаг крупнее или период короче'
+}
+
+function handleStep(value: unknown): void {
   if (value === 'Month' || value === 'Week' || value === 'Day') {
-    emit('update:horizon', value)
+    if (props.accessibleSteps[value]) {
+      emit('update:step', value)
+    }
   }
 }
 
@@ -146,13 +155,15 @@ function tooltipTemplate(point: unknown): string {
       </h2>
       <ToggleGroup
         type="single"
-        :model-value="props.horizon"
-        @update:model-value="handleHorizon"
+        :model-value="props.step"
+        @update:model-value="handleStep"
       >
         <ToggleGroupItem
-          v-for="option in HORIZONS"
+          v-for="option in STEPS"
           :key="option.id"
           :value="option.id"
+          :disabled="!props.accessibleSteps[option.id]"
+          :title="stepTitle(option.id)"
           class="px-2.5 py-1 text-xs"
         >
           {{ option.label }}
