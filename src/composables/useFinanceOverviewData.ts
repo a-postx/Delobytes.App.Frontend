@@ -139,8 +139,6 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   void channels.load()
   void freshness.load()
 
-  // The period watcher never loads the series: a step change is the only thing that reloads it,
-  // so a period switch that also changes the default step still issues one series request.
   watch(
     [filters.currentRange, filters.channelId],
     () => {
@@ -150,7 +148,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   )
 
   watch(
-    filters.step,
+    [filters.currentRange, filters.channelId, filters.step],
     () => {
       void series.load()
     },

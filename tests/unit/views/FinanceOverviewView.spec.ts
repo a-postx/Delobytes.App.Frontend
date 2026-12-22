@@ -268,4 +268,24 @@ describe('FinanceOverviewView', () => {
       groupBy: 'None',
     })
   })
+
+  it('reloads the dynamics series when the period changes with the same step', async () => {
+    const { router } = await mountView(
+      '/finance?period=custom&from=2025-12-01&to=2025-12-31&step=Week',
+    )
+
+    const before: number = getSummary.mock.calls.length
+    await router.replace({
+      query: { ...router.currentRoute.value.query, from: '2025-11-01', to: '2025-11-30' },
+    })
+    await flushPromises()
+    await flushPromises()
+
+    expect(getSummary.mock.calls.length).toBeGreaterThan(before)
+    expect(getSummary.mock.calls.at(-1)?.[0]).toMatchObject({
+      from: '2025-11-01',
+      to: '2025-11-30',
+      granularity: 'Week',
+    })
+  })
 })
