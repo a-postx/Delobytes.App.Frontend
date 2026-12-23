@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Building2, Check, LogOut, Moon, Settings, Sun } from 'lucide-vue-next'
+import { Building2, Check, LogOut, Monitor, Moon, Settings, Sun } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 import {
   Avatar,
@@ -29,11 +29,8 @@ import { tenantApi } from '@/services/api'
 import { extractErrorMessage } from '@/services/api/errors'
 
 const router = useRouter()
-const { isDark, toggleTheme } = useTheme()
+const { preference, setTheme } = useTheme()
 const { currentUser, fetchCurrentUser } = useCurrentUser()
-
-const themeIcon = computed(() => (isDark.value ? Sun : Moon))
-const themeLabel = computed(() => (isDark.value ? 'Светлая тема' : 'Тёмная тема'))
 
 defineProps<{
   user: {
@@ -170,9 +167,29 @@ async function selectTenant(tenantId: string): Promise<void> {
               <Settings />
               Настройки пространства
             </DropdownMenuItem>
-            <DropdownMenuItem @click="toggleTheme">
-              <component :is="themeIcon" />
-              {{ themeLabel }}
+            <DropdownMenuItem @click="setTheme('light')">
+              <Sun />
+              Светлая тема
+              <Check
+                v-if="preference === 'light'"
+                class="ml-auto size-4 shrink-0"
+              />
+            </DropdownMenuItem>
+            <DropdownMenuItem @click="setTheme('dark')">
+              <Moon />
+              Тёмная тема
+              <Check
+                v-if="preference === 'dark'"
+                class="ml-auto size-4 shrink-0"
+              />
+            </DropdownMenuItem>
+            <DropdownMenuItem @click="setTheme('system')">
+              <Monitor />
+              Системная тема
+              <Check
+                v-if="preference === 'system'"
+                class="ml-auto size-4 shrink-0"
+              />
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />

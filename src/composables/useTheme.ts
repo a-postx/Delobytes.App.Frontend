@@ -1,25 +1,25 @@
 import { storeToRefs } from 'pinia'
 import type { ComputedRef, Ref } from 'vue'
 import { useThemeStore } from '@/stores/theme'
-import type { Theme } from '@/stores/theme'
+import type { Theme, ThemePreference } from '@/stores/theme'
 
-export type { Theme } from '@/stores/theme'
+export type { Theme, ThemePreference } from '@/stores/theme'
 
 export function useTheme(): {
-  theme: Ref<Theme>
+  preference: Ref<ThemePreference>
+  resolvedTheme: ComputedRef<Theme>
   isDark: ComputedRef<boolean>
   initTheme: () => void
-  setTheme: (selectedTheme: Theme) => void
-  toggleTheme: () => void
+  setTheme: (selectedPreference: ThemePreference) => void
 } {
   const store = useThemeStore()
-  const { theme, isDark } = storeToRefs(store)
+  const { preference, resolvedTheme, isDark } = storeToRefs(store)
 
   return {
-    theme,
+    preference,
+    resolvedTheme,
     isDark,
     initTheme: store.initTheme,
     setTheme: store.setTheme,
-    toggleTheme: store.toggleTheme,
   }
 }
