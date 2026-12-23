@@ -707,7 +707,7 @@ export function mapAttentionItems(
           tone: 'danger',
           title: `Просрочены документы по ${item.count} ${pluralRu(item.count, ['строке', 'строкам', 'строкам'])}`,
           subtitle: `${formatMoney(item.amount, currency)} выручки ждут подтверждения`,
-          to: 'finance-quality',
+          to: 'integrations-sync',
         }
       case 'WithoutCost':
         return {
@@ -743,7 +743,7 @@ export function mapAttentionItems(
           subtitle: `${excludedCurrencies
             .map((excluded: PnlCurrencyExclusion) => `${excluded.currency} — ${excluded.lines}`)
             .join(', ')}. В итоги в ${currency} не вошли`,
-          to: 'finance-quality',
+          to: 'integrations-sync',
         }
     }
   })

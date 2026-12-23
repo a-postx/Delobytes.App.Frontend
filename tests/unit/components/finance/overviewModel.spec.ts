@@ -425,7 +425,7 @@ describe('mapAttentionItems', () => {
     expect(itemOf('overdue').title).toBe('Просрочены документы по 43 строкам')
     expect(plain(itemOf('overdue').subtitle)).toContain('128 900')
     expect(itemOf('overdue').tone).toBe('danger')
-    expect(itemOf('overdue').to).toBe('finance-quality')
+    expect(itemOf('overdue').to).toBe('integrations-sync')
   })
 
   it('prints the product remarks with the counts the backend folded', () => {

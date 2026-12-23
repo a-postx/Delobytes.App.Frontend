@@ -113,6 +113,43 @@ describe('integrationsApi.connectChannel', () => {
   })
 })
 
+describe('integrationsApi.getSyncStatus', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('запрашивает /api/integrations/sync-status и возвращает поток', async () => {
+    const payload = { asOf: '2026-12-23T08:05:00Z', streams: [] }
+    ax.get.mockResolvedValue({ data: payload })
+
+    const result = await integrationsApi.getSyncStatus()
+
+    expect(ax.get).toHaveBeenCalledWith('/api/integrations/sync-status', { signal: undefined })
+    expect(result).toEqual(payload)
+  })
+
+  it('отклоняет ответ без массива streams', async () => {
+    ax.get.mockResolvedValue({ data: { asOf: '2026-12-23T08:05:00Z' } })
+
+    await expect(integrationsApi.getSyncStatus()).rejects.toBeTruthy()
+  })
+})
+
+describe('integrationsApi.getJobs', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('передаёт пагинацию и возвращает историю запусков', async () => {
+    const payload = { jobs: [], totalCount: 0, page: 1, pageSize: 20 }
+    ax.get.mockResolvedValue({ data: payload })
+
+    const result = await integrationsApi.getJobs({ page: 1, pageSize: 20 })
+
+    expect(ax.get).toHaveBeenCalledWith('/api/integrations/jobs', {
+      signal: undefined,
+      params: { page: 1, pageSize: 20 },
+    })
+    expect(result).toEqual(payload)
+  })
+})
+
 describe('integrationsApi.pauseConnection и resumeConnection', () => {
   beforeEach(() => vi.clearAllMocks())
 

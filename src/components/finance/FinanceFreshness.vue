@@ -44,10 +44,10 @@ const hasFreshness: ComputedRef<boolean> = computed<boolean>(
     </span>
     <span>·</span>
     <RouterLink
-      :to="{ name: 'finance-quality' }"
+      :to="{ name: 'integrations-sync' }"
       class="font-medium text-primary hover:underline hover:underline-offset-4"
     >
-      Качество данных
+      Синхронизация данных
     </RouterLink>
   </p>
 </template>

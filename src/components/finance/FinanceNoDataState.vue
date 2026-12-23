@@ -44,8 +44,8 @@ const props = defineProps<Props>()
       variant="outline"
       as-child
     >
-      <RouterLink :to="{ name: 'finance-quality' }">
-        Качество данных
+      <RouterLink :to="{ name: 'integrations-sync' }">
+        Синхронизация данных
       </RouterLink>
     </Button>
   </div>

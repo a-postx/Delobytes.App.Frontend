@@ -604,7 +604,7 @@ function retryDetails(): void {
             variant="outline"
             as-child
           >
-            <RouterLink :to="{ name: 'finance-quality' }">
+            <RouterLink :to="{ name: 'integrations-sync' }">
               Очередь документов
             </RouterLink>
           </Button>

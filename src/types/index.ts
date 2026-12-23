@@ -178,3 +178,4 @@ export type { ProductItem, ProductStatus, GetProductsResponse, GetProductRespons
 export { ProductStatus as ProductStatusEnum } from './products'
 export type { ProductImportJob, ProductImportCreateResponse, GetProductImportsResponse, StartProductImportRequest, ProductImportJobType } from './productImports'
 export { ProductImportStatus, PRODUCTS_IMPORT_JOB_TYPE, OZON_PRODUCTS_IMPORT_JOB_TYPE } from './productImports'
+export type { SyncStreamState, SyncStreamStatus, SyncStatusResponse } from './syncStatus'

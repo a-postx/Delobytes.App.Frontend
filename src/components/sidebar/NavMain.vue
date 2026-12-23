@@ -53,7 +53,6 @@ const financeItems = [
   { to: '/finance/margin', label: 'Маржа', icon: TrendingUp },
   { to: '/finance/products', label: 'Товары', icon: Package },
   { to: '/finance/operations', label: 'Операции', icon: ReceiptText },
-  { to: '/finance/quality', label: 'Качество данных', icon: ShieldCheck },
 ]
 </script>
 
@@ -252,6 +251,17 @@ const financeItems = [
                   >
                     <Download class="size-3.5 shrink-0" />
                     <span>Импорт товаров</span>
+                  </RouterLink>
+                </SidebarMenuSubButton>
+              </SidebarMenuSubItem>
+              <SidebarMenuSubItem>
+                <SidebarMenuSubButton as-child>
+                  <RouterLink
+                    to="/integrations/sync"
+                    class="flex items-center gap-2"
+                  >
+                    <ShieldCheck class="size-3.5 shrink-0" />
+                    <span>Синхронизация данных</span>
                   </RouterLink>
                 </SidebarMenuSubButton>
               </SidebarMenuSubItem>

@@ -1,6 +1,6 @@
 import type { AxiosError } from 'axios'
 import { axiosInstance } from '../client'
-import { requireItems } from '../responseShape'
+import { requireArrayField, requireItems } from '../responseShape'
 import type {
   AvailableChannel,
   CatalogCard,
@@ -12,6 +12,7 @@ import type {
   GetProductImportsResponse,
   StartProductImportRequest,
   ProductImportJobType,
+  SyncStatusResponse,
 } from '@/types'
 
 interface ChannelsResponse {
@@ -112,6 +113,26 @@ export const integrationsApi = {
       }
       throw error
     }
+  },
+
+  /** Сводка синхронизации по всем подключениям и типам задач: свежесть, статус, расписание. */
+  getSyncStatus: async (signal?: AbortSignal): Promise<SyncStatusResponse> => {
+    const response = await axiosInstance.get<SyncStatusResponse>('/api/integrations/sync-status', {
+      signal,
+    })
+    return requireArrayField<SyncStatusResponse>(response.data, 'streams', 'статус синхронизации')
+  },
+
+  /** История запусков всех типов задач (унифицированный Jobs API). */
+  getJobs: async (
+    params: { page?: number; pageSize?: number } = {},
+    signal?: AbortSignal,
+  ): Promise<GetProductImportsResponse> => {
+    const response = await axiosInstance.get<GetProductImportsResponse>('/api/integrations/jobs', {
+      signal,
+      params,
+    })
+    return response.data
   },
 
   /** Задачи импорта карточек одного типа (унифицированный Jobs API, отфильтрованный по типу). */

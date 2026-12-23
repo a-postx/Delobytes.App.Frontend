@@ -140,7 +140,7 @@ function createTestRouter(): Router {
       { path: '/finance/margin', name: 'finance-margin', component: stub },
       { path: '/finance/products', name: 'finance-products', component: stub },
       { path: '/finance/operations', name: 'finance-operations', component: stub },
-      { path: '/finance/quality', name: 'finance-quality', component: stub },
+      { path: '/integrations/sync', name: 'integrations-sync', component: stub },
       { path: '/catalogs/sales-channels', name: 'sales-channels', component: stub },
       { path: '/tenant-settings', name: 'tenant-settings', component: stub },
     ],

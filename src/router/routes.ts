@@ -28,6 +28,7 @@ const FinanceMarginView = () => import('@/views/finance/FinanceMarginView.vue')
 const FinanceProductsView = () => import('@/views/finance/FinanceProductsView.vue')
 const FinanceStubView = () => import('@/views/finance/FinanceStubView.vue')
 const ProductImportsView = () => import('@/views/ProductImportsView.vue')
+const SyncStatusView = () => import('@/views/integrations/SyncStatusView.vue')
 const OfertaView = () => import('@/views/OfertaView.vue')
 const PrivacyPolicyView = () => import('@/views/PrivacyPolicyView.vue')
 const NotFoundView = () => import('@/views/NotFoundView.vue')
@@ -203,12 +204,21 @@ export const routes: RouteRecordRaw[] = [
         },
       },
       {
+        path: 'integrations/sync',
+        name: 'integrations-sync',
+        component: SyncStatusView,
+        meta: {
+          group: NavGroup.System,
+          title: 'Синхронизация данных',
+          requiresAuth: true,
+        },
+      },
+      {
+        // Старые ссылки и закладки на «Качество данных» ведут на синхронизацию.
         path: 'finance/quality',
         name: 'finance-quality',
-        component: FinanceStubView,
+        redirect: { name: 'integrations-sync' },
         meta: {
-          group: NavGroup.Finance,
-          title: 'Качество данных',
           requiresAuth: true,
         },
       },
