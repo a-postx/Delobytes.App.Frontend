@@ -193,7 +193,10 @@ export function buildSyncKpis(
   const scheduled: SyncStreamView[] = streams.filter(
     (stream: SyncStreamView) => stream.state !== 'paused' && stream.state !== 'no-schedule',
   )
-  const okCount: number = scheduled.filter((stream: SyncStreamView) => stream.state === 'ok').length
+  // Идущая загрузка — штатное состояние: свежесть восстанавливается прямо сейчас.
+  const okCount: number = scheduled.filter(
+    (stream: SyncStreamView) => stream.state === 'ok' || stream.state === 'running',
+  ).length
   const failed: SyncStreamView[] = streams.filter((stream: SyncStreamView) => stream.state === 'failed')
   const stale: SyncStreamView[] = streams.filter((stream: SyncStreamView) => stream.state === 'stale')
   const attentionCount: number = failed.length + stale.length
@@ -204,7 +207,9 @@ export function buildSyncKpis(
   )
 
   const oldest: SyncStreamView | null = scheduled
-    .filter((stream: SyncStreamView) => stream.ageMinutes !== null && stream.ageMinutes > 0)
+    .filter((stream: SyncStreamView) =>
+      stream.state !== 'running' && stream.ageMinutes !== null && stream.ageMinutes > 0,
+    )
     .reduce((worst: SyncStreamView | null, stream: SyncStreamView) =>
       worst === null || (stream.ageMinutes ?? 0) > (worst.ageMinutes ?? 0) ? stream : worst,
     null)

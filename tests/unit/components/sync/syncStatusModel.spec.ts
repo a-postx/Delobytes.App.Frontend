@@ -123,6 +123,34 @@ describe('syncStatusModel', () => {
     expect(byKey['next-run'].caption).toContain('Wildberries')
   })
 
+  it('идущая загрузка считается нормой и не попадает в отставание', () => {
+    const views = buildStreamViews(
+      [
+        stream(),
+        stream({
+          jobType: 'ozon-orders-import-fbo',
+          templateCode: 'ozon',
+          templateDisplayName: 'Ozon',
+          state: 'running',
+          lastStatus: 'Running',
+          lastSuccessAt: '2026-12-22T20:00:00Z',
+          lastAttemptAt: '2026-12-23T08:04:00Z',
+        }),
+      ],
+      AS_OF,
+      TZ,
+    )
+
+    const kpis = buildSyncKpis(views, TZ)
+    const byKey = Object.fromEntries(kpis.map((item) => [item.key, item]))
+
+    expect(byKey.ok.value).toBe('2/2')
+    expect(byKey.ok.caption).toBe('все потоки в норме')
+    expect(byKey.ok.tone).toBe('default')
+    expect(byKey.lag.value).toBe('2 ч')
+    expect(byKey.lag.caption).toContain('Заказы')
+  })
+
   it('ручные потоки и пауза не входят в знаменатель свежести и в отставание', () => {
     const views = buildStreamViews(
       [
