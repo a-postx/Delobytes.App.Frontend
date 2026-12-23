@@ -24,6 +24,7 @@ import {
   buildRunViews,
   buildStreamViews,
   buildSyncKpis,
+  filterRunsBySource,
   filterStreamsBySource,
   sourceOptions,
 } from '@/components/sync/syncStatusModel'
@@ -74,7 +75,7 @@ const visibleStreams: ComputedRef<SyncStreamView[]> = computed<SyncStreamView[]>
 )
 
 const kpis: ComputedRef<ReturnType<typeof buildSyncKpis>> = computed(() =>
-  buildSyncKpis(streams.value, statusData.value?.asOf ?? '', timeZone.value),
+  buildSyncKpis(streams.value, timeZone.value),
 )
 
 const attentionItems: ComputedRef<SyncAttentionItem[]> = computed<SyncAttentionItem[]>(() =>
@@ -94,6 +95,10 @@ const sourceMap: ComputedRef<Map<string, StreamSource>> = computed(() => {
 
 const runs: ComputedRef<SyncRunView[]> = computed<SyncRunView[]>(() =>
   buildRunViews(jobsResource.data.value ?? [], sourceMap.value, timeZone.value),
+)
+
+const visibleRuns: ComputedRef<SyncRunView[]> = computed<SyncRunView[]>(() =>
+  filterRunsBySource(runs.value, selectedSource.value),
 )
 
 const hasActiveRuns: ComputedRef<boolean> = computed<boolean>(() =>
@@ -258,8 +263,8 @@ onMounted(async () => {
       />
 
       <SyncRunsTable
-        v-if="runs.length > 0"
-        :runs="runs"
+        v-if="visibleRuns.length > 0"
+        :runs="visibleRuns"
       />
     </template>
   </div>

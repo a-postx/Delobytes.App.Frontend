@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { RouterLink } from 'vue-router'
+import { computed, ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import {
   Table,
   TableBody,
@@ -22,6 +24,18 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+
+const COLLAPSED_LIMIT = 6
+
+const expanded: Ref<boolean> = ref<boolean>(false)
+
+const visibleRuns: ComputedRef<SyncRunView[]> = computed<SyncRunView[]>(() =>
+  expanded.value ? props.runs : props.runs.slice(0, COLLAPSED_LIMIT),
+)
+
+const hasMore: ComputedRef<boolean> = computed<boolean>(
+  () => props.runs.length > COLLAPSED_LIMIT,
+)
 </script>
 
 <template>
@@ -30,15 +44,22 @@ const props = defineProps<Props>()
     data-slot="sync-runs"
   >
     <div class="flex items-center justify-between border-b border-border px-4 py-3">
-      <h2 class="text-sm font-semibold">
-        Последние запуски
-      </h2>
-      <RouterLink
-        :to="{ name: 'product-imports' }"
-        class="text-xs font-medium text-primary hover:underline hover:underline-offset-4"
+      <div class="flex items-baseline gap-2">
+        <h2 class="text-sm font-semibold">
+          Последние запуски
+        </h2>
+        <span class="text-xs text-muted-foreground">
+          {{ props.runs.length }} {{ props.runs.length === 1 ? 'запуск' : 'запусков' }}
+        </span>
+      </div>
+      <Button
+        v-if="hasMore"
+        variant="ghost"
+        size="sm"
+        @click="expanded = !expanded"
       >
-        История импорта товаров
-      </RouterLink>
+        {{ expanded ? 'Свернуть' : `Показать все (${props.runs.length})` }}
+      </Button>
     </div>
     <Table>
       <TableHeader>
@@ -63,18 +84,22 @@ const props = defineProps<Props>()
       </TableHeader>
       <TableBody>
         <TableRow
-          v-for="run in props.runs"
+          v-for="run in visibleRuns"
           :key="run.id"
+          :class="run.rowClass"
         >
           <TableCell class="whitespace-nowrap tabular-nums">
             {{ run.startedLabel }}
           </TableCell>
           <TableCell>
-            <Badge :variant="run.channelVariant">
+            <Badge
+              :variant="run.channelVariant"
+              class="whitespace-nowrap"
+            >
               {{ run.templateDisplayName }}
             </Badge>
           </TableCell>
-          <TableCell>
+          <TableCell class="whitespace-nowrap">
             {{ run.jobLabel }}
           </TableCell>
           <TableCell>
@@ -82,7 +107,10 @@ const props = defineProps<Props>()
               <Tooltip>
                 <TooltipTrigger as-child>
                   <span class="cursor-help">
-                    <Badge :variant="run.statusTone">
+                    <Badge
+                      :variant="run.statusTone"
+                      class="whitespace-nowrap"
+                    >
                       {{ run.statusLabel }}
                     </Badge>
                   </span>
@@ -93,11 +121,12 @@ const props = defineProps<Props>()
             <Badge
               v-else
               :variant="run.statusTone"
+              class="whitespace-nowrap"
             >
               {{ run.statusLabel }}
             </Badge>
           </TableCell>
-          <TableCell class="text-right tabular-nums">
+          <TableCell class="whitespace-nowrap text-right tabular-nums">
             {{ run.durationLabel }}
           </TableCell>
           <TableCell class="text-right tabular-nums">

@@ -55,24 +55,20 @@ const ageClasses: Record<SyncStreamView['ageTone'], string> = {
           :class="stream.rowClass"
         >
           <TableCell>
-            <Badge :variant="stream.channelVariant">
+            <Badge
+              :variant="stream.channelVariant"
+              class="whitespace-nowrap"
+            >
               {{ stream.templateDisplayName }}
             </Badge>
           </TableCell>
-          <TableCell class="font-medium">
+          <TableCell class="whitespace-nowrap font-medium">
             {{ stream.jobLabel }}
-            <span
-              v-if="!stream.canOpenImport"
-              class="ml-1 text-xs text-muted-foreground"
-            >· авто</span>
-            <span
-              v-else
-              class="ml-1 text-xs text-muted-foreground"
-            >· вручную</span>
           </TableCell>
           <TableCell class="whitespace-nowrap tabular-nums">
             {{ stream.updatedLabel }}
             <span
+              v-if="stream.ageMinutes !== null"
               class="ml-1.5 text-xs"
               :class="ageClasses[stream.ageTone]"
             >
@@ -84,7 +80,10 @@ const ageClasses: Record<SyncStreamView['ageTone'], string> = {
               <Tooltip>
                 <TooltipTrigger as-child>
                   <span class="cursor-help">
-                    <Badge :variant="stream.stateTone">
+                    <Badge
+                      :variant="stream.stateTone"
+                      class="whitespace-nowrap"
+                    >
                       {{ stream.stateLabel }}
                     </Badge>
                   </span>
@@ -100,6 +99,7 @@ const ageClasses: Record<SyncStreamView['ageTone'], string> = {
             <Badge
               v-else
               :variant="stream.stateTone"
+              class="whitespace-nowrap"
             >
               {{ stream.stateLabel }}
             </Badge>
@@ -107,11 +107,11 @@ const ageClasses: Record<SyncStreamView['ageTone'], string> = {
           <TableCell class="whitespace-nowrap tabular-nums text-muted-foreground">
             {{ stream.nextRunLabel }}
           </TableCell>
-          <TableCell class="text-right">
+          <TableCell class="whitespace-nowrap text-right">
             <RouterLink
               v-if="stream.canOpenImport && props.canLaunchImport"
               :to="{ name: 'product-imports' }"
-              class="text-sm font-medium text-primary hover:underline hover:underline-offset-4"
+              class="whitespace-nowrap text-sm font-medium text-primary hover:underline hover:underline-offset-4"
             >
               Открыть импорт
             </RouterLink>

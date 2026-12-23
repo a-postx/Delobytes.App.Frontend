@@ -32,7 +32,7 @@ const STATE_VIEW: Record<SyncStreamState, { label: string; tone: SyncStateTone }
   stale: { label: 'Устарело', tone: 'warning' },
   failed: { label: 'Сбой', tone: 'destructive' },
   running: { label: 'Идёт загрузка', tone: 'secondary' },
-  'no-schedule': { label: 'Нет расписания', tone: 'secondary' },
+  'no-schedule': { label: 'Вручную', tone: 'secondary' },
   paused: { label: 'Пауза', tone: 'secondary' },
 }
 
@@ -52,6 +52,7 @@ export interface SyncStreamView {
   ageLabel: string
   ageMinutes: number | null
   ageTone: 'default' | 'warning' | 'destructive'
+  nextRunAt: string | null
   nextRunLabel: string
   lastError: string | null
   lastAttemptLabel: string
@@ -152,6 +153,7 @@ export function buildStreamViews(
       ageLabel: minutes !== null ? formatAge(minutes) : '—',
       ageMinutes: minutes,
       ageTone: ageToneForState(stream.state),
+      nextRunAt: stream.nextRunAt,
       nextRunLabel: stream.nextRunAt ? formatTenantShortDateTime(stream.nextRunAt, timeZone) : '—',
       lastError: stream.lastError,
       lastAttemptLabel: stream.lastAttemptAt
@@ -185,21 +187,24 @@ export function sourceOptions(streams: SyncStreamStatus[]): Array<{ code: string
 
 export function buildSyncKpis(
   streams: SyncStreamView[],
-  asOf: string,
   timeZone: string,
 ): StatsStripItem[] {
-  const total: number = streams.length
-  const okCount: number = streams.filter((stream: SyncStreamView) => stream.state === 'ok').length
+  // Автоматические потоки активных подключений: только у них есть SLA свежести.
+  const scheduled: SyncStreamView[] = streams.filter(
+    (stream: SyncStreamView) => stream.state !== 'paused' && stream.state !== 'no-schedule',
+  )
+  const okCount: number = scheduled.filter((stream: SyncStreamView) => stream.state === 'ok').length
   const failed: SyncStreamView[] = streams.filter((stream: SyncStreamView) => stream.state === 'failed')
   const stale: SyncStreamView[] = streams.filter((stream: SyncStreamView) => stream.state === 'stale')
-  const attentionCount: number = streams.filter(
-    (stream: SyncStreamView) => stream.state === 'failed' || stream.state === 'stale',
-  ).length
+  const attentionCount: number = failed.length + stale.length
+  const pausedConnectionIds: Set<string> = new Set(
+    streams
+      .filter((stream: SyncStreamView) => stream.state === 'paused')
+      .map((stream: SyncStreamView) => stream.connectionId),
+  )
 
-  const oldest: SyncStreamView | null = streams
-    .filter((stream: SyncStreamView) =>
-      stream.state !== 'paused' && stream.ageMinutes !== null && stream.ageMinutes > 0,
-    )
+  const oldest: SyncStreamView | null = scheduled
+    .filter((stream: SyncStreamView) => stream.ageMinutes !== null && stream.ageMinutes > 0)
     .reduce((worst: SyncStreamView | null, stream: SyncStreamView) =>
       worst === null || (stream.ageMinutes ?? 0) > (worst.ageMinutes ?? 0) ? stream : worst,
     null)
@@ -209,14 +214,38 @@ export function buildSyncKpis(
     ? `${oldest.templateDisplayName} · ${oldest.jobLabel}`
     : 'все потоки в норме'
 
+  const upcoming: SyncStreamView | null = streams
+    .filter((stream: SyncStreamView) => stream.state !== 'paused' && stream.nextRunAt !== null)
+    .reduce((soonest: SyncStreamView | null, stream: SyncStreamView) => {
+      const instant: number = Date.parse(stream.nextRunAt ?? '')
+      if (!Number.isFinite(instant)) {
+        return soonest
+      }
+      if (soonest === null) {
+        return stream
+      }
+      return instant < Date.parse(soonest.nextRunAt ?? '') ? stream : soonest
+    }, null)
+
+  const nextRunLabel: string = upcoming?.nextRunAt
+    ? formatTenantShortDateTime(upcoming.nextRunAt, timeZone).split(', ').pop() ?? '—'
+    : '—'
+
+  let okCaption: string = 'все потоки в норме'
+  if (scheduled.length === 0) {
+    okCaption = 'нет активных потоков'
+  } else if (attentionCount > 0) {
+    okCaption = `${attentionCount} ${pluralRu(attentionCount, ['требует', 'требуют', 'требуют'])} внимания`
+  } else if (pausedConnectionIds.size > 0) {
+    okCaption = `${pausedConnectionIds.size} ${pluralRu(pausedConnectionIds.size, ['подключение', 'подключения', 'подключений'])} на паузе`
+  }
+
   return [
     {
       key: 'ok',
       label: 'Потоки в норме',
-      value: total > 0 ? `${okCount}/${total}` : '—',
-      caption: attentionCount > 0
-        ? `${attentionCount} ${pluralRu(attentionCount, ['требует', 'требуют', 'требуют'])} внимания`
-        : 'все потоки в норме',
+      value: scheduled.length > 0 ? `${okCount}/${scheduled.length}` : '—',
+      caption: okCaption,
       tone: attentionCount > 0 ? 'warning' : 'default',
     },
     {
@@ -236,16 +265,19 @@ export function buildSyncKpis(
       tone: failed.length > 0 ? 'negative' : 'default',
     },
     {
-      key: 'as-of',
-      label: 'Статус на',
-      value: formatTenantShortDateTime(asOf, timeZone).split(', ').pop() ?? '—',
-      caption: 'время сервера',
+      key: 'next-run',
+      label: 'Следующее обновление',
+      value: nextRunLabel,
+      caption: upcoming
+        ? `${upcoming.templateDisplayName} · ${upcoming.jobLabel}`
+        : 'нет запланированных запусков',
     },
   ]
 }
 
 export function buildAttentionItems(streams: SyncStreamView[]): SyncAttentionItem[] {
   const items: SyncAttentionItem[] = []
+  const pausedConnections: Set<string> = new Set()
 
   for (const stream of streams) {
     const importAction = stream.canOpenImport ? 'Открыть импорт' : null
@@ -269,14 +301,15 @@ export function buildAttentionItems(streams: SyncStreamView[]): SyncAttentionIte
         actionLabel: importAction,
         actionTo: importTo,
       })
-    } else if (stream.state === 'paused') {
+    } else if (stream.state === 'paused' && !pausedConnections.has(stream.connectionId)) {
+      pausedConnections.add(stream.connectionId)
       items.push({
-        key: `paused:${stream.key}`,
+        key: `paused:${stream.connectionId}`,
         tone: 'neutral',
-        title: `${stream.templateDisplayName} · подключение на паузе`,
+        title: `${stream.templateDisplayName} — подключение на паузе`,
         subtitle: 'Синхронизация остановлена, данные не пополняются',
-        actionLabel: null,
-        actionTo: null,
+        actionLabel: 'Каналы продаж',
+        actionTo: '/catalogs/sales-channels',
       })
     }
   }
@@ -286,6 +319,8 @@ export function buildAttentionItems(streams: SyncStreamView[]): SyncAttentionIte
 
 export interface SyncRunView {
   id: string
+  connectionId: string
+  templateCode: string
   startedLabel: string
   templateDisplayName: string
   channelVariant: ChannelBadgeVariant
@@ -293,6 +328,7 @@ export interface SyncRunView {
   status: string
   statusLabel: string
   statusTone: 'success' | 'warning' | 'destructive' | 'secondary'
+  rowClass: string
   durationLabel: string
   recordsCreated: number
   recordsUpdated: number
@@ -343,6 +379,8 @@ export function buildRunViews(
 
       return {
         id: job.id,
+        connectionId: job.connectionId,
+        templateCode: source?.templateCode ?? '',
         startedLabel: formatTenantShortDateTime(job.startedAt ?? job.createdAt, timeZone),
         templateDisplayName: source?.templateDisplayName ?? 'Подключение',
         channelVariant: channelDisplay(source?.templateCode ?? null).variant,
@@ -350,6 +388,7 @@ export function buildRunViews(
         status: job.status,
         statusLabel: statusView.label,
         statusTone: statusView.tone,
+        rowClass: job.status === 'Failed' ? 'bg-badge-destructive/40' : '',
         durationLabel: durationLabel(job),
         recordsCreated: job.recordsCreated,
         recordsUpdated: job.recordsUpdated,
@@ -357,6 +396,16 @@ export function buildRunViews(
         error: job.error,
       }
     })
+}
+
+export function filterRunsBySource(
+  runs: SyncRunView[],
+  templateCode: string | null,
+): SyncRunView[] {
+  if (templateCode === null) {
+    return runs
+  }
+  return runs.filter((run: SyncRunView) => run.templateCode === templateCode)
 }
 
 
