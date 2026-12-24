@@ -28,6 +28,15 @@ export const LIST_QUERY_KEYS: ListQueryKeys = {
 const DEFAULT_MAX_SEARCH_LENGTH = 200
 const DEFAULT_SEARCH_DEBOUNCE_MS = 300
 
+/** Дополнительный фильтр списка: query-ключ и допустимые значения. */
+export interface ListQueryFilter {
+  /** Имя параметра в адресе. */
+  key: string
+  /** Значения, которые страница умеет обрабатывать; остальные откатываются к умолчанию. */
+  values: readonly string[]
+  defaultValue: string
+}
+
 export interface UseListQueryStateOptions<Status extends string, Sort extends string> {
   /** Допустимые значения вкладок: неизвестное значение в адресе откатывается к `defaultStatus`. */
   statuses: readonly Status[]
@@ -41,6 +50,8 @@ export interface UseListQueryStateOptions<Status extends string, Sort extends st
   maxSearchLength?: number
   searchDebounceMs?: number
   keys?: Partial<ListQueryKeys>
+  /** Дополнительные фильтры страницы, живущие в адресе наравне с вкладкой и поиском. */
+  filters?: readonly ListQueryFilter[]
 }
 
 export interface ListQueryState<Status extends string, Sort extends string> {
@@ -60,6 +71,10 @@ export interface ListQueryState<Status extends string, Sort extends string> {
   stateKeyFor: (page: number) => string
   /** Смена вкладки всегда снимает номер страницы: он принадлежит прежней выборке. */
   setStatus: (status: string) => void
+  /** Текущие дополнительные фильтры; ключи — из `options.filters`. */
+  filters: ComputedRef<Record<string, string>>
+  /** Смена дополнительного фильтра сбрасывает страницу и не принимает значения вне белого списка. */
+  setFilter: (key: string, value: string) => void
   setPage: (page: number, pageSize?: number) => void
   setSort: (sort: string, direction: 'asc' | 'desc') => void
   /**
@@ -94,6 +109,11 @@ export function useListQueryState<Status extends string, Sort extends string>(
 
   const maxSearchLength: number = options.maxSearchLength ?? DEFAULT_MAX_SEARCH_LENGTH
   const searchDebounceMs: number = options.searchDebounceMs ?? DEFAULT_SEARCH_DEBOUNCE_MS
+
+  const filterDefs: readonly ListQueryFilter[] = options.filters ?? []
+  const filterDefsByKey: Map<string, ListQueryFilter> = new Map<string, ListQueryFilter>(
+    filterDefs.map((def: ListQueryFilter) => [def.key, def]),
+  )
 
   /**
    * Снимок запроса между записями в одном тике. `router.replace` асинхронен, а грид на клик по
@@ -184,8 +204,27 @@ export function useListQueryState<Status extends string, Sort extends string>(
     return options.defaultDirection
   })
 
+  const filters: ComputedRef<Record<string, string>> = computed<Record<string, string>>(() => {
+    const result: Record<string, string> = {}
+
+    for (const def of filterDefs) {
+      const raw: string | null = queryValue(route.query[def.key])
+      result[def.key] = raw !== null && def.values.includes(raw) ? raw : def.defaultValue
+    }
+
+    return result
+  })
+
   const stateKeyFor = (pageNumber: number): string =>
-    JSON.stringify([status.value, search.value, pageNumber, pageSize.value, sort.value, direction.value])
+    JSON.stringify([
+      status.value,
+      search.value,
+      pageNumber,
+      pageSize.value,
+      sort.value,
+      direction.value,
+      filters.value,
+    ])
 
   const stateKey: ComputedRef<string> = computed<string>(() => stateKeyFor(page.value))
 
@@ -196,6 +235,19 @@ export function useListQueryState<Status extends string, Sort extends string>(
 
     writeQuery({
       [keys.status]: next === options.defaultStatus ? undefined : next,
+      [keys.page]: undefined,
+    })
+  }
+
+  const setFilter = (key: string, next: string): void => {
+    const def: ListQueryFilter | undefined = filterDefsByKey.get(key)
+
+    if (def === undefined || !def.values.includes(next)) {
+      return
+    }
+
+    writeQuery({
+      [def.key]: next === def.defaultValue ? undefined : next,
       [keys.page]: undefined,
     })
   }
@@ -272,6 +324,8 @@ export function useListQueryState<Status extends string, Sort extends string>(
     stateKey,
     stateKeyFor,
     setStatus,
+    filters,
+    setFilter,
     setPage,
     setSort,
     writeQuery,

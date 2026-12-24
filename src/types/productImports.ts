@@ -30,6 +30,15 @@ export type ProductImportJobType =
   | typeof PRODUCTS_IMPORT_JOB_TYPE
   | typeof OZON_PRODUCTS_IMPORT_JOB_TYPE
 
+/** Ключи сортировки совпадают с id колонок грида и с белым списком бэкенда. */
+export type ProductImportSortKey = 'createdAt' | 'completedAt'
+
+export const PRODUCT_IMPORT_SORT_KEYS: readonly ProductImportSortKey[] = ['createdAt', 'completedAt']
+
+export function isProductImportSortKey(value: unknown): value is ProductImportSortKey {
+  return typeof value === 'string' && (PRODUCT_IMPORT_SORT_KEYS as readonly string[]).includes(value)
+}
+
 /**
  * Соответствует Backend JobDto
  */

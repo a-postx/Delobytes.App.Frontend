@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { ref } from 'vue'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 
 vi.mock('@/services/api', () => ({
   integrationsApi: {
@@ -8,6 +8,9 @@ vi.mock('@/services/api', () => ({
     getConnections: vi.fn(),
     createProductImport: vi.fn(),
   },
+  PRODUCT_IMPORT_SORT_KEYS: ['createdAt', 'completedAt'],
+  isProductImportSortKey: (value: unknown): boolean =>
+    typeof value === 'string' && ['createdAt', 'completedAt'].includes(value),
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -20,17 +23,22 @@ vi.mock('vue-sonner', () => ({
   },
 }))
 
-vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
-}))
+vi.mock('vue-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-router')>()
+  const { routerMock } = await import('../helpers/listRoute')
+  return { ...actual, ...routerMock }
+})
 
-vi.mock('@/composables/useCurrentUser', () => ({
-  useCurrentUser: () => ({ currentUser: ref({ role: 'Administrator' }), canWrite: true }),
+vi.mock('@/composables/usePermissions', () => ({
+  usePermissions: () => ({ isAdministrator: ref(true) }),
 }))
 
 import { integrationsApi } from '@/services/api'
 import ProductImportsView from '@/views/ProductImportsView.vue'
-import { PRODUCTS_IMPORT_JOB_TYPE, OZON_PRODUCTS_IMPORT_JOB_TYPE } from '@/types'
+import { OZON_PRODUCTS_IMPORT_JOB_TYPE } from '@/types'
+import { resetRoute } from '../helpers/listRoute'
+
+enableAutoUnmount(afterEach)
 
 const getProductImports = integrationsApi.getProductImports as ReturnType<typeof vi.fn>
 const getConnections = integrationsApi.getConnections as ReturnType<typeof vi.fn>
@@ -59,32 +67,20 @@ const runningJob = {
 
 const finishedJob = { ...runningJob, status: 'Success', completedAt: '2026-01-01T10:05:00Z' }
 
-/**
- * Экран запрашивает оба типа импорта параллельно, поэтому мок отвечает по типу:
- * Wildberries отдаёт задачу, Ozon — пустую историю.
- */
-const respondWildberries = (job: unknown) => ({
-  jobs: job ? [job] : [],
-  totalCount: job ? 1 : 0,
+const respondWith = (jobs: unknown[]) => ({
+  jobs,
+  totalCount: jobs.length,
   page: 1,
-  pageSize: 50,
+  pageSize: 25,
 })
 
-const emptyOzon = () => respondWildberries(null)
-
-/**
- * Регрессия: фоновый опрос статуса не должен размонтировать таблицу задач.
- * До правки useAsyncResource поднимал общий loading на каждой итерации, и таблица
- * на время запроса подменялась скелетоном, а кнопка запуска блокировалась.
- */
 describe('ProductImportsView: фоновый опрос не скрывает таблицу', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetRoute('/catalogs/products/imports')
     vi.useFakeTimers()
     getConnections.mockResolvedValue([connection])
-    getProductImports.mockImplementation((type: string) =>
-      Promise.resolve(type === PRODUCTS_IMPORT_JOB_TYPE ? respondWildberries(runningJob) : emptyOzon()),
-    )
+    getProductImports.mockResolvedValue(respondWith([runningJob]))
   })
 
   it('держит таблицу в DOM в момент запроса обновления статуса', async () => {
@@ -110,11 +106,10 @@ describe('ProductImportsView: фоновый опрос не скрывает т
     // Скелетон не подменил таблицу.
     expect(wrapper.html()).toContain('Завершена')
 
-    releaseRefresh(respondWildberries(finishedJob))
+    releaseRefresh(respondWith([finishedJob]))
     await flushPromises()
 
     expect(wrapper.text()).toContain('Успешно')
-    wrapper.unmount()
   })
 
   it('не вращает иконку Обновить во время фонового опроса', async () => {
@@ -141,11 +136,10 @@ describe('ProductImportsView: фоновый опрос не скрывает т
     // начинает и бросает вращение каждые 2 секунды.
     expect(refreshButton().html()).not.toContain('animate-spin')
 
-    releaseRefresh(respondWildberries(finishedJob))
+    releaseRefresh(respondWith([finishedJob]))
     await flushPromises()
 
     expect(refreshButton().html()).not.toContain('animate-spin')
-    wrapper.unmount()
   })
 
   it('оставляет таблицу при сбое фонового обновления', async () => {
@@ -162,7 +156,6 @@ describe('ProductImportsView: фоновый опрос не скрывает т
     // Данные предыдущего успеха остались, полноэкранной ошибки нет.
     expect(wrapper.text()).toContain('Выполняется')
     expect(wrapper.text()).not.toContain('Не удалось загрузить задачи импорта')
-    wrapper.unmount()
   })
 
   it('показывает блок ошибки, если первая загрузка упала', async () => {
@@ -176,10 +169,9 @@ describe('ProductImportsView: фоновый опрос не скрывает т
     await flushPromises()
 
     expect(wrapper.text()).toContain('Сервер вернул ошибку')
-    wrapper.unmount()
   })
 
-  it('объединяет историю обоих типов и подписывает маркетплейс по типу задания', async () => {
+  it('подписывает маркетплейс по типу задания и запрашивает оба типа', async () => {
     const ozonJob = {
       ...finishedJob,
       id: 'job-2',
@@ -187,28 +179,31 @@ describe('ProductImportsView: фоновый опрос не скрывает т
       connectionId: 'conn-deleted',
       createdAt: '2026-01-02T10:00:00Z',
     }
-
-    getProductImports.mockImplementation((type: string) =>
-      Promise.resolve(
-        type === PRODUCTS_IMPORT_JOB_TYPE ? respondWildberries(finishedJob) : respondWildberries(ozonJob),
-      ),
-    )
+    // Порядок задаёт сервер (сортировка по createdAt desc), клиент его не пересортировывает.
+    getProductImports.mockResolvedValue(respondWith([ozonJob, finishedJob]))
 
     const wrapper = mount(ProductImportsView, {
       global: { stubs: { RouterLink: true } },
     })
     await flushPromises()
 
+    expect(getProductImports).toHaveBeenCalledTimes(1)
+    expect(getProductImports.mock.calls[0][0]).toMatchObject({
+      types: ['products-import', 'ozon-products-import'],
+      page: 1,
+      pageSize: 25,
+      sortBy: 'createdAt',
+      sortDir: 'desc',
+    })
+
     const text = wrapper.text()
     expect(text).toContain('Wildberries')
     expect(text).toContain('Ozon')
     expect(wrapper.find('thead').text()).not.toContain('Подключение')
 
-    // Ozon-задача новее по createdAt и идёт первой.
     const rows = wrapper.findAll('tbody tr')
     expect(rows.length).toBe(2)
     expect(rows[0].text()).toContain('Ozon')
     expect(rows[1].text()).toContain('Wildberries')
-    wrapper.unmount()
   })
 })

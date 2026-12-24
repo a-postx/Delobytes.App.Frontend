@@ -13,6 +13,8 @@ export interface ServerListRequest<Status extends string, Sort extends string> {
   pageSize: number
   sort: Sort
   direction: 'asc' | 'desc'
+  /** Дополнительные фильтры страницы; пустой объект, если их нет. */
+  filters: Record<string, string>
 }
 
 /**
@@ -53,6 +55,9 @@ export interface UseServerListQuery<Status extends string, Sort extends string, 
   stateKey: ComputedRef<string>
   /** Значение вкладки; неизвестное значение отбрасывается белым списком `statuses`. */
   setStatus: (status: string) => void
+  /** Дополнительные фильтры из адреса; значения проверены белыми списками страницы. */
+  filters: ComputedRef<Record<string, string>>
+  setFilter: (key: string, value: string) => void
   setPage: (page: number, pageSize?: number) => void
   setSort: (sort: Sort, direction: 'asc' | 'desc') => void
   writeQuery: (patch: Record<string, string | undefined>) => void
@@ -61,6 +66,8 @@ export interface UseServerListQuery<Status extends string, Sort extends string, 
   statusCounts: Ref<Counts>
   isInitialLoading: ComputedRef<boolean>
   isRefetching: ComputedRef<boolean>
+  /** Момент последнего успешного ответа (ms), null пока данных нет. */
+  lastUpdatedAt: Ref<number | null>
   error: Ref<ApiError | null>
   /** Повторить текущую выборку, не меняя адрес. */
   refresh: () => Promise<void>
@@ -91,6 +98,7 @@ export function useServerListQuery<Status extends string, Sort extends string, I
       pageSize: state.pageSize.value,
       sort: state.sort.value,
       direction: state.direction.value,
+      filters: state.filters.value,
     }, signal),
     fallbackMessage: options.fallbackMessage,
   })
@@ -173,6 +181,8 @@ export function useServerListQuery<Status extends string, Sort extends string, I
     direction: state.direction,
     stateKey: state.stateKey,
     setStatus: state.setStatus,
+    filters: state.filters,
+    setFilter: state.setFilter,
     setPage: state.setPage,
     setSort: state.setSort,
     writeQuery: state.writeQuery,
@@ -181,6 +191,7 @@ export function useServerListQuery<Status extends string, Sort extends string, I
     statusCounts,
     isInitialLoading: resource.isInitialLoading,
     isRefetching: resource.isRefetching,
+    lastUpdatedAt: resource.lastUpdatedAt,
     error: resource.error,
     refresh,
     reload,

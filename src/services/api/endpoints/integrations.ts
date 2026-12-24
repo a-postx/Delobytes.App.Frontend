@@ -12,6 +12,8 @@ import type {
   GetProductImportsResponse,
   StartProductImportRequest,
   ProductImportJobType,
+  ProductImportSortKey,
+  ProductImportStatus,
   SyncStatusResponse,
 } from '@/types'
 
@@ -29,6 +31,17 @@ interface CatalogResponse {
 
 interface ApiErrorResponse {
   message: string
+}
+
+export interface GetProductImportsParams {
+  /** Типы заданий; пустой список означает все типы, доступные Jobs API. */
+  types?: ProductImportJobType[]
+  /** Статус задания; отсутствие ключа означает все статусы. */
+  status?: ProductImportStatus
+  page?: number
+  pageSize?: number
+  sortBy?: ProductImportSortKey
+  sortDir?: 'asc' | 'desc'
 }
 
 export const integrationsApi = {
@@ -135,15 +148,41 @@ export const integrationsApi = {
     return response.data
   },
 
-  /** Задачи импорта карточек одного типа (унифицированный Jobs API, отфильтрованный по типу). */
+  /**
+   * Задачи импорта карточек (унифицированный Jobs API). Сервер всегда режет ответ на страницы:
+   * без явных `page`/`pageSize` приходит первая страница, а не вся история.
+   */
   getProductImports: async (
-    type: ProductImportJobType,
+    params: GetProductImportsParams = {},
     signal?: AbortSignal,
   ): Promise<GetProductImportsResponse> => {
-    const response = await axiosInstance.get<GetProductImportsResponse>('/api/integrations/jobs', {
-      params: { type },
-      signal,
-    })
+    const query: URLSearchParams = new URLSearchParams()
+
+    for (const type of params.types ?? []) {
+      query.append('types', type)
+    }
+
+    if (params.status !== undefined) {
+      query.set('status', params.status)
+    }
+    if (params.page !== undefined) {
+      query.set('page', String(params.page))
+    }
+    if (params.pageSize !== undefined) {
+      query.set('pageSize', String(params.pageSize))
+    }
+    if (params.sortBy !== undefined) {
+      query.set('sortBy', params.sortBy)
+    }
+    if (params.sortDir !== undefined) {
+      query.set('sortDir', params.sortDir)
+    }
+
+    const queryString: string = query.toString()
+    const url: string = queryString.length > 0
+      ? `/api/integrations/jobs?${queryString}`
+      : '/api/integrations/jobs'
+    const response = await axiosInstance.get<GetProductImportsResponse>(url, { signal })
     return response.data
   },
 
