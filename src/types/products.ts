@@ -13,7 +13,6 @@ export enum ProductStatus {
 export interface ProductBarcode {
   id?: string
   value: string
-  type?: string
   isDefault: boolean
 }
 
@@ -40,10 +39,9 @@ export interface ProductPhotosResponse {
   photos: ProductPhoto[]
 }
 
-/** Баркод, который канал сообщает для своей карточки. Тип — тип канала, не символика. */
+/** Баркод, который канал сообщает для своей карточки. */
 export interface ChannelProductBarcode {
   value: string
-  type?: string | null
 }
 
 /** Фотография собственной галереи карточки канала. */

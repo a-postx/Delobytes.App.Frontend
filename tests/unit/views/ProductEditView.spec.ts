@@ -1,4 +1,4 @@
-﻿// @vitest-environment jsdom
+// @vitest-environment jsdom
 import { computed, ref } from 'vue'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -50,7 +50,7 @@ const baseProduct: GetProductResponse = {
   status: ProductStatus.Active,
   createdAt: '2024-01-01T00:00:00Z',
   creationSource: 'Manual',
-  barcodes: [{ value: '4600000000001', type: 'wildberries', isDefault: true }],
+  barcodes: [{ value: '4600000000001', isDefault: true }],
   packingUnit: { lengthCm: 10, widthCm: 20, heightCm: 30, weightKg: 1 },
   photos: [],
 }
@@ -161,7 +161,7 @@ describe('ProductEditView: канонические поля связанног�
       sku: 'NEW-INTERNAL-SKU',
       name: 'Товар',
       description: 'Описание',
-      barcodes: [{ value: '4600000000001', type: 'wildberries', isDefault: true }],
+      barcodes: [{ value: '4600000000001', isDefault: true }],
       packingUnit: { lengthCm: 10, widthCm: 20, heightCm: 30, weightKg: 1 },
     })
   })
@@ -274,43 +274,14 @@ describe('ProductEditView: габариты упаковки', () => {
   })
 })
 
-describe('ProductEditView: символика баркодов', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    routeParams.value = { id: 'product-1' }
-  })
-
-  it('renders a canonical barcode as a neutral badge, never in the channel colour', async () => {
-    const wrapper = await mountWith(baseProduct)
-
-    const badge = wrapper.findAll('span').find(node => node.text() === '4600000000001')
-
-    expect(badge).toBeTruthy()
-    expect(badge!.classes()).toContain('bg-muted')
-    expect(badge!.classes()).not.toContain('bg-badge-wb')
-    expect(wrapper.html()).not.toContain('bg-badge-wb')
-  })
-
-  it('offers a symbology selector with exactly one option', async () => {
-    const wrapper = await mountWith(baseProduct)
-
-    const select = wrapper.find('select[aria-label="Символика баркода"]')
-
-    expect(select.exists()).toBe(true)
-    expect((select.element as HTMLSelectElement).value).toBe('EAN13')
-
-    const options = select.findAll('option')
-    expect(options).toHaveLength(1)
-    expect(options[0].text()).toBe('EAN13')
-  })
-
-  it('saves a newly added barcode as EAN13', async () => {
+describe('ProductEditView: баркоды', () => {
+  it('saves a newly added barcode', async () => {
     const wrapper = await mountWith(baseProduct)
     update.mockResolvedValue(undefined)
 
     await wrapper.find('input[aria-label="Значение баркода"]').setValue('4600000000002')
 
-    const addButton = wrapper.find('select[aria-label="Символика баркода"]')
+    const addButton = wrapper.find('input[aria-label="Значение баркода"]')
       .element
       .parentElement!
       .querySelector('button')
@@ -324,7 +295,6 @@ describe('ProductEditView: символика баркодов', () => {
     const payload = update.mock.calls.at(-1)?.[1] as { barcodes: Array<Record<string, unknown>> }
     expect(payload.barcodes).toContainEqual({
       value: '4600000000002',
-      type: 'EAN13',
       isDefault: false,
     })
   })

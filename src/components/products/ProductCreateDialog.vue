@@ -72,10 +72,8 @@ const createPhotoKey = (): string => {
   return `photo-${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-const BARCODE_SYMBOLOGY_EAN13 = 'EAN13'
-
 const form = ref<FormData>(emptyForm())
-const newBarcode = ref({ value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false })
+const newBarcode = ref({ value: '', isDefault: false })
 const isSaving = ref<boolean>(false)
 const pendingPhotos = ref<PendingPhoto[]>([])
 const photoInputEl = ref<HTMLInputElement | null>(null)
@@ -105,7 +103,7 @@ watch(
 
     revokePendingPhotos()
     form.value = emptyForm()
-    newBarcode.value = { value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false }
+    newBarcode.value = { value: '', isDefault: false }
     createdProductId.value = null
     uploadNotice.value = ''
   },
@@ -204,7 +202,7 @@ const addBarcode = (): void => {
   }
 
   form.value.barcodes.push(toBarcodeRow({ ...newBarcode.value }))
-  newBarcode.value = { value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false }
+  newBarcode.value = { value: '', isDefault: false }
 }
 
 const removeBarcode = (key: string): void => {
@@ -288,7 +286,6 @@ const handleCreate = async (): Promise<void> => {
         const barcode = stripBarcodeRowKey(row)
         return {
           value: barcode.value.trim(),
-          type: barcode.type?.trim() || undefined,
           isDefault: barcode.isDefault,
         }
       })
@@ -483,10 +480,6 @@ const handleCreate = async (): Promise<void> => {
                     >
                       {{ barcode.value }}
                     </Badge>
-                    <span
-                      v-if="barcode.type && barcode.type !== BARCODE_SYMBOLOGY_EAN13"
-                      class="text-xs text-muted-foreground"
-                    >{{ barcode.type }}</span>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -504,15 +497,6 @@ const handleCreate = async (): Promise<void> => {
                     class="flex-1"
                     aria-label="Значение баркода"
                   />
-                  <select
-                    v-model="newBarcode.type"
-                    class="w-32 rounded-md border border-input bg-background px-3 py-2 text-sm"
-                    aria-label="Символика баркода"
-                  >
-                    <option :value="BARCODE_SYMBOLOGY_EAN13">
-                      {{ BARCODE_SYMBOLOGY_EAN13 }}
-                    </option>
-                  </select>
                   <Button
                     variant="outline"
                     size="sm"

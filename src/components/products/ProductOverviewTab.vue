@@ -57,9 +57,7 @@ const form = ref<FormData>({
   packingUnit: emptyPackingUnit(),
 })
 
-const BARCODE_SYMBOLOGY_EAN13 = 'EAN13'
-
-const newBarcode = ref({ value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false })
+const newBarcode = ref({ value: '', isDefault: false })
 
 /**
  * Снимок загруженных с сервера значений. Любое расхождение с ним — несохранённая правка:
@@ -76,7 +74,7 @@ const formSnapshot = (): string =>
     sku: form.value.sku.trim(),
     name: form.value.name.trim(),
     description: form.value.description.trim(),
-    barcodes: form.value.barcodes.map(b => ({ value: b.value.trim(), type: b.type?.trim() ?? '', isDefault: b.isDefault })),
+    barcodes: form.value.barcodes.map(b => ({ value: b.value.trim(), isDefault: b.isDefault })),
     packingUnit: {
       lengthCm: packingValue(form.value.packingUnit.lengthCm),
       widthCm: packingValue(form.value.packingUnit.widthCm),
@@ -209,7 +207,7 @@ const addBarcode = (): void => {
     return
   }
   form.value.barcodes.push(toBarcodeRow({ ...newBarcode.value }))
-  newBarcode.value = { value: '', type: BARCODE_SYMBOLOGY_EAN13, isDefault: false }
+  newBarcode.value = { value: '', isDefault: false }
 }
 
 const removeBarcode = (key: string): void => {
@@ -375,12 +373,6 @@ useDraftSection({
                 >
                   {{ barcode.value }}
                 </Badge>
-                <span
-                  v-if="barcode.type && barcode.type !== BARCODE_SYMBOLOGY_EAN13"
-                  class="text-xs text-muted-foreground"
-                >
-                  {{ barcode.type }}
-                </span>
                 <Button
                   v-if="canWrite"
                   variant="ghost"
@@ -402,15 +394,6 @@ useDraftSection({
                 class="flex-1"
                 aria-label="Значение баркода"
               />
-              <select
-                v-model="newBarcode.type"
-                class="w-32 rounded-md border border-input bg-background px-3 py-2 text-sm"
-                aria-label="Символика баркода"
-              >
-                <option value="EAN13">
-                  EAN13
-                </option>
-              </select>
               <Button
                 variant="outline"
                 size="sm"

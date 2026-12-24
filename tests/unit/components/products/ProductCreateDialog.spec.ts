@@ -63,22 +63,8 @@ beforeEach(() => {
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
 })
 
-describe('ProductCreateDialog: символика баркодов', () => {
-
-  it('offers a symbology selector with exactly one option', () => {
-    const wrapper = factory()
-
-    const select = wrapper.find('select[aria-label="Символика баркода"]')
-
-    expect(select.exists()).toBe(true)
-    expect((select.element as HTMLSelectElement).value).toBe('EAN13')
-
-    const options = select.findAll('option')
-    expect(options).toHaveLength(1)
-    expect(options[0].text()).toBe('EAN13')
-  })
-
-  it('creates a product with a barcode of type EAN13', async () => {
+describe('ProductCreateDialog: баркоды', () => {
+  it('creates a product with a barcode', async () => {
     createApi.mockResolvedValue({ id: 'product-1', code: 'P-000001' })
     const wrapper = factory()
 
@@ -86,7 +72,7 @@ describe('ProductCreateDialog: символика баркодов', () => {
     await wrapper.find('#create-name').setValue('Товар')
     await wrapper.find('input[aria-label="Значение баркода"]').setValue('4600000000001')
 
-    const addButton = wrapper.find('select[aria-label="Символика баркода"]')
+    const addButton = wrapper.find('input[aria-label="Значение баркода"]')
       .element
       .parentElement!
       .querySelector('button')
@@ -102,7 +88,7 @@ describe('ProductCreateDialog: символика баркодов', () => {
       sku: 'SKU-001',
       name: 'Товар',
       description: undefined,
-      barcodes: [{ value: '4600000000001', type: 'EAN13', isDefault: false }],
+      barcodes: [{ value: '4600000000001', isDefault: false }],
     })
   })
 })

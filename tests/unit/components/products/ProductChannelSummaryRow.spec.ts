@@ -12,7 +12,7 @@ const wildberriesLink: ProductChannelLink = {
   externalSku: 'WB-SKU',
   name: 'Название карточки',
   description: 'Описание карточки',
-  barcodes: [{ value: '4600000000001', type: 'wildberries' }],
+  barcodes: [{ value: '4600000000001' }],
   photos: [{ displayOrder: 1, sizeVariant: 'thumbnail', url: 'https://cdn.test/thumb.webp' }],
   packingUnit: { lengthCm: 1, widthCm: 2, heightCm: 3, weightKg: 0.5 },
   lastSyncedAt: '2024-02-01T10:00:00Z',
