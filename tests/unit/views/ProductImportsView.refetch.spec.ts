@@ -8,9 +8,9 @@ vi.mock('@/services/api', () => ({
     getConnections: vi.fn(),
     createProductImport: vi.fn(),
   },
-  PRODUCT_IMPORT_SORT_KEYS: ['createdAt', 'completedAt'],
+  PRODUCT_IMPORT_SORT_KEYS: ['createdAt'],
   isProductImportSortKey: (value: unknown): boolean =>
-    typeof value === 'string' && ['createdAt', 'completedAt'].includes(value),
+    typeof value === 'string' && ['createdAt'].includes(value),
 }))
 
 vi.mock('vue-sonner', () => ({

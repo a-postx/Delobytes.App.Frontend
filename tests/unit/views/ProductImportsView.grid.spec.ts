@@ -9,9 +9,9 @@ vi.mock('@/services/api', () => ({
     getConnections: vi.fn(),
     createProductImport: vi.fn(),
   },
-  PRODUCT_IMPORT_SORT_KEYS: ['createdAt', 'completedAt'],
+  PRODUCT_IMPORT_SORT_KEYS: ['createdAt'],
   isProductImportSortKey: (value: unknown): boolean =>
-    typeof value === 'string' && ['createdAt', 'completedAt'].includes(value),
+    typeof value === 'string' && ['createdAt'].includes(value),
 }))
 
 vi.mock('vue-sonner', () => ({
@@ -110,22 +110,23 @@ describe('ProductImportsView: постраничная загрузка, сор�
     expect(wrapper.text()).toContain('26–50 из 60')
   })
 
-  it('меняет сортировку при клике по заголовку Завершена', async () => {
+  it('меняет направление сортировки при клике по заголовку Создана', async () => {
     const wrapper = factory()
     await flushPromises()
 
-    await sortButton(wrapper, 'Завершена')?.trigger('click')
+    await sortButton(wrapper, 'Создана')?.trigger('click')
     await flushPromises()
 
-    expect(lastCall()).toMatchObject({ sortBy: 'completedAt', sortDir: 'asc', page: 1 })
-    expect(routeState.query.sort).toBe('completedAt')
+    expect(lastCall()).toMatchObject({ sortBy: 'createdAt', sortDir: 'asc', page: 1 })
+    expect(routeState.query.sort).toBe('createdAt')
+    expect(routeState.query.dir).toBe('asc')
   })
 
   it('не сортирует по несерверным колонкам', async () => {
     const wrapper = factory()
     await flushPromises()
 
-    for (const title of ['Маркетплейс', 'Статус', 'Обработано']) {
+    for (const title of ['Маркетплейс', 'Статус', 'Завершена', 'Обработано']) {
       expect(sortButton(wrapper, title)).toBeUndefined()
     }
   })
@@ -135,7 +136,6 @@ describe('ProductImportsView: постраничная загрузка, сор�
       status: 'failed',
       marketplace: 'ozon',
       page: '2',
-      sort: 'completedAt',
       dir: 'asc',
     })
 
@@ -148,7 +148,7 @@ describe('ProductImportsView: постраничная загрузка, сор�
       status: 'Failed',
       page: 2,
       pageSize: 25,
-      sortBy: 'completedAt',
+      sortBy: 'createdAt',
       sortDir: 'asc',
     })
   })

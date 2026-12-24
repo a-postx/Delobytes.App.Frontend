@@ -400,7 +400,7 @@ const columns = computed<ColumnDef<ProductImportJob, unknown>[]>(() => [
   {
     id: 'completedAt',
     accessorKey: 'completedAt',
-    enableSorting: true,
+    enableSorting: false,
     enableHiding: true,
     meta: { title: 'Завершена' },
     header: 'Завершена',
