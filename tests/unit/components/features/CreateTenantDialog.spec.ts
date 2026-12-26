@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, VueWrapper } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import CreateTenantDialog from '@/components/features/CreateTenantDialog.vue'
 import { tenantApi } from '@/services/api'

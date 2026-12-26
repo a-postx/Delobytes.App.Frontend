@@ -109,6 +109,7 @@ function createTestRouter(): Router {
     routes: [
       { path: '/finance/operations', name: 'finance-operations', component: stub },
       { path: '/finance/quality', name: 'finance-quality', component: stub },
+      { path: '/integrations/sync', name: 'integrations-sync', component: stub },
       { path: '/tenant-settings', name: 'tenant-settings', component: stub },
     ],
   })

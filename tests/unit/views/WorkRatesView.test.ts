@@ -6,7 +6,7 @@ import WorkRatesView from '@/views/WorkRatesView.vue'
 import { workRatesApi } from '@/services/api'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useTenantMoney } from '@/composables/useTenantMoney'
-import { applyRouteQuery, resetRoute, routeState } from '../helpers/listRoute'
+import { resetRoute, routeState } from '../helpers/listRoute'
 import type { CurrentUser } from '@/types'
 
 vi.mock('@/services/api', () => ({

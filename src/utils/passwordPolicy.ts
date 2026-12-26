@@ -9,7 +9,7 @@ export const PASSWORD_MAX_BYTES = 72
 export const PASSWORD_HINT =
   'Не менее 12 символов, заглавная и строчная буквы, цифра. Максимум 72 байта.'
 
-const COMMON_PASSWORDS = new Set<string>([
+const COMMON_PASSWORDS: readonly string[] = [
   'password1234',
   'password123!',
   'password12345',
@@ -30,7 +30,7 @@ const COMMON_PASSWORDS = new Set<string>([
   'aaaaaa111111',
   'abc123abc123',
   'iloveyou1234',
-])
+]
 
 const encoder = new TextEncoder()
 
@@ -64,7 +64,7 @@ export function getPasswordViolation(password: string): string | null {
     return 'Пароль должен содержать хотя бы одну цифру.'
   }
 
-  if (COMMON_PASSWORDS.has(password.toLowerCase())) {
+  if (COMMON_PASSWORDS.includes(password.toLowerCase())) {
     return 'Пароль слишком распространён. Выберите другой.'
   }
 

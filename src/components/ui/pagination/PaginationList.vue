@@ -7,7 +7,9 @@ interface Props extends PaginationListProps {
   class?: string
 }
 
-const props = withDefaults(defineProps<Props>(), {})
+const props = withDefaults(defineProps<Props>(), {
+  class: '',
+})
 </script>
 
 <template>

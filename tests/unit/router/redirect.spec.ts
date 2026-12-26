@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import type { Router, RouteRecordRaw } from 'vue-router'
-import LoginView from '@/views/LoginView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import SetupTenantView from '@/views/SetupTenantView.vue'
 import routes from '@/router/routes'
@@ -60,6 +59,13 @@ async function waitForPath(router: Router, path: string): Promise<void> {
     },
     { timeout: 15000, interval: 50 },
   )
+}
+
+async function submitRegistration(wrapper: ReturnType<typeof mount>): Promise<void> {
+  await wrapper.find('#email').setValue('user@example.com')
+  await wrapper.find('#password').setValue('Secret123!Ab')
+  await wrapper.find('#confirm-password').setValue('Secret123!Ab')
+  await wrapper.find('form').trigger('submit')
 }
 
 describe('гард: адрес возврата', () => {
@@ -158,14 +164,14 @@ describe('LoginView: возврат после входа', () => {
   it('возвращает на адрес из query', async () => {
     const { wrapper, router } = await mountAt(RegisterView, '/register?redirect=/catalogs/components')
 
-    await wrapper.findComponent({ name: 'SignupForm' }).vm.$emit('submit')
+    await submitRegistration(wrapper)
     await waitForPath(router, '/catalogs/components')
   }, 30000)
 
   it('игнорирует внешний адрес', async () => {
     const { wrapper, router } = await mountAt(RegisterView, '/register?redirect=//evil.com')
 
-    await wrapper.findComponent({ name: 'SignupForm' }).vm.$emit('submit')
+    await submitRegistration(wrapper)
     await waitForPath(router, '/')
   }, 30000)
 })
