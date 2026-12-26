@@ -9,22 +9,18 @@ import {
   type OAuthProviderId,
 } from '@/utils/oauthProviders'
 
-// ── Mocks ────────────────────────────────────────────────────────────────────
-
-let oauthCallbackMock: ReturnType<typeof vi.fn>
+let exchangeTicketMock: ReturnType<typeof vi.fn>
 let useCurrentUserMock: () => { fetchCurrentUser: ReturnType<typeof vi.fn> }
 
 vi.mock('@/services/api', () => ({
   authApi: {
-    completeOAuthCallback: (...args: unknown[]) => oauthCallbackMock(...args),
+    exchangeOAuthTicket: (...args: unknown[]) => exchangeTicketMock(...args),
   },
 }))
 
 vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: () => useCurrentUserMock(),
 }))
-
-// ── Helpers ──────────────────────────────────────────────────────────────────
 
 interface MountedCallback {
   wrapper: ReturnType<typeof mount>
@@ -81,21 +77,19 @@ const providers: ReadonlyArray<OAuthProviderConfig> = [
   OAUTH_PROVIDERS.yandex,
 ]
 
-// ── Tests ────────────────────────────────────────────────────────────────────
-
 describe('OAuthCallbackView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     sessionStorage.clear()
     localStorage.clear()
 
-    oauthCallbackMock = vi.fn()
+    exchangeTicketMock = vi.fn()
     useCurrentUserMock = () => ({ fetchCurrentUser: vi.fn() })
   })
 
   describe.each(providers)('провайдер $id', (provider: OAuthProviderConfig) => {
-    it('показывает сообщение об отмене при error=access_denied', async () => {
-      setQueryParams({ error: 'access_denied' })
+    it('показывает сообщение об отмене при error=oauth_denied', async () => {
+      setQueryParams({ error: 'oauth_denied' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
@@ -103,59 +97,57 @@ describe('OAuthCallbackView', () => {
       expect(wrapper.text()).toContain(`Вы отменили вход через ${provider.displayName}.`)
     })
 
-    it('показывает общее сообщение для прочих кодов ошибки', async () => {
-      setQueryParams({ error: 'server_error' })
+    it('показывает сообщение об истёкшей сессии при error=oauth_state_invalid', async () => {
+      setQueryParams({ error: 'oauth_state_invalid' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Ошибка авторизации: server_error')
+      expect(wrapper.text()).toContain('Сессия входа истекла. Попробуйте войти ещё раз.')
+      expect(exchangeTicketMock).not.toHaveBeenCalled()
     })
 
-    it('требует код авторизации', async () => {
-      setQueryParams({ state: 'some-state' })
+    it('показывает сообщение о недоступности провайдера при error=oauth_provider_unavailable', async () => {
+      setQueryParams({ error: 'oauth_provider_unavailable' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
 
-      expect(wrapper.text()).toContain(`Не получен код авторизации от ${provider.genitiveName}.`)
+      expect(wrapper.text()).toContain(`Вход через ${provider.genitiveName} временно недоступен.`)
     })
 
-    it('отклоняет несовпавший state', async () => {
-      sessionStorage.setItem(provider.stateStorageKey, 'correct-state')
-      setQueryParams({ code: 'auth-code', state: 'wrong-state' })
+    it('показывает общее сообщение при error=oauth_failed', async () => {
+      setQueryParams({ error: 'oauth_failed' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Неверный параметр state')
+      expect(wrapper.text()).toContain(`Не удалось войти через ${provider.displayName}.`)
     })
 
-    it('отклоняет запрос без сохранённого state', async () => {
-      setQueryParams({ code: 'auth-code', state: 'some-state' })
+    it('не показывает произвольный текст ошибки из query', async () => {
+      setQueryParams({ error: '<script>alert(1)</script>' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Неверный параметр state')
+      expect(wrapper.text()).not.toContain('script')
+      expect(wrapper.text()).toContain('Не удалось завершить вход. Попробуйте ещё раз.')
     })
 
-    it('удаляет свой ключ state после чтения', async () => {
-      sessionStorage.setItem(provider.stateStorageKey, 'st')
-      setQueryParams({ code: 'code', state: 'wrong' })
+    it('требует тикет входа', async () => {
+      setQueryParams({})
 
-      await mountCallback(provider)
+      const { wrapper } = await mountCallback(provider)
       await flushPromises()
 
-      expect(sessionStorage.getItem(provider.stateStorageKey)).toBeNull()
+      expect(wrapper.text()).toContain(`Не получен тикет входа от ${provider.genitiveName}.`)
+      expect(exchangeTicketMock).not.toHaveBeenCalled()
     })
 
     it('показывает индикатор загрузки до ответа бэкенда', async () => {
-      const postMock = vi.fn(() => new Promise(() => { /* never resolves */ }))
-      oauthCallbackMock = postMock
-
-      sessionStorage.setItem(provider.stateStorageKey, 'valid-state')
-      setQueryParams({ code: 'code', state: 'valid-state' })
+      exchangeTicketMock = vi.fn(() => new Promise(() => { /* never resolves */ }))
+      setQueryParams({ ticket: 'login-ticket' })
 
       const providerLabel: string = provider.id === 'yandex' ? 'Яндекс ID' : provider.displayName
       const { wrapper } = await mountCallback(provider)
@@ -167,24 +159,24 @@ describe('OAuthCallbackView', () => {
       expect(wrapper.find('a[href="/login"]').text()).toContain('Вернуться на страницу входа')
     })
 
-    it('сохраняет токены и уходит на главную при успешном входе', async () => {
-      const postMock = vi.fn().mockResolvedValue({
+    it('обменивает тикет и сохраняет сессию, уходит на главную', async () => {
+      exchangeTicketMock = vi.fn().mockResolvedValue({
         accessToken: `${provider.id}-jwt`,
         userId: `user-${provider.id}`,
         tenantId: `tenant-${provider.id}`,
         requiresTenantSetup: false,
       })
-      oauthCallbackMock = postMock
 
       const fetchMock = vi.fn().mockResolvedValue(undefined)
       useCurrentUserMock = () => ({ fetchCurrentUser: fetchMock })
 
-      sessionStorage.setItem(provider.stateStorageKey, 'st')
-      setQueryParams({ code: 'code', state: 'st' })
+      setQueryParams({ ticket: `${provider.id}-login-ticket` })
 
       const { router } = await mountCallback(provider)
       await flushPromises()
 
+      expect(exchangeTicketMock).toHaveBeenCalledOnce()
+      expect(exchangeTicketMock).toHaveBeenCalledWith(`${provider.id}-login-ticket`)
       expect(localStorage.getItem('accessToken')).toBe(`${provider.id}-jwt`)
       expect(localStorage.getItem('userId')).toBe(`user-${provider.id}`)
       expect(localStorage.getItem('tenantId')).toBe(`tenant-${provider.id}`)
@@ -192,41 +184,13 @@ describe('OAuthCallbackView', () => {
       expect(router.currentRoute.value.path).toBe('/')
     })
 
-    it('отправляет код и redirect URI своего провайдера', async () => {
-      const postMock = vi.fn().mockResolvedValue({
-        accessToken: 'jwt',
-        userId: 'u',
-        tenantId: 't',
-        requiresTenantSetup: false,
-      })
-      oauthCallbackMock = postMock
-
-      const fetchMock = vi.fn().mockResolvedValue(undefined)
-      useCurrentUserMock = () => ({ fetchCurrentUser: fetchMock })
-
-      sessionStorage.setItem(provider.stateStorageKey, 'st')
-      setQueryParams({ code: `${provider.id}-code`, state: 'st' })
-
-      await mountCallback(provider)
-      await flushPromises()
-
-      expect(postMock).toHaveBeenCalledOnce()
-      expect(postMock).toHaveBeenCalledWith(provider.id, {
-        code: `${provider.id}-code`,
-        redirectUri: `http://localhost:3000${provider.callbackPath}`,
-      })
-    })
-
     it('уходит на /setup-tenant, когда требуется создать пространство', async () => {
-      const postMock = vi.fn().mockResolvedValue({
+      exchangeTicketMock = vi.fn().mockResolvedValue({
         accessToken: 'temporary-token',
         userId: 'new-user',
         requiresTenantSetup: true,
       })
-      oauthCallbackMock = postMock
-
-      sessionStorage.setItem(provider.stateStorageKey, 'st')
-      setQueryParams({ code: 'code', state: 'st' })
+      setQueryParams({ ticket: 'login-ticket' })
 
       const { router } = await mountCallback(provider)
       await flushPromises()
@@ -235,17 +199,14 @@ describe('OAuthCallbackView', () => {
     })
 
     it('приглашение приоритетнее создания пространства', async () => {
-      const postMock = vi.fn().mockResolvedValue({
+      exchangeTicketMock = vi.fn().mockResolvedValue({
         accessToken: 'temporary-token',
         userId: 'invited-user',
         tenantId: null,
         requiresTenantSetup: true,
       })
-      oauthCallbackMock = postMock
-
-      sessionStorage.setItem(provider.stateStorageKey, 'st')
       sessionStorage.setItem('pendingInvitationToken', `invite-${provider.id}`)
-      setQueryParams({ code: 'code', state: 'st' })
+      setQueryParams({ ticket: 'login-ticket' })
 
       const { router } = await mountCallback(provider)
       await flushPromises()
@@ -255,27 +216,21 @@ describe('OAuthCallbackView', () => {
       expect(localStorage.getItem('tenantId')).toBeNull()
     })
 
-    it('показывает сообщение бэкенда при ошибке обмена кода', async () => {
-      const postMock = vi.fn().mockRejectedValue({
-        response: { data: { message: 'Провайдер недоступен' } },
+    it('показывает сообщение бэкенда при ошибке обмена тикета', async () => {
+      exchangeTicketMock = vi.fn().mockRejectedValue({
+        response: { data: { message: 'Сессия входа истекла. Войдите ещё раз.' } },
       })
-      oauthCallbackMock = postMock
-
-      sessionStorage.setItem(provider.stateStorageKey, 'st')
-      setQueryParams({ code: 'code', state: 'st' })
+      setQueryParams({ ticket: 'login-ticket' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
 
-      expect(wrapper.text()).toContain('Провайдер недоступен')
+      expect(wrapper.text()).toContain('Сессия входа истекла. Войдите ещё раз.')
     })
 
     it('показывает запасное сообщение, если бэкенд не вернул текст', async () => {
-      const postMock = vi.fn().mockRejectedValue(new Error('Network Error'))
-      oauthCallbackMock = postMock
-
-      sessionStorage.setItem(provider.stateStorageKey, 'st')
-      setQueryParams({ code: 'code', state: 'st' })
+      exchangeTicketMock = vi.fn().mockRejectedValue(new Error('Network Error'))
+      setQueryParams({ ticket: 'login-ticket' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
@@ -284,7 +239,7 @@ describe('OAuthCallbackView', () => {
     })
 
     it('даёт ссылку возврата на страницу входа при ошибке', async () => {
-      setQueryParams({ error: 'access_denied' })
+      setQueryParams({ error: 'oauth_failed' })
 
       const { wrapper } = await mountCallback(provider)
       await flushPromises()
@@ -294,25 +249,14 @@ describe('OAuthCallbackView', () => {
       expect(link.text()).toContain('Вернуться на страницу входа')
     })
   })
-
-  it('не трогает ключ state другого провайдера', async () => {
-    const otherKey: string = OAUTH_PROVIDERS.yandex.stateStorageKey
-    sessionStorage.setItem(otherKey, 'yandex-state')
-    setQueryParams({ error: 'access_denied' })
-
-    await mountCallback(OAUTH_PROVIDERS.google)
-    await flushPromises()
-
-    expect(sessionStorage.getItem(otherKey)).toBe('yandex-state')
-  })
 })
 
 describe('resolveOAuthProvider', () => {
   it('возвращает конфигурацию для известных провайдеров', async () => {
     const { resolveOAuthProvider } = await import('@/utils/oauthProviders')
 
-    expect(resolveOAuthProvider('google').apiPath).toBe('/api/auth/google/callback')
-    expect(resolveOAuthProvider('yandex').apiPath).toBe('/api/auth/yandex/callback')
+    expect(resolveOAuthProvider('google').callbackPath).toBe('/auth/google/callback')
+    expect(resolveOAuthProvider('yandex').callbackPath).toBe('/auth/yandex/callback')
   })
 
   it('падает на неизвестном провайдере, а не уходит молча в дефолт', async () => {

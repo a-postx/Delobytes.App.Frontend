@@ -7,6 +7,9 @@ vi.mock('@/services/api/client', () => ({
   axiosInstance: {
     post: (...args: unknown[]) => postMock(...args),
   },
+  apiClient: {
+    getBaseUrl: () => 'https://api.example.test',
+  },
 }))
 
 describe('authApi: контракт эндпоинтов', () => {
@@ -76,5 +79,33 @@ describe('authApi: контракт эндпоинтов', () => {
       currentPassword: 'old',
       newPassword: 'new',
     })
+  })
+
+  it('getOAuthAuthorizeUrl строит адрес старта OAuth на бэкенде', () => {
+    expect(authApi.getOAuthAuthorizeUrl('yandex')).toBe(
+      'https://api.example.test/api/auth/yandex/authorize',
+    )
+    expect(authApi.getOAuthAuthorizeUrl('google')).toBe(
+      'https://api.example.test/api/auth/google/authorize',
+    )
+  })
+
+  it('exchangeOAuthTicket отправляет тикет и возвращает сессию', async () => {
+    postMock.mockResolvedValue({
+      data: {
+        accessToken: 'jwt-token',
+        userId: 'user-1',
+        tenantId: null,
+        requiresTenantSetup: true,
+      },
+    })
+
+    const response = await authApi.exchangeOAuthTicket('one-time-ticket')
+
+    expect(postMock).toHaveBeenCalledWith('/api/auth/oauth/exchange', {
+      ticket: 'one-time-ticket',
+    })
+    expect(response.accessToken).toBe('jwt-token')
+    expect(response.requiresTenantSetup).toBe(true)
   })
 })

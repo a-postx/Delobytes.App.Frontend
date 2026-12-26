@@ -111,7 +111,7 @@ class ApiClient {
           // Redirect to login on 401 only for authenticated requests. Public auth
           // endpoints must show their own error instead of wiping the session.
           const url = error.config?.url ?? ''
-          const isPublicAuthEndpoint = /\/api\/auth\/(login|register|yandex\/callback|google\/callback)$/.test(url)
+          const isPublicAuthEndpoint = /\/api\/auth\/(login|register|oauth\/exchange)$/.test(url)
 
           if (error.response.status === 401 && !isPublicAuthEndpoint) {
             localStorage.removeItem('accessToken')

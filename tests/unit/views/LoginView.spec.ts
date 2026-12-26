@@ -2,13 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createRouter, createMemoryHistory } from 'vue-router'
 import LoginView from '@/views/LoginView.vue'
+import { REDIRECT_STORAGE_KEY } from '@/utils/redirect'
 
 const postMock = vi.fn()
+const authorizeUrlMock = vi.fn()
 const fetchCurrentUserMock = vi.fn()
 
 vi.mock('@/services/api', () => ({
   authApi: {
     login: (...args: unknown[]) => postMock(...args),
+    getOAuthAuthorizeUrl: (...args: unknown[]) => authorizeUrlMock(...args),
   },
 }))
 
@@ -76,5 +79,60 @@ describe('LoginView: подтверждение адреса и сброс па�
     const { wrapper } = await mountView('/login?reset=done')
 
     expect(wrapper.text()).toContain('Пароль изменён. Войдите с новым паролем.')
+  })
+})
+
+describe('LoginView: старт OAuth-входа через бэкенд', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
+    authorizeUrlMock.mockReset()
+    Object.defineProperty(window, 'location', {
+      writable: true,
+      value: {
+        ...window.location,
+        href: 'http://localhost:3000/login',
+        origin: 'http://localhost:3000',
+      },
+    })
+  })
+
+  it.each([
+    ['yandex', 'https://api.example.test/api/auth/yandex/authorize'],
+    ['google', 'https://api.example.test/api/auth/google/authorize'],
+  ])('кнопка %s уводит на бэкенд-старт и сохраняет адрес возврата', async (provider, authorizeUrl) => {
+    authorizeUrlMock.mockReturnValue(authorizeUrl)
+
+    const { wrapper } = await mountView('/login?redirect=/catalogs/suppliers')
+
+    await wrapper.find(`[data-provider="${provider}"]`).trigger('click')
+    await flushPromises()
+
+    expect(authorizeUrlMock).toHaveBeenCalledWith(provider)
+    expect(window.location.href).toBe(authorizeUrl)
+    expect(sessionStorage.getItem(REDIRECT_STORAGE_KEY)).toBe('/catalogs/suppliers')
+  })
+
+  it('старт OAuth сбрасывает предыдущее сообщение об ошибке', async () => {
+    authorizeUrlMock.mockReturnValue('https://api.example.test/api/auth/yandex/authorize')
+    postMock.mockRejectedValue({
+      response: {
+        data: {
+          code: 'common.unauthorized',
+          message: 'Неверный email или пароль.',
+        },
+      },
+    })
+
+    const { wrapper } = await mountView()
+
+    await submit(wrapper)
+    expect(wrapper.text()).toContain('Неверный email или пароль.')
+
+    await wrapper.find('[data-provider="yandex"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).not.toContain('Неверный email или пароль.')
   })
 })

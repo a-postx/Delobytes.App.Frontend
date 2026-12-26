@@ -16,31 +16,35 @@ const { fetchCurrentUser } = useCurrentUser()
 const provider: OAuthProviderConfig = resolveOAuthProvider(route.meta.oauthProvider)
 const providerLabel: string = provider.id === 'yandex' ? 'Яндекс ID' : provider.displayName
 
+const OAUTH_ERROR_CODES: Readonly<Record<string, string>> = {
+  oauth_denied: 'Вы отменили вход через внешний сервис.',
+  oauth_state_invalid: 'Сессия входа истекла. Попробуйте войти ещё раз.',
+  oauth_provider_unavailable: `Вход через ${provider.genitiveName} временно недоступен.`,
+  oauth_failed: `Не удалось войти через ${provider.displayName}. Попробуйте ещё раз.`,
+}
+
 const error = ref('')
+
+const describeOAuthError = (code: string): string => {
+  if (code === 'oauth_denied') {
+    return `Вы отменили вход через ${provider.displayName}.`
+  }
+
+  return OAUTH_ERROR_CODES[code] ?? 'Не удалось завершить вход. Попробуйте ещё раз.'
+}
 
 onMounted(async () => {
   const params = new URLSearchParams(window.location.search)
-  const code = params.get('code')
-  const state = params.get('state')
+  const ticket = params.get('ticket')
   const oauthError = params.get('error')
 
   if (oauthError) {
-    error.value = oauthError === 'access_denied'
-      ? `Вы отменили вход через ${provider.displayName}.`
-      : `Ошибка авторизации: ${oauthError}`
+    error.value = describeOAuthError(oauthError)
     return
   }
 
-  if (!code) {
-    error.value = `Не получен код авторизации от ${provider.genitiveName}.`
-    return
-  }
-
-  const savedState = sessionStorage.getItem(provider.stateStorageKey)
-  sessionStorage.removeItem(provider.stateStorageKey)
-
-  if (!savedState || savedState !== state) {
-    error.value = 'Неверный параметр state.'
+  if (!ticket) {
+    error.value = `Не получен тикет входа от ${provider.genitiveName}.`
     return
   }
 
@@ -48,12 +52,7 @@ onMounted(async () => {
   const returnTarget: string = consumeRedirect() ?? '/'
 
   try {
-    const redirectUri = `${window.location.origin}${provider.callbackPath}`
-
-    const response = await authApi.completeOAuthCallback(provider.id, {
-      code,
-      redirectUri,
-    })
+    const response = await authApi.exchangeOAuthTicket(ticket)
 
     localStorage.setItem('accessToken', response.accessToken)
     localStorage.setItem('userId', response.userId)

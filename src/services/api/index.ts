@@ -4,7 +4,6 @@ export type {
   ChangePasswordRequest,
   CreateTenantResponse,
   LoginResponse,
-  OAuthCallbackRequest,
   OAuthProviderId,
   RegisterResponse,
 } from './endpoints/auth'

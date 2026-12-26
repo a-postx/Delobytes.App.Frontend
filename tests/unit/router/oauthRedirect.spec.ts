@@ -6,14 +6,14 @@ import OAuthCallbackView from '@/views/OAuthCallbackView.vue'
 import { OAUTH_PROVIDERS, type OAuthProviderConfig } from '@/utils/oauthProviders'
 import { REDIRECT_STORAGE_KEY } from '@/utils/redirect'
 
-// ── Mocks ────────────────────────────────────────────────────────────────────
+// ── Mocks ─────────────────────────────────────────────────────────────────
 
-let postMock: ReturnType<typeof vi.fn>
+let exchangeTicketMock: ReturnType<typeof vi.fn>
 let fetchCurrentUserMock: ReturnType<typeof vi.fn>
 
 vi.mock('@/services/api', () => ({
   authApi: {
-    completeOAuthCallback: (...args: unknown[]) => postMock(...args),
+    exchangeOAuthTicket: (...args: unknown[]) => exchangeTicketMock(...args),
   },
 }))
 
@@ -21,7 +21,7 @@ vi.mock('@/composables/useCurrentUser', () => ({
   useCurrentUser: () => ({ fetchCurrentUser: fetchCurrentUserMock }),
 }))
 
-// ── Helpers ──────────────────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────
 
 function buildRouter(): Router {
   return createRouter({
@@ -56,8 +56,7 @@ function setQueryParams(params: Record<string, string>): void {
 }
 
 async function mountCallback(provider: OAuthProviderConfig): Promise<Router> {
-  sessionStorage.setItem(provider.stateStorageKey, 'correct-state')
-  setQueryParams({ code: 'auth-code', state: 'correct-state' })
+  setQueryParams({ ticket: 'login-ticket' })
 
   const router: Router = buildRouter()
   await router.push(provider.callbackPath)
@@ -74,7 +73,7 @@ const providers: ReadonlyArray<OAuthProviderConfig> = [
   OAUTH_PROVIDERS.yandex,
 ]
 
-// ── Tests ────────────────────────────────────────────────────────────────────
+// ── Tests ─────────────────────────────────────────────────────────────────
 
 describe('OAuth callback: возврат на исходный адрес', () => {
   beforeEach(() => {
@@ -82,7 +81,7 @@ describe('OAuth callback: возврат на исходный адрес', () =
     localStorage.clear()
     sessionStorage.clear()
 
-    postMock = vi.fn().mockResolvedValue({
+    exchangeTicketMock = vi.fn().mockResolvedValue({
       accessToken: 'token',
       userId: 'user-1',
       tenantId: 'tenant-1',
@@ -134,15 +133,32 @@ describe('OAuth callback: возврат на исходный адрес', () =
   )
 
   it.each(providers)(
-    '$id: при неверном state не применяет адрес возврата',
+    '$id: передаёт тикет в exchangeOAuthTicket и не требует code/state',
     async (provider: OAuthProviderConfig) => {
+      await mountCallback(provider)
+
+      expect(exchangeTicketMock).toHaveBeenCalledOnce()
+      expect(exchangeTicketMock).toHaveBeenCalledWith('login-ticket')
+    },
+  )
+
+  it.each(providers)(
+    '$id: при ошибке обмена не применяет адрес возврата',
+    async (provider: OAuthProviderConfig) => {
+      exchangeTicketMock = vi.fn().mockRejectedValue({
+        response: {
+          data: {
+            code: 'identity.oauth.ticket_invalid',
+            message: 'Сессия входа истекла. Войдите ещё раз.',
+          },
+        },
+      })
       sessionStorage.setItem(REDIRECT_STORAGE_KEY, '/catalogs/suppliers')
-      sessionStorage.setItem(provider.stateStorageKey, 'correct-state')
-      setQueryParams({ code: 'auth-code', state: 'wrong-state' })
 
       const router: Router = buildRouter()
       await router.push(provider.callbackPath)
       await router.isReady()
+      setQueryParams({ ticket: 'login-ticket' })
 
       mount(OAuthCallbackView, { global: { plugins: [router] } })
       await flushPromises()
@@ -154,7 +170,7 @@ describe('OAuth callback: возврат на исходный адрес', () =
   it.each(providers)(
     '$id: при требовании настроить пространство идёт на /setup-tenant',
     async (provider: OAuthProviderConfig) => {
-      postMock = vi.fn().mockResolvedValue({
+      exchangeTicketMock = vi.fn().mockResolvedValue({
         accessToken: 'token',
         userId: 'user-1',
         requiresTenantSetup: true,

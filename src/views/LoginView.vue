@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { authApi } from '@/services/api'
+import { authApi, type OAuthProviderId } from '@/services/api'
 import { toApiError } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { resolveRedirectTarget, rememberRedirect } from '@/utils/redirect'
@@ -78,68 +78,27 @@ const handleLogin = async () => {
 }
 
 /**
- * Redirects the browser to the Yandex OAuth 2.0 authorization endpoint.
- * After the user grants access, Yandex redirects back to /auth/yandex/callback
- * where OAuthCallbackView.vue completes the code exchange.
+ * Starts an OAuth 2.0 login through the backend. The backend builds the provider URL with
+ * server-side state, PKCE and a fixed redirect URI, so the frontend only stores the return
+ * address and navigates to the backend start endpoint.
  */
-const handleYandex = () => {
-  const clientId = (import.meta.env.VITE_YANDEX_CLIENT_ID ?? '').trim()
-
-  if (!clientId) {
-    error.value = 'Yandex ID не настроен. Обратитесь к администратору.'
-    return
-  }
-
-  const state = crypto.randomUUID()
-  sessionStorage.setItem('yandex_oauth_state', state)
+const startOAuth = (provider: OAuthProviderId): void => {
+  error.value = ''
+  confirmationRequired.value = false
 
   // OAuth уводит на сторонний домен и возвращает на callback, теряя query:
   // адрес возврата сохраняем отдельно, callback его прочитает.
   rememberRedirect(route.query.redirect)
 
-  const redirectUri = `${window.location.origin}/auth/yandex/callback`
-
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id: clientId,
-    redirect_uri: redirectUri,
-    scope: 'login:info login:email',
-    state,
-  })
-
-  window.location.href = `https://oauth.yandex.ru/authorize?${params.toString()}`
+  window.location.href = authApi.getOAuthAuthorizeUrl(provider)
 }
 
-/**
- * Redirects the browser to the Google OAuth 2.0 authorization endpoint.
- * After the user grants access, Google redirects back to /auth/google/callback
- * where OAuthCallbackView.vue completes the code exchange.
- */
+const handleYandex = () => {
+  startOAuth('yandex')
+}
+
 const handleGoogle = () => {
-  const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim()
-
-  if (!clientId) {
-    error.value = 'Google не настроен. Обратитесь к администратору.'
-    return
-  }
-
-  const state = crypto.randomUUID()
-  sessionStorage.setItem('google_oauth_state', state)
-
-  rememberRedirect(route.query.redirect)
-
-  const redirectUri = `${window.location.origin}/auth/google/callback`
-
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id: clientId,
-    redirect_uri: redirectUri,
-    scope: 'openid email',
-    state,
-    access_type: 'online',
-  })
-
-  window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`
+  startOAuth('google')
 }
 </script>
 

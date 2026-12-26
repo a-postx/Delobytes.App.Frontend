@@ -4,9 +4,7 @@ export interface OAuthProviderConfig {
   readonly id: OAuthProviderId
   readonly displayName: string
   readonly genitiveName: string
-  readonly stateStorageKey: string
   readonly callbackPath: string
-  readonly apiPath: string
 }
 
 export const OAUTH_PROVIDERS: Record<OAuthProviderId, OAuthProviderConfig> = {
@@ -14,17 +12,13 @@ export const OAUTH_PROVIDERS: Record<OAuthProviderId, OAuthProviderConfig> = {
     id: 'google',
     displayName: 'Google',
     genitiveName: 'Google',
-    stateStorageKey: 'google_oauth_state',
     callbackPath: '/auth/google/callback',
-    apiPath: '/api/auth/google/callback',
   },
   yandex: {
     id: 'yandex',
     displayName: 'Яндекс',
     genitiveName: 'Яндекса',
-    stateStorageKey: 'yandex_oauth_state',
     callbackPath: '/auth/yandex/callback',
-    apiPath: '/api/auth/yandex/callback',
   },
 }
 

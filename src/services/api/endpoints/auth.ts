@@ -1,4 +1,4 @@
-import { axiosInstance } from '../client'
+import { apiClient, axiosInstance } from '../client'
 import { requireObject } from '../responseShape'
 
 export interface ChangePasswordRequest {
@@ -22,11 +22,6 @@ export interface LoginResponse {
   requiresTenantSetup: boolean
 }
 
-export interface OAuthCallbackRequest {
-  code: string
-  redirectUri: string
-}
-
 export interface CreateTenantResponse {
   accessToken: string
   tenantId: string
@@ -44,14 +39,19 @@ export const authApi = {
     return requireObject<LoginResponse>(response.data, 'вход в систему')
   },
 
-  completeOAuthCallback: async (
-    provider: OAuthProviderId,
-    request: OAuthCallbackRequest,
-  ): Promise<LoginResponse> => {
-    const response = await axiosInstance.post<LoginResponse>(
-      `/api/auth/${provider}/callback`,
-      request,
-    )
+  /**
+   * Адрес старта OAuth-входа на бэкенде. Браузер переходит сюда напрямую: бэкенд создаёт
+   * server-side state, PKCE и HttpOnly cookie привязки, затем редиректит к провайдеру.
+   */
+  getOAuthAuthorizeUrl: (provider: OAuthProviderId): string => {
+    const baseUrl: string = apiClient.getBaseUrl().replace(/\/+$/, '')
+    return `${baseUrl}/api/auth/${provider}/authorize`
+  },
+
+  exchangeOAuthTicket: async (ticket: string): Promise<LoginResponse> => {
+    const response = await axiosInstance.post<LoginResponse>('/api/auth/oauth/exchange', {
+      ticket,
+    })
 
     return requireObject<LoginResponse>(response.data, 'вход через OAuth')
   },
