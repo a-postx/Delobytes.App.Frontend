@@ -23,6 +23,7 @@ const props = defineProps<{
   email: string
   password: string
   loading: boolean
+  oauthLoading?: "google" | "yandex" | null
   error: string
 }>()
 
@@ -116,12 +117,12 @@ const emit = defineEmits<{
           <div class="flex flex-col gap-2">
             <OAuthButton
               provider="yandex"
-              :loading="loading"
+              :loading="oauthLoading === 'yandex'"
               @click="emit('yandex')"
             />
             <OAuthButton
               provider="google"
-              :loading="loading"
+              :loading="oauthLoading === 'google'"
               @click="emit('google')"
             />
           </div>

@@ -19,6 +19,7 @@ const { fetchCurrentUser } = useCurrentUser()
 const email = ref('')
 const password = ref('')
 const loading = ref(false)
+const oauthLoading = ref<OAuthProviderId | null>(null)
 const error = ref('')
 const confirmationRequired = ref(false)
 
@@ -90,6 +91,7 @@ const startOAuth = (provider: OAuthProviderId): void => {
   // адрес возврата сохраняем отдельно, callback его прочитает.
   rememberRedirect(route.query.redirect)
 
+  oauthLoading.value = provider
   window.location.href = authApi.getOAuthAuthorizeUrl(provider)
 }
 
@@ -118,6 +120,7 @@ const handleGoogle = () => {
         v-model:email="email"
         v-model:password="password"
         :loading="loading"
+        :oauth-loading="oauthLoading"
         :error="error"
         @submit="handleLogin"
         @yandex="handleYandex"

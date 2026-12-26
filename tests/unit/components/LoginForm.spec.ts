@@ -3,7 +3,9 @@ import { mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import LoginForm from '@/components/auth/LoginForm.vue'
 
-const mountForm = (props: { loading?: boolean; error?: string } = {}): VueWrapper =>
+const mountForm = (
+  props: { loading?: boolean; oauthLoading?: 'google' | 'yandex' | null; error?: string } = {},
+): VueWrapper =>
   mount(LoginForm, {
     props: {
       email: '',
@@ -123,14 +125,35 @@ describe('LoginForm', () => {
       expect(wrapper.find('form').text()).toContain('Неверный email или пароль.')
     })
 
-    it('disables the provider buttons while loading', () => {
+    it('keeps the provider buttons enabled and labelled while the local login is loading', () => {
       const wrapper = mountForm({ loading: true })
 
-      const yandex = wrapper.find('[data-provider="yandex"]').element as HTMLButtonElement
-      const google = wrapper.find('[data-provider="google"]').element as HTMLButtonElement
+      const submit = wrapper.find('button[type="submit"]').element as HTMLButtonElement
+      const yandex = wrapper.find('[data-provider="yandex"]')
+      const google = wrapper.find('[data-provider="google"]')
 
-      expect(yandex.disabled).toBe(true)
-      expect(google.disabled).toBe(true)
+      expect(submit.disabled).toBe(true)
+      expect(wrapper.find('button[type="submit"]').text()).toBe('Вход...')
+      expect((yandex.element as HTMLButtonElement).disabled).toBe(false)
+      expect((google.element as HTMLButtonElement).disabled).toBe(false)
+      expect(yandex.text()).toBe('Яндекс')
+      expect(google.text()).toBe('Google')
+      expect(wrapper.text()).not.toContain('Подождите...')
+    })
+
+    it('shows progress only on the provider whose OAuth login is starting', () => {
+      const wrapper = mountForm({ oauthLoading: 'yandex' })
+
+      const submit = wrapper.find('button[type="submit"]').element as HTMLButtonElement
+      const yandex = wrapper.find('[data-provider="yandex"]')
+      const google = wrapper.find('[data-provider="google"]')
+
+      expect(submit.disabled).toBe(false)
+      expect(submit.textContent).toBe('Войти')
+      expect(yandex.text()).toBe('Подождите...')
+      expect((yandex.element as HTMLButtonElement).disabled).toBe(true)
+      expect(google.text()).toBe('Google')
+      expect((google.element as HTMLButtonElement).disabled).toBe(false)
     })
   })
 })

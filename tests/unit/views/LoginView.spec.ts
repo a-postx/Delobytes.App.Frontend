@@ -82,6 +82,32 @@ describe('LoginView: подтверждение адреса и сброс па�
   })
 })
 
+describe('LoginView: во время локального входа социальные кнопки не меняют подпись', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    sessionStorage.clear()
+  })
+
+  it('оставляет кнопки Яндекс и Google активными с прежними названиями', async () => {
+    postMock.mockReturnValue(new Promise(() => { /* запрос ещё выполняется */ }))
+
+    const { wrapper } = await mountView()
+
+    await wrapper.find('#email').setValue('user@example.com')
+    await wrapper.find('#password').setValue('Secret123!')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Вход...')
+    expect(wrapper.find('[data-provider="yandex"]').text()).toBe('Яндекс')
+    expect(wrapper.find('[data-provider="google"]').text()).toBe('Google')
+    expect((wrapper.find('[data-provider="yandex"]').element as HTMLButtonElement).disabled).toBe(false)
+    expect((wrapper.find('[data-provider="google"]').element as HTMLButtonElement).disabled).toBe(false)
+    expect(wrapper.text()).not.toContain('Подождите...')
+  })
+})
+
 describe('LoginView: старт OAuth-входа через бэкенд', () => {
   beforeEach(() => {
     vi.clearAllMocks()
