@@ -49,9 +49,13 @@ export const authApi = {
   },
 
   exchangeOAuthTicket: async (ticket: string): Promise<LoginResponse> => {
-    const response = await axiosInstance.post<LoginResponse>('/api/auth/oauth/exchange', {
-      ticket,
-    })
+    const response = await axiosInstance.post<LoginResponse>(
+      '/api/auth/oauth/exchange',
+      { ticket },
+      // The backend binds the one-time ticket to the HttpOnly cookie set on authorize; the
+      // exchange must send it even when the API lives on a different origin.
+      { withCredentials: true },
+    )
 
     return requireObject<LoginResponse>(response.data, 'вход через OAuth')
   },

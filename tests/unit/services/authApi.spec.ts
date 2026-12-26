@@ -102,9 +102,11 @@ describe('authApi: контракт эндпоинтов', () => {
 
     const response = await authApi.exchangeOAuthTicket('one-time-ticket')
 
-    expect(postMock).toHaveBeenCalledWith('/api/auth/oauth/exchange', {
-      ticket: 'one-time-ticket',
-    })
+    expect(postMock).toHaveBeenCalledWith(
+      '/api/auth/oauth/exchange',
+      { ticket: 'one-time-ticket' },
+      { withCredentials: true },
+    )
     expect(response.accessToken).toBe('jwt-token')
     expect(response.requiresTenantSetup).toBe(true)
   })
