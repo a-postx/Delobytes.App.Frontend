@@ -38,8 +38,8 @@ async function mountView() {
 
 async function submit(wrapper: ReturnType<typeof mount>, email = 'user@example.com') {
   await wrapper.find('#email').setValue(email)
-  await wrapper.find('#password').setValue('Secret123!')
-  await wrapper.find('#confirm-password').setValue('Secret123!')
+  await wrapper.find('#password').setValue('Secret123!Ab')
+  await wrapper.find('#confirm-password').setValue('Secret123!Ab')
   await wrapper.find('form').trigger('submit')
   await flushPromises()
 }
@@ -87,6 +87,20 @@ describe('RegisterView: три исхода регистрации', () => {
     expect(localStorage.getItem('accessToken')).toBeNull()
     expect(router.currentRoute.value.name).toBe('check-email')
     expect(router.currentRoute.value.query.email).toBe('pending@example.com')
+  })
+
+  it('не отправляет запрос, когда пароль не проходит политику', async () => {
+    const { wrapper, router } = await mountView()
+
+    await wrapper.find('#email').setValue('user@example.com')
+    await wrapper.find('#password').setValue('Weak12')
+    await wrapper.find('#confirm-password').setValue('Weak12')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Пароль должен содержать не менее 12 символов.')
+    expect(registerMock).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/register')
   })
 
   it('409: показывает ссылку на восстановление пароля и не сохраняет сессию', async () => {

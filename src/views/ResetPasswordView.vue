@@ -11,10 +11,12 @@ import {
 } from '@/components/ui/card'
 import {
   Field,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { getPasswordViolation, PASSWORD_HINT } from '@/utils/passwordPolicy'
 import { authApi } from '@/services/api'
 import { toApiError } from '@/services/api/errors'
 import { useCurrentUser } from '@/composables/useCurrentUser'
@@ -44,6 +46,13 @@ const submit = async (): Promise<void> => {
 
   if (password.value !== confirmPassword.value) {
     error.value = 'Пароли не совпадают'
+    return
+  }
+
+  const passwordViolation: string | null = getPasswordViolation(password.value)
+
+  if (passwordViolation) {
+    error.value = passwordViolation
     return
   }
 
@@ -130,6 +139,7 @@ const submit = async (): Promise<void> => {
                   required
                   :disabled="saving"
                 />
+                <FieldDescription>{{ PASSWORD_HINT }}</FieldDescription>
               </Field>
 
               <Field>

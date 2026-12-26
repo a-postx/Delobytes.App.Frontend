@@ -54,6 +54,25 @@ describe('ChangePasswordDialog', () => {
     wrapper.unmount()
   })
 
+  it('does not call the API when the new password violates the policy', async () => {
+    const { toast } = await import('vue-sonner')
+    const { wrapper } = await mountDialog()
+    const component = wrapper.vm as any
+
+    component.currentPassword = 'old-password'
+    component.newPassword = 'Weak12'
+    component.confirmPassword = 'Weak12'
+
+    await component.handleSubmit()
+
+    expect(authApi.changePassword).not.toHaveBeenCalled()
+    expect(toast.error).toHaveBeenCalledWith(
+      'Пароль должен содержать не менее 12 символов.',
+    )
+
+    wrapper.unmount()
+  })
+
   it('does not call the API when the passwords do not match', async () => {
     const { toast } = await import('vue-sonner')
     const { wrapper } = await mountDialog()
@@ -83,13 +102,13 @@ describe('ChangePasswordDialog', () => {
     const component = wrapper.vm as any
 
     component.currentPassword = 'old-password'
-    component.newPassword = 'new-password'
-    component.confirmPassword = 'new-password'
+    component.newPassword = 'NewPassword123!'
+    component.confirmPassword = 'NewPassword123!'
 
     await component.handleSubmit()
     await flushPromises()
 
-    expect(authApi.changePassword).toHaveBeenCalledWith('old-password', 'new-password')
+    expect(authApi.changePassword).toHaveBeenCalledWith('old-password', 'NewPassword123!')
     expect(localStorage.getItem('accessToken')).toBeNull()
     expect(localStorage.getItem('userId')).toBeNull()
     expect(localStorage.getItem('tenantId')).toBeNull()
@@ -113,8 +132,8 @@ describe('ChangePasswordDialog', () => {
     const component = wrapper.vm as any
 
     component.currentPassword = 'wrong-password'
-    component.newPassword = 'new-password'
-    component.confirmPassword = 'new-password'
+    component.newPassword = 'NewPassword123!'
+    component.confirmPassword = 'NewPassword123!'
 
     await component.handleSubmit()
 

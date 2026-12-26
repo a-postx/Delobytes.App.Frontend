@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { extractErrorCode, extractErrorMessage } from '@/services/api/errors'
 import { resolveRedirectTarget } from '@/utils/redirect'
+import { getPasswordViolation } from '@/utils/passwordPolicy'
 import { authApi } from '@/services/api'
 import SignupForm from '@/components/auth/SignupForm.vue'
 import AuthBackdrop from '@/components/auth/AuthBackdrop.vue'
@@ -25,6 +26,13 @@ const handleRegister = async () => {
 
   if (password.value !== confirmPassword.value) {
     error.value = 'Пароли не совпадают'
+    return
+  }
+
+  const passwordViolation: string | null = getPasswordViolation(password.value)
+
+  if (passwordViolation) {
+    error.value = passwordViolation
     return
   }
 

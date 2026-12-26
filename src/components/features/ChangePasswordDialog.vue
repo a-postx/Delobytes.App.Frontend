@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { authApi } from '@/services/api'
 import { extractErrorMessage } from '@/services/api/errors'
+import { getPasswordViolation, PASSWORD_HINT } from '@/utils/passwordPolicy'
 import { toast } from 'vue-sonner'
 
 const router = useRouter()
@@ -40,6 +41,13 @@ const resetForm = (): void => {
 const handleSubmit = async (): Promise<void> => {
   if (newPassword.value !== confirmPassword.value) {
     toast.error('Пароли не совпадают')
+    return
+  }
+
+  const passwordViolation: string | null = getPasswordViolation(newPassword.value)
+
+  if (passwordViolation) {
+    toast.error(passwordViolation)
     return
   }
 
@@ -118,6 +126,9 @@ const handleOpenChange = (open: boolean): void => {
                 :disabled="isSaving"
                 required
               />
+              <p class="text-xs text-muted-foreground">
+                {{ PASSWORD_HINT }}
+              </p>
             </div>
 
             <div class="space-y-2">

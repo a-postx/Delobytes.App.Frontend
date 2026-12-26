@@ -58,6 +58,15 @@ describe('ResetPasswordView', () => {
     expect(resetPasswordMock).not.toHaveBeenCalled()
   })
 
+  it('не отправляет запрос, когда новый пароль не проходит политику', async () => {
+    const { wrapper } = await mountView('/reset-password?token=raw-token')
+
+    await fill(wrapper, 'Weak12', 'Weak12')
+
+    expect(wrapper.text()).toContain('Пароль должен содержать не менее 12 символов.')
+    expect(resetPasswordMock).not.toHaveBeenCalled()
+  })
+
   it('очищает сессию и уводит на вход после успешной смены', async () => {
     resetPasswordMock.mockResolvedValue(undefined)
     localStorage.setItem('accessToken', 'old-token')

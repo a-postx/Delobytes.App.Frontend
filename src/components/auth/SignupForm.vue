@@ -13,6 +13,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { PASSWORD_HINT } from "@/utils/passwordPolicy"
 
 defineProps<{
   email: string
@@ -62,6 +63,7 @@ const emit = defineEmits<{
               :model-value="password"
               @update:model-value="emit('update:password', $event as string)"
             />
+            <FieldDescription>{{ PASSWORD_HINT }}</FieldDescription>
           </Field>
           <Field>
             <FieldLabel for="confirm-password">
