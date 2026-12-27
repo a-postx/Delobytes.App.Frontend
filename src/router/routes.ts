@@ -13,6 +13,7 @@ const ResetPasswordView = () => import('@/views/ResetPasswordView.vue')
 const SetupTenantView = () => import('@/views/SetupTenantView.vue')
 const SettingsView = () => import('@/views/SettingsView.vue')
 const TenantSettingsView = () => import('@/views/TenantSettingsView.vue')
+const BillingView = () => import('@/views/BillingView.vue')
 const SalesChannelsView = () => import('@/views/SalesChannelsView.vue')
 const OAuthCallbackView = () => import('@/views/OAuthCallbackView.vue')
 const AcceptInvitationView = () => import('@/views/AcceptInvitationView.vue')
@@ -80,6 +81,16 @@ export const routes: RouteRecordRaw[] = [
         component: TenantSettingsView,
         meta: {
           title: 'Настройки пространства',
+          requiresAuth: true,
+        },
+      },
+      {
+        path: 'billing',
+        name: 'billing',
+        component: BillingView,
+        meta: {
+          group: NavGroup.System,
+          title: 'Биллинг и тариф',
           requiresAuth: true,
         },
       },

@@ -1,5 +1,20 @@
 ﻿export { apiClient, axiosInstance } from './client'
 export { authApi } from './endpoints/auth'
+export { billingApi } from './endpoints/billing'
+export type {
+  BillingDocumentKind,
+  BillingInvoice,
+  BillingInvoiceStatus,
+  BillingInvoicesResponse,
+  BillingPlanCatalogItem,
+  BillingPlanLimits,
+  BillingPlanResponse,
+  BillingPlansResponse,
+  BillingSubscriptionStatus,
+  BillingUsageMetric,
+  BillingUsageResponse,
+  CreateInvoiceRequest,
+} from './endpoints/billing'
 export type {
   ChangePasswordRequest,
   CreateTenantResponse,

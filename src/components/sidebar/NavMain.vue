@@ -18,6 +18,7 @@ import {
   ReceiptText,
   ShieldCheck,
   TrendingUp,
+  CreditCard,
 } from 'lucide-vue-next'
 import { RouterLink, useRoute } from 'vue-router'
 import {
@@ -217,6 +218,21 @@ const financeItems = [
   <SidebarGroup>
     <SidebarGroupLabel>Система</SidebarGroupLabel>
     <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton
+          as-child
+          tooltip="Биллинг и тариф"
+          :is-active="route.path === '/billing'"
+        >
+          <RouterLink
+            to="/billing"
+            class="flex items-center gap-2"
+          >
+            <CreditCard class="size-4 shrink-0" />
+            <span>Биллинг и тариф</span>
+          </RouterLink>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
       <Collapsible
         as-child
         :default-open="false"

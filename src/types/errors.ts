@@ -56,6 +56,17 @@ export const ErrorCodes = {
     TenantTaxProfileNotLatest: 'identity.tenant_tax_profile.not_latest',
     TenantTaxProfileAlreadyEffective: 'identity.tenant_tax_profile.already_effective',
   },
+  Billing: {
+    SubscriptionInactive: 'billing.subscription.inactive',
+    PlanNotFound: 'billing.plan.not_found',
+    PlanNotPurchasable: 'billing.plan.not_purchasable',
+    InvoiceNotFound: 'billing.invoice.not_found',
+    InvoiceOpenExists: 'billing.invoice.open_exists',
+    InvoiceAlreadyCanceled: 'billing.invoice.already_canceled',
+    InvoiceNotCancelable: 'billing.invoice.not_cancelable',
+    BuyerRequisitesIncomplete: 'billing.invoice.buyer_requisites_incomplete',
+    ActNotAvailable: 'billing.invoice.act_not_available',
+  },
   Integrations: {
     ConnectionNotFound: 'integrations.connection.not_found',
     ChannelTemplateNotFound: 'integrations.channel_template.not_found',
