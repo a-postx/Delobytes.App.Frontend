@@ -20,6 +20,7 @@ vi.mock('@/services/api', async (importOriginal) => {
     ...actual,
     authApi: {
       register: (...args: unknown[]) => registerMock(...args),
+      login: (...args: unknown[]) => postMock(...args),
       createTenant: (...args: unknown[]) => postMock(...args),
       resendConfirmation: vi.fn(),
     },
@@ -149,12 +150,9 @@ describe('LoginView: возврат после входа', () => {
       accessToken: 'token',
       userId: 'user-1',
       tenantId: 'tenant-1',
+      requiresTenantSetup: false,
     })
     registerMock = vi.fn().mockResolvedValue({
-      userId: 'user-1',
-      accessToken: 'token',
-      tenantId: 'tenant-1',
-      requiresTenantSetup: false,
       success: true,
       emailConfirmationRequired: true,
     })

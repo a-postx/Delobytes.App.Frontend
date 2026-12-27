@@ -21,10 +21,6 @@ describe('authApi: контракт эндпоинтов', () => {
   it('register отправляет email и пароль на /api/auth/register и возвращает тело', async () => {
     postMock.mockResolvedValue({
       data: {
-        userId: 'u-1',
-        accessToken: 'jwt',
-        tenantId: null,
-        requiresTenantSetup: true,
         success: true,
         emailConfirmationRequired: true,
       },
@@ -32,13 +28,67 @@ describe('authApi: контракт эндпоинтов', () => {
 
     const response = await authApi.register('user@example.com', 'Secret123!')
 
-    expect(postMock).toHaveBeenCalledWith('/api/auth/register', {
-      email: 'user@example.com',
-      displayName: null,
-      password: 'Secret123!',
-    })
-    expect(response.accessToken).toBe('jwt')
+    expect(postMock).toHaveBeenCalledWith(
+      '/api/auth/register',
+      {
+        email: 'user@example.com',
+        displayName: null,
+        password: 'Secret123!',
+      },
+      { withCredentials: true },
+    )
+    expect(response.success).toBe(true)
     expect(response.emailConfirmationRequired).toBe(true)
+  })
+
+  it('login отправляет учётные данные с куками и возвращает сессию', async () => {
+    postMock.mockResolvedValue({
+      data: {
+        accessToken: 'jwt',
+        userId: 'user-1',
+        tenantId: null,
+        requiresTenantSetup: true,
+      },
+    })
+
+    const response = await authApi.login('user@example.com', 'Secret123!')
+
+    expect(postMock).toHaveBeenCalledWith(
+      '/api/auth/login',
+      { email: 'user@example.com', password: 'Secret123!' },
+      { withCredentials: true },
+    )
+    expect(response.accessToken).toBe('jwt')
+  })
+
+  it('refresh обновляет access-токен по HttpOnly cookie', async () => {
+    postMock.mockResolvedValue({
+      data: {
+        accessToken: 'new-jwt',
+        userId: 'user-1',
+        tenantId: 'tenant-1',
+        requiresTenantSetup: false,
+      },
+    })
+
+    const response = await authApi.refresh()
+
+    expect(postMock).toHaveBeenCalledWith(
+      '/api/auth/refresh',
+      undefined,
+      { withCredentials: true },
+    )
+    expect(response.accessToken).toBe('new-jwt')
+  })
+
+  it('logout вызывает серверный logout с куками', async () => {
+    await authApi.logout()
+
+    expect(postMock).toHaveBeenCalledWith(
+      '/api/auth/logout',
+      undefined,
+      { withCredentials: true },
+    )
   })
 
   it('confirmEmail отправляет токен', async () => {

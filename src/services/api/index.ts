@@ -10,6 +10,8 @@ export type {
 export { healthApi } from './endpoints/health'
 export { integrationsApi } from './endpoints/integrations'
 export { meApi } from './endpoints/me'
+export { sessionsApi } from './endpoints/sessions'
+export type { GetSessionsParams, UserSessionInfo, UserSessionsResponse } from './endpoints/sessions'
 export { catalogProductsApi } from './endpoints/products'
 export { tenantApi } from './endpoints/tenant'
 export type {

@@ -1,12 +1,27 @@
-import axios, { type AxiosInstance, type AxiosError } from 'axios'
+import axios, { type AxiosInstance, type AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { resolveApiBaseUrl } from '@/config/apiBackends'
 import { REDIRECT_QUERY_KEY, rememberRedirect, isSafeRedirect } from '@/utils/redirect'
 
 export const DEFAULT_API_TIMEOUT_MS: number = 30000
 export const HEAVY_API_TIMEOUT_MS: number = 60000
 
+const REFRESH_CONFLICT_CODE = 'identity.session.refresh_conflict'
+const REFRESH_CONFLICT_MAX_RETRIES = 3
+const REFRESH_CONFLICT_BASE_DELAY_MS = 100
+
+interface RefreshResponse {
+  accessToken: string
+  userId: string
+  tenantId: string | null
+}
+
+interface RetryableRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean
+}
+
 class ApiClient {
   private client: AxiosInstance
+  private refreshPromise: Promise<string | null> | null = null
 
   constructor() {
     const baseURL = this.getApiBaseUrl()
@@ -69,7 +84,7 @@ class ApiClient {
 
     this.client.interceptors.response.use(
       (response) => response,
-      (error: AxiosError) => {
+      async (error: AxiosError) => {
         if (error.response) {
           const errorData = error.response.data as any
           const correlationId = error.response.headers['x-correlation-id']
@@ -110,8 +125,20 @@ class ApiClient {
 
           // Redirect to login on 401 only for authenticated requests. Public auth
           // endpoints must show their own error instead of wiping the session.
-          const url = error.config?.url ?? ''
-          const isPublicAuthEndpoint = /\/api\/auth\/(login|register|oauth\/exchange)$/.test(url)
+          const originalRequest = error.config as RetryableRequestConfig | undefined
+          const url = originalRequest?.url ?? ''
+          const isPublicAuthEndpoint = /\/api\/auth\/(login|register|oauth\/exchange|refresh|logout)$/.test(url)
+
+          if (error.response.status === 401 && !isPublicAuthEndpoint && originalRequest && !originalRequest._retry) {
+            originalRequest._retry = true
+            const failedToken: string | null = this.getBearerToken(originalRequest)
+            const newToken = await this.refreshAccessToken(failedToken)
+
+            if (newToken) {
+              originalRequest.headers.Authorization = `Bearer ${newToken}`
+              return this.client(originalRequest)
+            }
+          }
 
           if (error.response.status === 401 && !isPublicAuthEndpoint) {
             localStorage.removeItem('accessToken')
@@ -138,6 +165,106 @@ class ApiClient {
         return Promise.reject(error)
       }
     )
+  }
+
+  /**
+   * Обновляет access-токен по HttpOnly refresh-cookie. Одновременные 401 внутри вкладки
+   * используют один запрос, чтобы ротация не отозвала сессию из-за гонки двух обновлений.
+   */
+  private async refreshAccessToken(failedToken: string | null): Promise<string | null> {
+    if (this.refreshPromise === null) {
+      this.refreshPromise = this.performRefresh(failedToken)
+        .finally(() => {
+          this.refreshPromise = null
+        })
+    }
+
+    return this.refreshPromise
+  }
+
+  private async performRefresh(failedToken: string | null): Promise<string | null> {
+    const initialToken: string | null = localStorage.getItem('accessToken')
+
+    // Пока запрос с 401 обрабатывался, другая вкладка могла уже обновить токен.
+    if (failedToken && initialToken && initialToken !== failedToken) {
+      return initialToken
+    }
+
+    for (let attempt = 0; attempt <= REFRESH_CONFLICT_MAX_RETRIES; attempt += 1) {
+      try {
+        const response = await this.client.post<RefreshResponse>(
+          '/api/auth/refresh',
+          undefined,
+          { withCredentials: true },
+        )
+
+        return this.applyRefreshResponse(response.data)
+      } catch (error: unknown) {
+        const canRetry: boolean = attempt < REFRESH_CONFLICT_MAX_RETRIES
+          && this.isRefreshConflict(error)
+
+        if (!canRetry) {
+          return null
+        }
+
+        // Другая вкладка уже потребила старую cookie: ждём, пока её Set-Cookie
+        // доедет до браузера, и повторяем обмен без разлогина.
+        await this.delay(REFRESH_CONFLICT_BASE_DELAY_MS * (attempt + 1))
+
+        const currentToken: string | null = localStorage.getItem('accessToken')
+        if (currentToken && currentToken !== initialToken) {
+          return currentToken
+        }
+      }
+    }
+
+    return null
+  }
+
+  private applyRefreshResponse(data: RefreshResponse): string | null {
+    if (!data.accessToken) {
+      return null
+    }
+
+    localStorage.setItem('accessToken', data.accessToken)
+    if (data.userId) {
+      localStorage.setItem('userId', data.userId)
+    }
+    if (data.tenantId) {
+      localStorage.setItem('tenantId', data.tenantId)
+    } else {
+      localStorage.removeItem('tenantId')
+    }
+
+    return data.accessToken
+  }
+
+  private isRefreshConflict(error: unknown): boolean {
+    if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+      return false
+    }
+
+    const data: unknown = error.response.data
+    if (typeof data !== 'object' || data === null) {
+      return false
+    }
+
+    return (data as { code?: unknown }).code === REFRESH_CONFLICT_CODE
+  }
+
+  private getBearerToken(config: RetryableRequestConfig): string | null {
+    const authorization: unknown = config.headers?.Authorization
+    if (typeof authorization !== 'string' || !authorization.startsWith('Bearer ')) {
+      return null
+    }
+
+    return authorization.slice('Bearer '.length)
+  }
+
+  private delay(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      setTimeout(resolve, ms)
+    })
   }
 
   public getBaseUrl(): string {

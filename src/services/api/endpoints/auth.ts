@@ -7,10 +7,6 @@ export interface ChangePasswordRequest {
 }
 
 export interface RegisterResponse {
-  userId: string | null
-  accessToken: string | null
-  tenantId: string | null
-  requiresTenantSetup: boolean
   success: boolean
   emailConfirmationRequired: boolean
 }
@@ -31,12 +27,34 @@ export type OAuthProviderId = 'google' | 'yandex'
 
 export const authApi = {
   login: async (email: string, password: string): Promise<LoginResponse> => {
-    const response = await axiosInstance.post<LoginResponse>('/api/auth/login', {
-      email,
-      password,
-    })
+    const response = await axiosInstance.post<LoginResponse>(
+      '/api/auth/login',
+      {
+        email,
+        password,
+      },
+      { withCredentials: true },
+    )
 
     return requireObject<LoginResponse>(response.data, 'вход в систему')
+  },
+
+  /**
+   * Обновляет access-токен по HttpOnly refresh-cookie. Куки отправляются только при
+   * withCredentials: true, потому что frontend и API работают на разных origin.
+   */
+  refresh: async (): Promise<LoginResponse> => {
+    const response = await axiosInstance.post<LoginResponse>(
+      '/api/auth/refresh',
+      undefined,
+      { withCredentials: true },
+    )
+
+    return requireObject<LoginResponse>(response.data, 'обновление сессии')
+  },
+
+  logout: async (): Promise<void> => {
+    await axiosInstance.post('/api/auth/logout', undefined, { withCredentials: true })
   },
 
   /**
@@ -70,11 +88,15 @@ export const authApi = {
   },
 
   register: async (email: string, password: string): Promise<RegisterResponse> => {
-    const response = await axiosInstance.post<RegisterResponse>('/api/auth/register', {
-      email,
-      displayName: null,
-      password,
-    })
+    const response = await axiosInstance.post<RegisterResponse>(
+      '/api/auth/register',
+      {
+        email,
+        displayName: null,
+        password,
+      },
+      { withCredentials: true },
+    )
 
     return requireObject<RegisterResponse>(response.data, 'регистрация')
   },

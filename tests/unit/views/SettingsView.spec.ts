@@ -11,6 +11,10 @@ vi.mock('@/components/features/ChangePasswordDialog.vue', () => ({
   default: { template: '<button>Сменить пароль</button>' },
 }))
 
+vi.mock('@/components/features/UserSessionsCard.vue', () => ({
+  default: { template: '<section>Активные сессии</section>' },
+}))
+
 function mockUser(canChangePassword: boolean): void {
   vi.mocked(useCurrentUser).mockReturnValue({
     currentUser: {
@@ -49,6 +53,7 @@ describe('SettingsView', () => {
 
     expect(wrapper.text()).toContain('Пароль')
     expect(wrapper.text()).toContain('Сменить пароль')
+    expect(wrapper.text()).toContain('Активные сессии')
   })
 
   it('hides the password section when the account cannot change its password', () => {

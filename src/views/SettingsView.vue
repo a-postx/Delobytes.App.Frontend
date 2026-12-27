@@ -8,6 +8,7 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import ChangePasswordDialog from '@/components/features/ChangePasswordDialog.vue'
+import UserSessionsCard from '@/components/features/UserSessionsCard.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 
 const { currentUser, fetchCurrentUser } = useCurrentUser()
@@ -47,5 +48,7 @@ onMounted(async () => {
         <ChangePasswordDialog />
       </CardContent>
     </Card>
+
+    <UserSessionsCard />
   </div>
 </template>

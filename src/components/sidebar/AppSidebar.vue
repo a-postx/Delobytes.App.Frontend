@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/sidebar'
 import type { SidebarProps } from '@/components/ui/sidebar'
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { authApi } from '@/services/api'
 
 const props = withDefaults(defineProps<SidebarProps>(), {
   collapsible: 'icon',
@@ -32,7 +33,13 @@ const currentUserInfo = computed(() => ({
   avatar: '',
 }))
 
-function handleLogout(): void {
+async function handleLogout(): Promise<void> {
+  try {
+    await authApi.logout()
+  } catch {
+    // Локальный выход выполняем в любом случае: серверная сессия может быть уже недоступна.
+  }
+
   localStorage.removeItem('accessToken')
   localStorage.removeItem('userId')
   localStorage.removeItem('tenantId')

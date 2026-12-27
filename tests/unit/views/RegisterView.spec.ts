@@ -4,10 +4,12 @@ import { createRouter, createMemoryHistory } from 'vue-router'
 import RegisterView from '@/views/RegisterView.vue'
 
 const registerMock = vi.fn()
+const loginMock = vi.fn()
 
 vi.mock('@/services/api', () => ({
   authApi: {
     register: (...args: unknown[]) => registerMock(...args),
+    login: (...args: unknown[]) => loginMock(...args),
   },
 }))
 
@@ -44,46 +46,57 @@ async function submit(wrapper: ReturnType<typeof mount>, email = 'user@example.c
   await flushPromises()
 }
 
-describe('RegisterView: три исхода регистрации', () => {
+describe('RegisterView: регистрация и немедленный вход', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
     sessionStorage.clear()
   })
 
-  it('201: сохраняет сессию и уходит в настройку пространства', async () => {
+  it('после 202 выполняет login и уходит в настройку пространства', async () => {
     registerMock.mockResolvedValue({
-      userId: 'user-1',
-      accessToken: 'jwt-token',
-      tenantId: null,
-      requiresTenantSetup: true,
       success: true,
       emailConfirmationRequired: true,
+    })
+    loginMock.mockResolvedValue({
+      accessToken: 'jwt-token',
+      userId: 'user-1',
+      tenantId: null,
+      requiresTenantSetup: true,
     })
 
     const { wrapper, router } = await mountView()
 
     await submit(wrapper, 'new@example.com')
 
+    expect(registerMock).toHaveBeenCalledWith('new@example.com', 'Secret123!Ab')
+    expect(loginMock).toHaveBeenCalledWith('new@example.com', 'Secret123!Ab')
     expect(localStorage.getItem('accessToken')).toBe('jwt-token')
     expect(localStorage.getItem('userId')).toBe('user-1')
     expect(router.currentRoute.value.path).toBe('/setup-tenant')
   })
 
-  it('202: не сохраняет токен и уходит на /check-email с адресом', async () => {
+  it('если login после регистрации не удался, уходит на /check-email без токена', async () => {
     registerMock.mockResolvedValue({
-      userId: null,
-      accessToken: null,
-      tenantId: null,
-      requiresTenantSetup: false,
       success: true,
       emailConfirmationRequired: true,
+    })
+    loginMock.mockRejectedValue({
+      response: {
+        status: 401,
+        data: {
+          code: 'common.unauthorized',
+          message: 'Неверный адрес или пароль.',
+        },
+      },
     })
 
     const { wrapper, router } = await mountView()
 
     await submit(wrapper, 'pending@example.com')
 
+    expect(registerMock).toHaveBeenCalledWith('pending@example.com', 'Secret123!Ab')
+    expect(loginMock).toHaveBeenCalledWith('pending@example.com', 'Secret123!Ab')
     expect(localStorage.getItem('accessToken')).toBeNull()
     expect(router.currentRoute.value.name).toBe('check-email')
     expect(router.currentRoute.value.query.email).toBe('pending@example.com')
@@ -100,25 +113,27 @@ describe('RegisterView: три исхода регистрации', () => {
 
     expect(wrapper.text()).toContain('Пароль должен содержать не менее 12 символов.')
     expect(registerMock).not.toHaveBeenCalled()
+    expect(loginMock).not.toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/register')
   })
 
-  it('409: показывает ссылку на восстановление пароля и не сохраняет сессию', async () => {
+  it('показывает ошибку регистрации и не вызывает login', async () => {
     registerMock.mockRejectedValue({
       response: {
+        status: 422,
         data: {
-          code: 'identity.user.email_conflict',
-          message: 'Аккаунт с таким email уже существует.',
+          code: 'common.validation_failed',
+          message: 'Проверьте корректность отправленных данных.',
         },
       },
     })
 
     const { wrapper, router } = await mountView()
 
-    await submit(wrapper, 'taken@example.com')
+    await submit(wrapper, 'broken@example.com')
 
-    expect(wrapper.text()).toContain('Аккаунт с таким адресом уже существует')
-    expect(wrapper.find('a[href="/forgot-password"]').exists()).toBe(true)
+    expect(loginMock).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Проверьте корректность отправленных данных.')
     expect(localStorage.getItem('accessToken')).toBeNull()
     expect(router.currentRoute.value.path).toBe('/register')
   })
