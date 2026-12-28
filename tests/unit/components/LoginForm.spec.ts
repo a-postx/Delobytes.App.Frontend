@@ -125,6 +125,15 @@ describe('LoginForm', () => {
       expect(wrapper.find('form').text()).toContain('Неверный email или пароль.')
     })
 
+    it('renders the clickwrap wording with links to both legal documents', () => {
+      const wrapper = mountForm()
+      const text: string = wrapper.text()
+
+      expect(text).toContain('Продолжая, вы принимаете')
+      expect(text).toContain('Пользовательское соглашение')
+      expect(text).toContain('политикой конфиденциальности')
+    })
+
     it('keeps the provider buttons enabled and labelled while the local login is loading', () => {
       const wrapper = mountForm({ loading: true })
 

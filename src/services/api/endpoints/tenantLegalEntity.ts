@@ -4,17 +4,23 @@ export interface GetTenantLegalEntityResponse {
   tenantId: string
   legalName: string | null
   inn: string | null
+  kpp: string | null
+  ogrn: string | null
+  ogrnip: string | null
+  legalAddress: string | null
 }
 
 export interface UpdateTenantLegalEntityRequest {
   legalName: string | null
   inn: string | null
+  kpp: string | null
+  ogrn: string | null
+  ogrnip: string | null
+  legalAddress: string | null
 }
 
-export interface UpdateTenantLegalEntityResponse {
+export interface UpdateTenantLegalEntityResponse extends UpdateTenantLegalEntityRequest {
   tenantId: string
-  legalName: string | null
-  inn: string | null
 }
 
 export const tenantLegalEntityApi = {

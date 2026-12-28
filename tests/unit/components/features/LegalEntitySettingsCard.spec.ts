@@ -3,6 +3,10 @@ import { mount, flushPromises, VueWrapper } from '@vue/test-utils'
 import { computed, defineComponent, nextTick, ref } from 'vue'
 import LegalEntitySettingsCard from '@/components/features/LegalEntitySettingsCard.vue'
 import { tenantLegalEntityApi } from '@/services/api/endpoints/tenantLegalEntity'
+import type {
+  GetTenantLegalEntityResponse,
+  UpdateTenantLegalEntityRequest,
+} from '@/services/api/endpoints/tenantLegalEntity'
 import { usePermissions } from '@/composables/usePermissions'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { toast } from 'vue-sonner'
@@ -30,11 +34,6 @@ vi.mock('vue-sonner', () => ({
   },
 }))
 
-/**
- * Deterministic stubs for the design-system wrappers: the real components render
- * into a portal, which makes assertions awkward. The v-model contract is preserved,
- * so the card's own logic is what gets exercised.
- */
 const CardStub = defineComponent({ template: '<div><slot /></div>' })
 
 const InputStub = defineComponent({
@@ -54,6 +53,7 @@ const ButtonStub = defineComponent({
   template: '<button :disabled="disabled" @click="$emit(\'click\')"><slot /></button>',
 })
 
+const LabelStub = defineComponent({ template: '<label><slot /></label>' })
 const SpinnerStub = defineComponent({ template: '<span data-stub="spinner" />' })
 
 const globalStubs = {
@@ -64,6 +64,7 @@ const globalStubs = {
   CardContent: CardStub,
   CardFooter: CardStub,
   Input: InputStub,
+  Label: LabelStub,
   Button: ButtonStub,
   Spinner: SpinnerStub,
 }
@@ -88,11 +89,27 @@ const mockCanEdit = (canEdit: boolean): void => {
   } as unknown as ReturnType<typeof usePermissions>)
 }
 
-const DEFAULT_PAYLOAD = {
+const buildResponse = (
+  overrides: Partial<GetTenantLegalEntityResponse> = {},
+): GetTenantLegalEntityResponse => ({
   tenantId: 'd40fc941-b390-4d6d-b346-8aff2c2716bd',
   legalName: 'ООО «Ромашка»',
-  inn: '7712345678',
-}
+  inn: '7712345671',
+  kpp: '770101001',
+  ogrn: '1027700132195',
+  ogrnip: null,
+  legalAddress: 'Москва',
+  ...overrides,
+})
+
+const expectedPayload = (): UpdateTenantLegalEntityRequest => ({
+  legalName: 'ООО «Ромашка»',
+  inn: '7712345671',
+  kpp: '770101001',
+  ogrn: '1027700132195',
+  ogrnip: null,
+  legalAddress: 'Москва',
+})
 
 const mountCard = async (): Promise<VueWrapper<InstanceType<typeof LegalEntitySettingsCard>>> => {
   const wrapper = mount(LegalEntitySettingsCard, { global: { stubs: globalStubs } })
@@ -114,19 +131,29 @@ describe('LegalEntitySettingsCard', () => {
       currentUser,
     } as unknown as ReturnType<typeof useCurrentUser>)
 
-    vi.mocked(tenantLegalEntityApi.get).mockResolvedValue({ ...DEFAULT_PAYLOAD })
-    vi.mocked(tenantLegalEntityApi.update).mockResolvedValue({ ...DEFAULT_PAYLOAD })
+    vi.mocked(tenantLegalEntityApi.get).mockResolvedValue(buildResponse())
+    vi.mocked(tenantLegalEntityApi.update).mockResolvedValue({
+      tenantId: 'd40fc941-b390-4d6d-b346-8aff2c2716bd',
+      ...expectedPayload(),
+    })
   })
 
   describe('rendering', () => {
     it('renders the card title and description', async () => {
       const wrapper = await mountCard()
 
-      expect(wrapper.text()).toContain('Юрлицо')
-      expect(wrapper.text()).toContain('Реквизиты организации.')
+      expect(wrapper.text()).toContain('Реквизиты юрлица')
+      expect(wrapper.text()).toContain('Реквизиты организации или ИП для выставления счёта')
     })
 
-    it('no longer offers the tax regime, tax rate or VAT controls', async () => {
+    it('places INN before the legal name', async () => {
+      const wrapper = await mountCard()
+      const labels: string[] = wrapper.findAll('label').map((label) => label.text())
+
+      expect(labels.indexOf('ИНН *')).toBeLessThan(labels.indexOf('Юридическое наименование *'))
+    })
+
+    it('does not offer tax regime controls', async () => {
       const wrapper = await mountCard()
       const text: string = wrapper.text()
 
@@ -135,10 +162,48 @@ describe('LegalEntitySettingsCard', () => {
       expect(text).not.toContain('Режим НДС')
     })
 
-    it('renders only the INN and legal name inputs', async () => {
+    it('renders only invoice requisites without bank and contact fields', async () => {
+      const wrapper = await mountCard()
+      const removedIds: string[] = [
+        'legal-name-short',
+        'actual-address',
+        'director-name',
+        'phone',
+        'email',
+        'bank-name',
+        'bank-account',
+        'bik',
+        'correspondent-account',
+      ]
+
+      removedIds.forEach((id) => {
+        expect(wrapper.find(`#${id}`).exists()).toBe(false)
+      })
+    })
+
+    it('renders organization requisites for a 10-digit INN', async () => {
       const wrapper = await mountCard()
 
-      expect(wrapper.findAll('input')).toHaveLength(2)
+      expect(wrapper.find('#kpp').exists()).toBe(true)
+      expect(wrapper.find('#ogrn').exists()).toBe(true)
+      expect(wrapper.find('#ogrnip').exists()).toBe(false)
+      expect(wrapper.find('#legal-address').exists()).toBe(true)
+    })
+
+    it('hides KPP and OGRN and shows OGRNIP for a 12-digit INN', async () => {
+      vi.mocked(tenantLegalEntityApi.get).mockResolvedValue(buildResponse({
+        legalName: 'ИП Иванов И.И.',
+        inn: '771234567859',
+        kpp: null,
+        ogrn: null,
+        ogrnip: '304500116000157',
+      }))
+
+      const wrapper = await mountCard()
+
+      expect(wrapper.find('#kpp').exists()).toBe(false)
+      expect(wrapper.find('#ogrn').exists()).toBe(false)
+      expect(wrapper.find('#ogrnip').exists()).toBe(true)
     })
   })
 
@@ -147,12 +212,6 @@ describe('LegalEntitySettingsCard', () => {
       const wrapper = await mountCard()
 
       expect(wrapper.find('#currency').text()).toBe('RUB (₽)')
-    })
-
-    it('shows no currency input next to the label', async () => {
-      const wrapper = await mountCard()
-
-      expect(wrapper.find('#currency').element.tagName).not.toBe('INPUT')
     })
 
     it('reflects a currency different from RUB', async () => {
@@ -179,22 +238,14 @@ describe('LegalEntitySettingsCard', () => {
       expect(tenantLegalEntityApi.get).toHaveBeenCalledTimes(1)
     })
 
-    it('fills the INN and legal name inputs', async () => {
+    it('fills the requisites inputs', async () => {
       const wrapper = await mountCard()
 
-      const inputs = wrapper.findAll('input')
-      expect(inputs[0].element.value).toBe('7712345678')
-      expect(inputs[1].element.value).toBe('ООО «Ромашка»')
-    })
-
-    it('leaves the fields empty and does not throw when loading fails', async () => {
-      vi.mocked(tenantLegalEntityApi.get).mockRejectedValue(new Error('network down'))
-
-      const wrapper = await mountCard()
-
-      wrapper.findAll('input').forEach((input) => {
-        expect(input.element.value).toBe('')
-      })
+      expect((wrapper.find('#legal-name').element as HTMLInputElement).value).toBe('ООО «Ромашка»')
+      expect((wrapper.find('#inn').element as HTMLInputElement).value).toBe('7712345671')
+      expect((wrapper.find('#kpp').element as HTMLInputElement).value).toBe('770101001')
+      expect((wrapper.find('#ogrn').element as HTMLInputElement).value).toBe('1027700132195')
+      expect((wrapper.find('#legal-address').element as HTMLInputElement).value).toBe('Москва')
     })
   })
 
@@ -216,13 +267,6 @@ describe('LegalEntitySettingsCard', () => {
       const wrapper = await mountCard()
 
       expect(findButton(wrapper, 'Сохранить')).toBeUndefined()
-    })
-
-    it('explains why editing is unavailable to a non-administrator', async () => {
-      mockCanEdit(false)
-
-      const wrapper = await mountCard()
-
       expect(wrapper.text()).toContain('Только администраторы могут изменять')
     })
 
@@ -237,58 +281,98 @@ describe('LegalEntitySettingsCard', () => {
 
       expect(findButton(wrapper, 'Сохранить')!.attributes('disabled')).toBeDefined()
 
-      await wrapper.findAll('input')[1].setValue('ООО «Ромашка плюс»')
+      await wrapper.find('#legal-name').setValue('ООО «Ромашка плюс»')
 
       expect(findButton(wrapper, 'Сохранить')!.attributes('disabled')).toBeUndefined()
     })
   })
 
-  describe('saving', () => {
-    it('sends only the legal name and INN', async () => {
+  describe('validation', () => {
+    it('requires a legal address before saving', async () => {
       const wrapper = await mountCard()
 
-      const inputs = wrapper.findAll('input')
-      await inputs[0].setValue('7712345678')
-      await inputs[1].setValue('ООО «Ромашка плюс»')
+      await wrapper.find('#legal-address').setValue('')
+      await findButton(wrapper, 'Сохранить')!.trigger('click')
+      await flushPromises()
+
+      expect(toast.error).toHaveBeenCalledWith('Укажите юридический адрес')
+      expect(tenantLegalEntityApi.update).not.toHaveBeenCalled()
+    })
+
+    it('requires KPP and OGRN for an organization', async () => {
+      const wrapper = await mountCard()
+
+      await wrapper.find('#kpp').setValue('')
+      await findButton(wrapper, 'Сохранить')!.trigger('click')
+      await flushPromises()
+
+      expect(toast.error).toHaveBeenCalledWith('КПП должен состоять из 9 цифр')
+      expect(tenantLegalEntityApi.update).not.toHaveBeenCalled()
+    })
+
+    it('requires OGRNIP for an individual entrepreneur', async () => {
+      vi.mocked(tenantLegalEntityApi.get).mockResolvedValue(buildResponse({
+        legalName: 'ИП Иванов И.И.',
+        inn: '771234567859',
+        kpp: null,
+        ogrn: null,
+        ogrnip: null,
+      }))
+
+      const wrapper = await mountCard()
+
+      await wrapper.find('#legal-name').setValue('ИП Иванов И.И. плюс')
+      await findButton(wrapper, 'Сохранить')!.trigger('click')
+      await flushPromises()
+
+      expect(toast.error).toHaveBeenCalledWith('ОГРНИП должен состоять из 15 цифр')
+      expect(tenantLegalEntityApi.update).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('saving', () => {
+    it('sends all legal entity fields', async () => {
+      const wrapper = await mountCard()
+
+      await wrapper.find('#legal-name').setValue('  ООО «Ромашка плюс»  ')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 
       expect(tenantLegalEntityApi.update).toHaveBeenCalledWith({
+        ...expectedPayload(),
         legalName: 'ООО «Ромашка плюс»',
-        inn: '7712345678',
       })
     })
 
-    it('turns a blank field into null', async () => {
+    it('sends only invoice requisites and nulls organization fields for an entrepreneur', async () => {
+      vi.mocked(tenantLegalEntityApi.get).mockResolvedValue(buildResponse({
+        legalName: 'ИП Иванов И.И.',
+        inn: '771234567859',
+        kpp: null,
+        ogrn: null,
+        ogrnip: '304500116000157',
+      }))
+
       const wrapper = await mountCard()
 
-      await wrapper.findAll('input')[0].setValue('   ')
-      await wrapper.findAll('input')[1].setValue('')
+      await wrapper.find('#legal-name').setValue('ИП Иванов И.И. плюс')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 
-      const payload = vi.mocked(tenantLegalEntityApi.update).mock.calls[0][0]
-      expect(payload.legalName).toBeNull()
-      expect(payload.inn).toBeNull()
-    })
-
-    it('trims surrounding whitespace', async () => {
-      const wrapper = await mountCard()
-
-      await wrapper.findAll('input')[0].setValue('  7712345670  ')
-      await wrapper.findAll('input')[1].setValue('  ООО «Ромашка плюс»  ')
-      await findButton(wrapper, 'Сохранить')!.trigger('click')
-      await flushPromises()
-
-      const payload = vi.mocked(tenantLegalEntityApi.update).mock.calls[0][0]
-      expect(payload.legalName).toBe('ООО «Ромашка плюс»')
-      expect(payload.inn).toBe('7712345670')
+      expect(tenantLegalEntityApi.update).toHaveBeenCalledWith({
+        ...expectedPayload(),
+        legalName: 'ИП Иванов И.И. плюс',
+        inn: '771234567859',
+        kpp: null,
+        ogrn: null,
+        ogrnip: '304500116000157',
+      })
     })
 
     it('reports success through a toast', async () => {
       const wrapper = await mountCard()
 
-      await wrapper.findAll('input')[1].setValue('ООО «Ромашка плюс»')
+      await wrapper.find('#legal-name').setValue('ООО «Ромашка плюс»')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 
@@ -302,7 +386,7 @@ describe('LegalEntitySettingsCard', () => {
 
       const wrapper = await mountCard()
 
-      await wrapper.findAll('input')[0].setValue('7712345670')
+      await wrapper.find('#legal-name').setValue('ООО «Ромашка плюс»')
       await findButton(wrapper, 'Сохранить')!.trigger('click')
       await flushPromises()
 

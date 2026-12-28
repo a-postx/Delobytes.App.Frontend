@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '@/assets/styles/legal-doc.css'
+import { LEGAL_DOCUMENT_VERSIONS, LEGAL_ENTITY } from '@/config/legal'
 </script>
 
 <template>
@@ -11,14 +12,14 @@ import '@/assets/styles/legal-doc.css'
             Пользовательское соглашение
           </h1>
           <p class="mt-3 text-xs text-muted-foreground">
-            версия от 06.12.2026
+            версия от {{ LEGAL_DOCUMENT_VERSIONS.offer }}
           </p>
         </header>
 
         <div class="doc mt-6">
           <p>
             Настоящие Условия использования Сервиса «Delobytes» (далее — Соглашение)
-            составлены ИП Якубин А.А. (далее — Лицензиар) и опубликованы на сайте
+            составлены {{ LEGAL_ENTITY.name }} (далее — Лицензиар) и опубликованы на сайте
             в сети «Интернет» по адресу:
             <a
               href="https://app.delobytes.ru/oferta/"
@@ -67,9 +68,9 @@ import '@/assets/styles/legal-doc.css'
                   Лицензиар
                 </th>
                 <td>
-                  ИП Якубин А.А., ИНН 631220447070, ОГРНИП 325632700007724,
-                  зарегистрированный по адресу: 443001, Самарская область, г. Самара,
-                  ул. Ленинская, д. 202, кв. 7.
+                  {{ LEGAL_ENTITY.name }}, ИНН {{ LEGAL_ENTITY.inn }},
+                  ОГРНИП {{ LEGAL_ENTITY.ogrnip }},
+                  зарегистрированный по адресу: {{ LEGAL_ENTITY.address }}.
                 </td>
               </tr>
               <tr>
@@ -77,9 +78,8 @@ import '@/assets/styles/legal-doc.css'
                   Лицензиат
                 </th>
                 <td>
-                  юридическое лицо, индивидуальный предприниматель или физическое лицо,
-                  использующее Сервис на условиях Соглашения. Лицензиатом может быть
-                  в том числе Пользователь.
+                  юридическое лицо или индивидуальный предприниматель,
+                  использующие Сервис на условиях Соглашения.
                 </td>
               </tr>
               <tr>

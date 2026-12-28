@@ -76,7 +76,11 @@ describe('LegalEntitySettingsCard with real components', () => {
     vi.mocked(tenantLegalEntityApi.get).mockResolvedValue({
       tenantId: 'd40fc941-b390-4d6d-b346-8aff2c2716bd',
       legalName: 'ООО «Ромашка»',
-      inn: '7712345678',
+      inn: '7712345671',
+      kpp: '770101001',
+      ogrn: '1027700132195',
+      ogrnip: null,
+      legalAddress: 'Москва',
     })
   })
 
@@ -89,7 +93,7 @@ describe('LegalEntitySettingsCard with real components', () => {
     mountedWrappers.push(wrapper)
 
     expect(wrapper.find('#inn').element).toBeInstanceOf(HTMLInputElement)
-    expect((wrapper.find('#inn').element as HTMLInputElement).value).toBe('7712345678')
+    expect((wrapper.find('#inn').element as HTMLInputElement).value).toBe('7712345671')
     expect((wrapper.find('#legal-name').element as HTMLInputElement).value).toBe('ООО «Ромашка»')
   })
 

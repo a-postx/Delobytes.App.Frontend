@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import type { ComputedRef, Ref } from 'vue'
+import { computed, onMounted, reactive, shallowRef } from 'vue'
+import type { ComputedRef, ShallowRef } from 'vue'
 import {
   Card,
   CardContent,
@@ -15,49 +15,127 @@ import { Spinner } from '@/components/ui/spinner'
 import { usePermissions } from '@/composables/usePermissions'
 import { useTenantMoney } from '@/composables/useTenantMoney'
 import { tenantLegalEntityApi } from '@/services/api'
+import type { UpdateTenantLegalEntityRequest } from '@/services/api'
 import { extractErrorMessage, toApiError } from '@/services/api/errors'
 import { describeFailure } from '@/composables/useApiFailureCopy'
 import type { ApiError } from '@/types/errors'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { toast } from 'vue-sonner'
 
+interface LegalEntityForm {
+  legalName: string
+  inn: string
+  kpp: string
+  ogrn: string
+  ogrnip: string
+  legalAddress: string
+}
+
 const { canEditTenantSettings } = usePermissions()
 const { currency, currencySymbol } = useTenantMoney()
 
-const isLoading = ref<boolean>(true)
-const isSaving = ref<boolean>(false)
+const isLoading = shallowRef<boolean>(true)
+const isSaving = shallowRef<boolean>(false)
 
 /**
- * Ошибка загрузки реквизитов. Отдельное состояние, а не тихий catch: пустые поля ИНН
- * и наименования выглядят как «реквизиты не заполнены», и пользователь может затереть
- * реальные данные, сохранив пустую форму поверх недоступного ответа.
+ * Ошибка загрузки реквизитов. Отдельное состояние, а не тихий catch: пустые поля
+ * выглядят как «реквизиты не заполнены», и пользователь может затереть реальные
+ * данные, сохранив пустую форму поверх недоступного ответа.
  */
-const loadError = ref<string>('')
+const loadError = shallowRef<string>('')
 
-const legalName = ref<string>('')
-const inn = ref<string>('')
+const createEmptyForm = (): LegalEntityForm => ({
+  legalName: '',
+  inn: '',
+  kpp: '',
+  ogrn: '',
+  ogrnip: '',
+  legalAddress: '',
+})
+
+const form = reactive<LegalEntityForm>(createEmptyForm())
 
 /**
  * Значения на момент последней загрузки или сохранения: кнопка сохранения активна
- * только когда форма от них отличается, иначе пустая форма выглядит готовой к отправке.
+ * только когда форма от них отличается.
  */
-const savedLegalName: Ref<string | null> = ref<string | null>(null)
-const savedInn: Ref<string | null> = ref<string | null>(null)
+const savedSnapshot: ShallowRef<string> = shallowRef<string>('')
 
-/**
- * Приводит необязательное текстовое поле к виду, пригодному для отправки:
- * пустая или пробельная строка становится null, иначе — обрезанное значение.
- */
 const normalizeOptionalText = (value: string): string | null => {
   const normalized: string = value.trim()
 
   return normalized === '' ? null : normalized
 }
 
-const isDirty: ComputedRef<boolean> = computed<boolean>(() =>
-  normalizeOptionalText(legalName.value) !== savedLegalName.value
-  || normalizeOptionalText(inn.value) !== savedInn.value,
+const isIndividualInn: ComputedRef<boolean> = computed<boolean>(
+  () => form.inn.trim().length === 12,
 )
+
+const buildPayload = (): UpdateTenantLegalEntityRequest => {
+  const individual: boolean = isIndividualInn.value
+
+  return {
+    legalName: normalizeOptionalText(form.legalName),
+    inn: normalizeOptionalText(form.inn),
+    kpp: individual ? null : normalizeOptionalText(form.kpp),
+    ogrn: individual ? null : normalizeOptionalText(form.ogrn),
+    ogrnip: individual ? normalizeOptionalText(form.ogrnip) : null,
+    legalAddress: normalizeOptionalText(form.legalAddress),
+  }
+}
+
+const isDirty: ComputedRef<boolean> = computed<boolean>(
+  () => JSON.stringify(buildPayload()) !== savedSnapshot.value,
+)
+
+const validateForm = (): string | null => {
+  const legalName: string | null = normalizeOptionalText(form.legalName)
+
+  if (!legalName) {
+    return 'Укажите юридическое наименование'
+  }
+
+  const inn: string | null = normalizeOptionalText(form.inn)
+
+  if (!inn || !/^\d{10}$|^\d{12}$/.test(inn)) {
+    return 'ИНН должен состоять из 10 или 12 цифр'
+  }
+
+  if (!normalizeOptionalText(form.legalAddress)) {
+    return 'Укажите юридический адрес'
+  }
+
+  if (inn.length === 12) {
+    if (!/^\d{15}$/.test(form.ogrnip.trim())) {
+      return 'ОГРНИП должен состоять из 15 цифр'
+    }
+  } else {
+    if (!/^\d{9}$/.test(form.kpp.trim())) {
+      return 'КПП должен состоять из 9 цифр'
+    }
+    if (!/^\d{13}$/.test(form.ogrn.trim())) {
+      return 'ОГРН должен состоять из 13 цифр'
+    }
+  }
+
+  return null
+}
+
+const applyResponse = (data: {
+  legalName: string | null
+  inn: string | null
+  kpp: string | null
+  ogrn: string | null
+  ogrnip: string | null
+  legalAddress: string | null
+}): void => {
+  form.legalName = data.legalName ?? ''
+  form.inn = data.inn ?? ''
+  form.kpp = data.kpp ?? ''
+  form.ogrn = data.ogrn ?? ''
+  form.ogrnip = data.ogrnip ?? ''
+  form.legalAddress = data.legalAddress ?? ''
+}
 
 const loadLegalEntity = async (): Promise<void> => {
   isLoading.value = true
@@ -65,10 +143,8 @@ const loadLegalEntity = async (): Promise<void> => {
 
   try {
     const data = await tenantLegalEntityApi.get()
-    legalName.value = data.legalName ?? ''
-    inn.value = data.inn ?? ''
-    savedLegalName.value = normalizeOptionalText(legalName.value)
-    savedInn.value = normalizeOptionalText(inn.value)
+    applyResponse(data)
+    savedSnapshot.value = JSON.stringify(buildPayload())
   } catch (error: unknown) {
     const failure: ApiError = toApiError(error, 'Не удалось загрузить реквизиты организации')
     loadError.value = describeFailure(failure, 'Не удалось загрузить реквизиты организации').title
@@ -84,15 +160,19 @@ const handleSave = async (): Promise<void> => {
     return
   }
 
+  const validationError: string | null = validateForm()
+
+  if (validationError) {
+    toast.error(validationError)
+    return
+  }
+
   isSaving.value = true
 
   try {
-    await tenantLegalEntityApi.update({
-      legalName: normalizeOptionalText(legalName.value),
-      inn: normalizeOptionalText(inn.value),
-    })
-    savedLegalName.value = normalizeOptionalText(legalName.value)
-    savedInn.value = normalizeOptionalText(inn.value)
+    const payload: UpdateTenantLegalEntityRequest = buildPayload()
+    await tenantLegalEntityApi.update(payload)
+    savedSnapshot.value = JSON.stringify(payload)
     toast.success('Настройки юридического лица сохранены')
   } catch (error: unknown) {
     toast.error(extractErrorMessage(error, 'Не удалось сохранить настройки'))
@@ -107,9 +187,9 @@ const handleSave = async (): Promise<void> => {
     <CardHeader class="flex flex-row flex-wrap items-start justify-between gap-4 space-y-0">
       <div class="min-w-0 space-y-1.5">
         <CardTitle class="text-lg">
-          Юрлицо
+          Реквизиты юрлица
         </CardTitle>
-        <CardDescription>Реквизиты организации.</CardDescription>
+        <CardDescription>Реквизиты организации или ИП для выставления счёта</CardDescription>
       </div>
       <div
         v-if="!isLoading && canEditTenantSettings"
@@ -146,14 +226,13 @@ const handleSave = async (): Promise<void> => {
       />
 
       <template v-else>
-        <div class="space-y-3">
-          <!-- Строка 1: ИНН (короткий), юридическое наименование (широкое) -->
-          <div class="grid gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <div class="space-y-1.5">
-              <Label for="inn">ИНН</Label>
+        <div class="space-y-4">
+          <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+            <div class="space-y-1.5 sm:col-span-2">
+              <Label for="inn">ИНН *</Label>
               <Input
                 id="inn"
-                v-model="inn"
+                v-model="form.inn"
                 inputmode="numeric"
                 maxlength="12"
                 :disabled="!canEditTenantSettings"
@@ -162,16 +241,74 @@ const handleSave = async (): Promise<void> => {
               />
             </div>
 
-            <div class="space-y-1.5">
-              <Label for="legal-name">Юридическое наименование</Label>
+            <div class="space-y-1.5 sm:col-span-2">
+              <Label for="legal-name">Юридическое наименование *</Label>
               <Input
                 id="legal-name"
-                v-model="legalName"
+                v-model="form.legalName"
+                maxlength="500"
                 :disabled="!canEditTenantSettings"
                 :readonly="!canEditTenantSettings"
                 :class="{ 'cursor-not-allowed opacity-60': !canEditTenantSettings }"
               />
             </div>
+
+            <template v-if="!isIndividualInn">
+              <div class="space-y-1.5">
+                <Label for="kpp">КПП *</Label>
+                <Input
+                  id="kpp"
+                  v-model="form.kpp"
+                  inputmode="numeric"
+                  maxlength="9"
+                  :disabled="!canEditTenantSettings"
+                  :readonly="!canEditTenantSettings"
+                  :class="{ 'cursor-not-allowed opacity-60': !canEditTenantSettings }"
+                />
+              </div>
+
+              <div class="space-y-1.5">
+                <Label for="ogrn">ОГРН *</Label>
+                <Input
+                  id="ogrn"
+                  v-model="form.ogrn"
+                  inputmode="numeric"
+                  maxlength="13"
+                  :disabled="!canEditTenantSettings"
+                  :readonly="!canEditTenantSettings"
+                  :class="{ 'cursor-not-allowed opacity-60': !canEditTenantSettings }"
+                />
+              </div>
+            </template>
+
+            <div
+              v-else
+              class="space-y-1.5"
+            >
+              <Label for="ogrnip">ОГРНИП *</Label>
+              <Input
+                id="ogrnip"
+                v-model="form.ogrnip"
+                inputmode="numeric"
+                maxlength="15"
+                :disabled="!canEditTenantSettings"
+                :readonly="!canEditTenantSettings"
+                :class="{ 'cursor-not-allowed opacity-60': !canEditTenantSettings }"
+              />
+            </div>
+
+            <div class="space-y-1.5 sm:col-span-2">
+              <Label for="legal-address">Юридический адрес *</Label>
+              <Input
+                id="legal-address"
+                v-model="form.legalAddress"
+                maxlength="500"
+                :disabled="!canEditTenantSettings"
+                :readonly="!canEditTenantSettings"
+                :class="{ 'cursor-not-allowed opacity-60': !canEditTenantSettings }"
+              />
+            </div>
+
           </div>
 
           <!-- Валюта задаётся на уровне тенанта и здесь только отображается -->

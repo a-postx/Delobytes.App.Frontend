@@ -97,6 +97,16 @@ const emit = defineEmits<{
                   Войти
                 </router-link>
               </FieldDescription>
+              <FieldDescription class="text-center">
+                Продолжая, вы принимаете
+                <RouterLink to="/oferta">
+                  Пользовательское соглашение
+                </RouterLink>
+                и подтверждаете, что ознакомились с
+                <RouterLink to="/privacy-policy">
+                  политикой конфиденциальности
+                </RouterLink>
+              </FieldDescription>
             </Field>
           </FieldGroup>
         </FieldGroup>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import '@/assets/styles/legal-doc.css'
+import { LEGAL_DOCUMENT_VERSIONS, LEGAL_ENTITY } from '@/config/legal'
 </script>
 
 <template>
@@ -11,7 +12,7 @@ import '@/assets/styles/legal-doc.css'
             Политика в отношении обработки персональных данных
           </h1>
           <p class="mt-3 text-xs text-muted-foreground">
-            6 декабря 2026 года
+            версия от {{ LEGAL_DOCUMENT_VERSIONS.privacyPolicy }}
           </p>
         </header>
 
@@ -19,7 +20,7 @@ import '@/assets/styles/legal-doc.css'
           <h2>1. ОБЩИЕ ПОЛОЖЕНИЯ</h2>
 
           <p>
-            ИП Якубин А.А. (далее — «Оператор») в настоящей Политике в отношении обработки
+            {{ LEGAL_ENTITY.name }} (далее — «Оператор») в настоящей Политике в отношении обработки
             персональных данных (далее — «Политика») определяет общие принципы, цели, порядок
             и условия обработки Оператором персональных данных Пользователей Сервиса.
           </p>
