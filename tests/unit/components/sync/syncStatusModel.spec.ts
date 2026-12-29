@@ -123,10 +123,17 @@ describe('syncStatusModel', () => {
     expect(byKey['next-run'].caption).toContain('Wildberries')
   })
 
-  it('идущая загрузка считается нормой и не попадает в отставание', () => {
+  it('ожидание и идущая загрузка различаются подписями и оба считаются нормой', () => {
     const views = buildStreamViews(
       [
         stream(),
+        stream({
+          jobType: 'wb-finance-report-import',
+          state: 'pending',
+          lastStatus: 'Pending',
+          lastSuccessAt: '2026-12-22T10:00:00Z',
+          lastAttemptAt: '2026-12-23T08:04:00Z',
+        }),
         stream({
           jobType: 'ozon-orders-import-fbo',
           templateCode: 'ozon',
@@ -141,10 +148,13 @@ describe('syncStatusModel', () => {
       TZ,
     )
 
+    expect(views[1].stateLabel).toBe('Ожидание')
+    expect(views[2].stateLabel).toBe('Идёт загрузка')
+
     const kpis = buildSyncKpis(views, TZ)
     const byKey = Object.fromEntries(kpis.map((item) => [item.key, item]))
 
-    expect(byKey.ok.value).toBe('2/2')
+    expect(byKey.ok.value).toBe('3/3')
     expect(byKey.ok.caption).toBe('все потоки в норме')
     expect(byKey.ok.tone).toBe('default')
     expect(byKey.lag.value).toBe('2 ч')
@@ -254,6 +264,29 @@ describe('syncStatusModel', () => {
     expect(runs[0].channelVariant).toBe('marketplace-wb')
     expect(runs[0].templateCode).toBe('wildberries')
     expect(runs[0].rowClass).toBe('')
+  })
+
+  it('подписывает ожидающую джобу как «Ожидание»', () => {
+    const job: ProductImportJob = {
+      id: 'j-1',
+      type: 'wb-finance-report-import',
+      connectionId: 'c-1',
+      status: 'Pending',
+      createdAt: '2026-12-23T06:00:00Z',
+      startedAt: null,
+      completedAt: null,
+      error: null,
+      recordsCreated: 0,
+      recordsUpdated: 0,
+      recordsSkipped: 0,
+      recordsFailed: 0,
+    }
+    const sources = new Map([['c-1', { templateCode: 'wildberries', templateDisplayName: 'Wildberries' }]])
+
+    const runs = buildRunViews([job], sources, TZ)
+
+    expect(runs[0].statusLabel).toBe('Ожидание')
+    expect(runs[0].durationLabel).toBe('—')
   })
 
   it('фильтрует историю запусков по источнику и подсвечивает ошибки', () => {

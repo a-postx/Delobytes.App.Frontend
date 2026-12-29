@@ -31,6 +31,7 @@ const STATE_VIEW: Record<SyncStreamState, { label: string; tone: SyncStateTone }
   ok: { label: 'В норме', tone: 'success' },
   stale: { label: 'Устарело', tone: 'warning' },
   failed: { label: 'Сбой', tone: 'destructive' },
+  pending: { label: 'Ожидание', tone: 'secondary' },
   running: { label: 'Идёт загрузка', tone: 'secondary' },
   'no-schedule': { label: 'Вручную', tone: 'secondary' },
   paused: { label: 'Пауза', tone: 'secondary' },
@@ -193,9 +194,10 @@ export function buildSyncKpis(
   const scheduled: SyncStreamView[] = streams.filter(
     (stream: SyncStreamView) => stream.state !== 'paused' && stream.state !== 'no-schedule',
   )
-  // Идущая загрузка — штатное состояние: свежесть восстанавливается прямо сейчас.
+  // Загрузка в очереди или в работе — штатное состояние: свежесть восстанавливается прямо сейчас.
   const okCount: number = scheduled.filter(
-    (stream: SyncStreamView) => stream.state === 'ok' || stream.state === 'running',
+    (stream: SyncStreamView) =>
+      stream.state === 'ok' || stream.state === 'pending' || stream.state === 'running',
   ).length
   const failed: SyncStreamView[] = streams.filter((stream: SyncStreamView) => stream.state === 'failed')
   const stale: SyncStreamView[] = streams.filter((stream: SyncStreamView) => stream.state === 'stale')
@@ -208,7 +210,7 @@ export function buildSyncKpis(
 
   const oldest: SyncStreamView | null = scheduled
     .filter((stream: SyncStreamView) =>
-      stream.state !== 'running' && stream.ageMinutes !== null && stream.ageMinutes > 0,
+      stream.state !== 'pending' && stream.state !== 'running' && stream.ageMinutes !== null && stream.ageMinutes > 0,
     )
     .reduce((worst: SyncStreamView | null, stream: SyncStreamView) =>
       worst === null || (stream.ageMinutes ?? 0) > (worst.ageMinutes ?? 0) ? stream : worst,

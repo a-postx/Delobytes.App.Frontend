@@ -3,7 +3,7 @@
  * Состояния и пороги устаревания вычисляет бэкенд — фронт только форматирует.
  */
 
-export type SyncStreamState = 'ok' | 'stale' | 'failed' | 'running' | 'no-schedule' | 'paused'
+export type SyncStreamState = 'ok' | 'stale' | 'failed' | 'pending' | 'running' | 'no-schedule' | 'paused'
 
 export interface SyncStreamStatus {
   connectionId: string
