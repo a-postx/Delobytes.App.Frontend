@@ -41,15 +41,9 @@ function row(): FinanceProductRow {
     quantitySold: 318,
     nonBuyoutQuantity: 20,
     buyoutPercent: 94.0828,
-    investedCostAmount: 183700,
-    frozenCostAmount: 10900,
-    roiPercent: 91.6712,
-    isRoiComplete: true,
     estimatedTax: 8300,
     taxAdjustedMargin: 160100,
-    taxAdjustedRoiPercent: 87.153,
     isTaxAdjustedMarginComplete: true,
-    isTaxAdjustedRoiComplete: true,
     provisionalRevenueAmount: 51200,
     overdueRevenueAmount: 12400,
     finalRevenuePercent: 87.5969,
@@ -182,17 +176,13 @@ describe('ProductSheet', () => {
     const text: string = bodyText(wrapper)
 
     expect(text).toContain('318 из 338 шт · 336 строк')
-    expect(text).toContain('невыкуп 20 шт')
-    expect(text).toContain('Заморожено в невыкупе')
-    expect(text).toContain('10 900 ₽')
-    expect(text).toContain('Отдача на вложенное')
-    expect(text).toContain('91,7%')
+    expect(text).toContain('Себестоимость проданного')
+    expect(text).toContain('172 800 ₽')
     expect(text).toContain('Отдача на проданное (ROI)')
     expect(text).toContain('97,5%')
 
     expect(text).toContain('−8 300 ₽')
     expect(text).toContain('160 100 ₽')
-    expect(text).toContain('87,2%')
 
     expect(text).toContain('87,6% выручки финально')
     expect(text).toContain('38 800 ₽ ждут документы')
@@ -201,17 +191,15 @@ describe('ProductSheet', () => {
     expect(text).toContain('в 3 строках из 336')
   })
 
-  it('never prints the invested-cost return next to the ROI label', async () => {
+  it('does not render removed invested or frozen cost metrics', async () => {
     const { wrapper } = await mountSheet()
     const text: string = bodyText(wrapper)
-    const labelIndex: number = text.indexOf('Отдача на проданное (ROI)')
 
-    expect(labelIndex).toBeGreaterThanOrEqual(0)
-
-    const afterLabel: string = text.slice(labelIndex, labelIndex + 40)
-
-    expect(afterLabel).toContain('97,5%')
-    expect(afterLabel).not.toContain('91,7%')
+    expect(text).not.toContain('Вложено в заказ')
+    expect(text).not.toContain('Заморожено в невыкупе')
+    expect(text).not.toContain('Отдача на вложенное')
+    expect(text).toContain('Отдача на проданное (ROI)')
+    expect(text).toContain('97,5%')
   })
 
   it('reports a product without lines in the period', async () => {

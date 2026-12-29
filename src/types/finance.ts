@@ -19,7 +19,6 @@ export type PnlCompletenessState = 'Complete' | 'Provisional' | 'Overdue' | 'Clo
 /** Metric a product ranking is ordered by. */
 export type PnlRankingSortBy =
   | 'margin'
-  | 'roi'
   | 'contributionMarginPercent'
   | 'revenue'
   | 'netRevenue'
@@ -65,7 +64,6 @@ export interface PnlSummaryRow {
   taxAdjustedMargin: number | null
   contributionMarginPercent: number | null
   returnOnSoldCostPercent: number | null
-  roiPercent: number | null
   quantityOrdered: number
   quantitySold: number
   revenueWithMarginAmount: number
@@ -73,7 +71,6 @@ export interface PnlSummaryRow {
   netRevenueWithMarginAmount: number
   netRevenueWithoutCostAmount: number
   revenueWithoutCostAmount: number
-  investedCostAmount: number
   isMarginComplete: boolean
   isTaxAdjustedMarginComplete: boolean
   provisionalRevenueAmount: number

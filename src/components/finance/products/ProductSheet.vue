@@ -258,37 +258,29 @@ const detailsErrorMessage: ComputedRef<string | null> = computed<string | null>(
   return error === null ? null : failureMessage(error)
 })
 
-const investedRows = computed(() => {
+const costRows = computed(() => {
   const value = product.value
   if (value === null) {
     return []
   }
 
-  const rows: { key: string; label: string; value: string; chip?: string }[] = [
-    { key: 'invested', label: 'Вложено в заказ', value: formatMoney(value.investedCostAmount, currency.value) },
-    { key: 'soldCost', label: 'Себестоимость проданного', value: formatMoney(value.soldCostAmount, currency.value) },
-  ]
+  const rows: { key: string; label: string; value: string }[] = []
 
-  if (value.frozenCostAmount !== null && value.frozenCostAmount > 0) {
+  if (value.soldCostAmount !== null) {
     rows.push({
-      key: 'frozen',
-      label: 'Заморожено в невыкупе',
-      value: formatMoney(value.frozenCostAmount, currency.value),
+      key: 'soldCost',
+      label: 'Себестоимость проданного',
+      value: formatMoney(value.soldCostAmount, currency.value),
     })
   }
 
-  rows.push({
-    key: 'roi',
-    label: 'Отдача на вложенное',
-    value: formatPercent(value.roiPercent),
-    chip: value.isRoiComplete ? undefined : 'частично',
-  })
-
-  rows.push({
-    key: 'return',
-    label: 'Отдача на проданное (ROI)',
-    value: formatPercent(value.returnOnSoldCostPercent),
-  })
+  if (value.returnOnSoldCostPercent !== null) {
+    rows.push({
+      key: 'return',
+      label: 'Отдача на проданное (ROI)',
+      value: formatPercent(value.returnOnSoldCostPercent),
+    })
+  }
 
   return rows
 })
@@ -437,35 +429,23 @@ function retryDetails(): void {
         </section>
 
         <section
-          v-if="product.investedCostAmount > 0"
+          v-if="costRows.length > 0"
           class="flex flex-col gap-2 border-t border-border pt-3"
         >
           <div class="flex items-baseline justify-between gap-3 text-sm font-semibold">
-            <span>Вложено в товар</span>
-            <span
-              v-if="product.nonBuyoutQuantity > 0"
-              class="text-xs font-normal text-muted-foreground"
-            >
-              невыкуп {{ product.nonBuyoutQuantity }} шт
-            </span>
+            <span>Себестоимость</span>
           </div>
 
           <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
             <div
-              v-for="row in investedRows"
+              v-for="row in costRows"
               :key="row.key"
             >
               <dt class="text-muted-foreground">
                 {{ row.label }}
               </dt>
-              <dd class="mt-0.5 flex items-center gap-1.5 font-semibold tabular-nums">
+              <dd class="mt-0.5 font-semibold tabular-nums">
                 {{ row.value }}
-                <span
-                  v-if="row.chip"
-                  class="inline-flex items-center rounded border border-dashed border-border px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground"
-                >
-                  {{ row.chip }}
-                </span>
               </dd>
             </div>
           </dl>
@@ -486,7 +466,7 @@ function retryDetails(): void {
           </div>
 
           <template v-if="product.estimatedTax !== null">
-            <div class="grid grid-cols-3 gap-3 text-xs">
+            <div class="grid grid-cols-2 gap-3 text-xs">
               <span>
                 <span class="block text-muted-foreground">Налог</span>
                 <b class="mt-0.5 block tabular-nums">{{ MINUS }}{{ formatMoney(product.estimatedTax, currency) }}</b>
@@ -494,14 +474,6 @@ function retryDetails(): void {
               <span>
                 <span class="block text-muted-foreground">Маржа после налога</span>
                 <b class="mt-0.5 block tabular-nums">{{ formatMoney(product.taxAdjustedMargin, currency) }}</b>
-              </span>
-              <span>
-                <span class="block text-muted-foreground">Отдача на вложенное</span>
-                <b class="mt-0.5 block tabular-nums">
-                  {{ product.isTaxAdjustedRoiComplete && product.taxAdjustedRoiPercent !== null
-                    ? formatPercent(product.taxAdjustedRoiPercent)
-                    : '—' }}
-                </b>
               </span>
             </div>
             <p

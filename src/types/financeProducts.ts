@@ -84,15 +84,9 @@ export interface FinanceProductRow {
   quantitySold: number
   nonBuyoutQuantity: number
   buyoutPercent: number | null
-  investedCostAmount: number
-  frozenCostAmount: number | null
-  roiPercent: number | null
-  isRoiComplete: boolean
   estimatedTax: number | null
   taxAdjustedMargin: number | null
-  taxAdjustedRoiPercent: number | null
   isTaxAdjustedMarginComplete: boolean
-  isTaxAdjustedRoiComplete: boolean
   provisionalRevenueAmount: number
   overdueRevenueAmount: number
   finalRevenuePercent: number | null
