@@ -27,6 +27,7 @@ const StepperDemoView = () => import('@/views/StepperDemoView.vue')
 const FinanceOverviewView = () => import('@/views/finance/FinanceOverviewView.vue')
 const FinanceMarginView = () => import('@/views/finance/FinanceMarginView.vue')
 const FinanceProductsView = () => import('@/views/finance/FinanceProductsView.vue')
+const FinanceExpensesView = () => import('@/views/finance/FinanceExpensesView.vue')
 const FinanceStubView = () => import('@/views/finance/FinanceStubView.vue')
 const ProductImportsView = () => import('@/views/ProductImportsView.vue')
 const SyncStatusView = () => import('@/views/integrations/SyncStatusView.vue')
@@ -201,6 +202,16 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           group: NavGroup.Finance,
           title: 'Товары',
+          requiresAuth: true,
+        },
+      },
+      {
+        path: 'finance/expenses',
+        name: 'finance-expenses',
+        component: FinanceExpensesView,
+        meta: {
+          group: NavGroup.Finance,
+          title: 'Расходы',
           requiresAuth: true,
         },
       },

@@ -72,6 +72,17 @@ export { salesOrdersApi } from './endpoints/sales'
 export { financePnlApi } from './endpoints/finance'
 export { financeMarginApi } from './endpoints/financeMargin'
 export { financeProductsApi } from './endpoints/financeProducts'
+export { financeExpensesApi } from './endpoints/financeExpenses'
+export type {
+  CreatePnlExpenseCategoryRequest,
+  GetPnlExpensesParams,
+  PnlExpenseCategory,
+  PnlExpenseCategoryListResponse,
+  PnlExpenseEntry,
+  PnlExpenseListResponse,
+  PnlExpenseSource,
+  SavePnlExpenseRequest,
+} from '@/types/financeExpenses'
 export type {
   FinanceProductChannelRow,
   FinanceProductDetailsResponse,

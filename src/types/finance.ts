@@ -168,6 +168,19 @@ export interface PnlOverviewAttention {
   amount: number | null
 }
 
+export interface PnlOverviewExpenseCategory {
+  categoryId: string
+  name: string
+  amount: number
+}
+
+export interface PnlOverviewPeriodExpenses {
+  totalAmount: number
+  previousTotalAmount: number | null
+  deltaPercent: number | null
+  categories: PnlOverviewExpenseCategory[]
+}
+
 /** Whole overview of one period: one request instead of a request per block. */
 export interface PnlOverviewResponse {
   from: string
@@ -181,6 +194,7 @@ export interface PnlOverviewResponse {
   margin: PnlOverviewMargin
   channels: PnlOverviewChannel[]
   attention: PnlOverviewAttention[]
+  periodExpenses: PnlOverviewPeriodExpenses
   productCount: number
   excludedByCurrency: number
   excludedCurrencies: PnlCurrencyExclusion[]

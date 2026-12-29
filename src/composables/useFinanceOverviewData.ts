@@ -13,6 +13,7 @@ import type {
   GetPnlSummaryParams,
   PnlFeedFreshnessResponse,
   PnlOverviewMargin,
+  PnlOverviewPeriodExpenses,
   PnlOverviewResponse,
   PnlProductRankingResponse,
   PnlSummaryResponse,
@@ -167,6 +168,10 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     () => overview.data.value?.margin ?? null,
   )
 
+  const periodExpenses: ComputedRef<PnlOverviewPeriodExpenses | null> = computed<PnlOverviewPeriodExpenses | null>(
+    () => overview.data.value?.periodExpenses ?? null,
+  )
+
   const channelItems: ComputedRef<ChannelItem[]> = computed<ChannelItem[]>(
     () => channels.data.value?.items ?? [],
   )
@@ -287,6 +292,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     currency,
     totalsRow,
     marginView,
+    periodExpenses,
     channelItems,
     freshnessView,
     provisional,

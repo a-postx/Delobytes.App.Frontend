@@ -16,6 +16,7 @@ import MarginCard from '@/components/finance/overview/MarginCard.vue'
 import DynamicsCard from '@/components/finance/overview/DynamicsCard.vue'
 import ChannelsCard from '@/components/finance/overview/ChannelsCard.vue'
 import AttentionCard from '@/components/finance/overview/AttentionCard.vue'
+import PeriodExpensesCard from '@/components/finance/overview/PeriodExpensesCard.vue'
 import SkuEconomicsCard from '@/components/finance/overview/SkuEconomicsCard.vue'
 import type { RankListItem } from '@/components/ui/rank-list'
 import { defaultGranularity, granularityPeriodCount } from '@/utils/financePeriod'
@@ -83,6 +84,7 @@ const {
   currency,
   totalsRow,
   marginView,
+  periodExpenses,
   channelItems,
   freshnessView,
   provisional,
@@ -210,6 +212,17 @@ function openProduct(item: RankListItem): void {
           :error="errors.attention"
           :products-query="productsQuery"
           @retry="retry.attention"
+        />
+
+        <PeriodExpensesCard
+          class="xl:col-span-12"
+          :expenses="periodExpenses"
+          :currency="currency"
+          :range-label="rangeLabel"
+          :loading="loading.totals"
+          :error="errors.totals"
+          :expenses-query="productsQuery"
+          @retry="retry.totals"
         />
 
         <SkuEconomicsCard
