@@ -42,6 +42,17 @@ const operatingProfitClass: ComputedRef<string> = computed<string>(() => {
   return operatingProfit.value < 0 ? 'text-destructive' : 'text-foreground'
 })
 
+const contributionMarginClass: ComputedRef<string> = computed<string>(() => {
+  if (props.contributionMargin === null || props.contributionMargin === 0) {
+    return 'text-muted-foreground'
+  }
+  return props.contributionMargin < 0 ? 'text-destructive' : 'text-success'
+})
+
+const expenseTotalClass: ComputedRef<string> = computed<string>(() =>
+  total.value === 0 ? 'text-muted-foreground' : 'text-destructive',
+)
+
 function deltaToneClass(delta: number | null, higherIsBetter: boolean): string {
   if (delta === null || delta === 0) {
     return 'text-muted-foreground'
@@ -56,13 +67,16 @@ const operatingProfitDeltaToneClass: ComputedRef<string> = computed<string>(() =
 const expenseDeltaToneClass: ComputedRef<string> = computed<string>(() =>
   deltaToneClass(expenseDelta.value, false),
 )
+
+const hasDynamics: ComputedRef<boolean> = computed<boolean>(
+  () => operatingProfitDelta.value !== null || expenseDelta.value !== null,
+)
 </script>
 
 <template>
   <DashboardWidget
     title-class="text-lg"
     title="Операционная прибыль"
-    description="Contribution Margin − периодические расходы"
     :loading="props.loading"
     :error="props.error"
     @retry="emit('retry')"
@@ -83,7 +97,7 @@ const expenseDeltaToneClass: ComputedRef<string> = computed<string>(() =>
             <TooltipContent class="max-w-sm">
               <div class="flex flex-col gap-1.5">
                 <p>
-                  Operating Profit = Contribution Margin − периодические расходы (OPEX).
+                  Операционная прибыль = Маржинальная прибыль − периодические расходы (OPEX).
                 </p>
                 <p>
                   Периодические расходы не распределяются по SKU и не входят в маржинальную
@@ -105,70 +119,37 @@ const expenseDeltaToneClass: ComputedRef<string> = computed<string>(() =>
       </div>
     </template>
 
-    <div class="flex flex-col gap-5">
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="flex min-w-0 flex-col gap-1">
-          <span class="text-xs text-muted-foreground">Operating Profit</span>
-          <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-            <span :class="['text-3xl font-semibold tracking-tight tabular-nums', operatingProfitClass]">
-              {{ formatMoney(operatingProfit, props.currency) }}
-            </span>
-            <span
-              v-if="operatingProfitDelta !== null"
-              class="inline-flex items-center gap-0.5 text-xs font-medium tabular-nums"
-              :class="operatingProfitDeltaToneClass"
-            >
-              <ArrowUp
-                v-if="operatingProfitDelta > 0"
-                class="size-3"
-              />
-              <ArrowDown
-                v-else-if="operatingProfitDelta < 0"
-                class="size-3"
-              />
-              <Minus
-                v-else
-                class="size-3"
-              />
-              {{ formatSignedPercent(operatingProfitDelta) }}
-              <span class="font-normal text-muted-foreground">к пред. периоду</span>
-            </span>
-          </div>
+    <div class="flex flex-col gap-4">
+      <div class="grid grid-cols-1 gap-4 rounded-lg border border-border/80 bg-background/50 p-4 sm:grid-cols-12">
+        <div class="flex flex-col justify-between border-b border-border/70 pb-3 sm:col-span-5 sm:border-b-0 sm:border-r sm:border-border/70 sm:pb-0 sm:pr-4">
+          <span class="text-xs text-muted-foreground">Итог за период</span>
+          <p :class="['mt-1 text-3xl font-semibold tracking-tight tabular-nums', operatingProfitClass]">
+            {{ formatMoney(operatingProfit, props.currency) }}
+          </p>
         </div>
 
-        <div class="flex flex-col items-end gap-1 text-right text-xs max-sm:items-start max-sm:text-left">
-          <div class="flex flex-wrap items-baseline justify-end gap-x-2 max-sm:justify-start">
-            <span class="text-muted-foreground">Contribution Margin</span>
-            <span class="font-medium tabular-nums text-foreground">
+        <div class="flex flex-col justify-center gap-2 text-xs sm:col-span-7 sm:pl-2">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Из чего сложился результат
+          </span>
+          <div class="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-card px-3 py-1.5">
+            <span class="flex items-center gap-2 text-muted-foreground">
+              <span class="size-2 shrink-0 rounded-full bg-success" />
+              <span>Маржинальная прибыль</span>
+            </span>
+            <span :class="['font-semibold tabular-nums', contributionMarginClass]">
               {{ formatMoney(props.contributionMargin, props.currency) }}
             </span>
           </div>
-          <div class="flex flex-wrap items-baseline justify-end gap-x-2 max-sm:justify-start">
-            <span class="text-muted-foreground">− Периодические расходы</span>
-            <span class="font-medium tabular-nums text-foreground">
-              {{ formatMoney(total, props.currency) }}
+          <div class="flex items-center justify-between gap-3 rounded-md border border-border/60 bg-card px-3 py-1.5">
+            <span class="flex items-center gap-2 text-muted-foreground">
+              <span class="size-2 shrink-0 rounded-full bg-destructive" />
+              <span>Периодические расходы</span>
+            </span>
+            <span :class="['font-semibold tabular-nums', expenseTotalClass]">
+              −{{ formatMoney(total, props.currency) }}
             </span>
           </div>
-          <span
-            v-if="expenseDelta !== null"
-            class="inline-flex items-center gap-0.5 font-medium tabular-nums"
-            :class="expenseDeltaToneClass"
-          >
-            <ArrowUp
-              v-if="expenseDelta > 0"
-              class="size-3"
-            />
-            <ArrowDown
-              v-else-if="expenseDelta < 0"
-              class="size-3"
-            />
-            <Minus
-              v-else
-              class="size-3"
-            />
-            {{ formatSignedPercent(expenseDelta) }}
-            <span class="font-normal text-muted-foreground">OPEX к пред. периоду</span>
-          </span>
         </div>
       </div>
 
@@ -194,6 +175,53 @@ const expenseDeltaToneClass: ComputedRef<string> = computed<string>(() =>
       >
         Периодических расходов за период нет
       </p>
+
+      <div
+        v-if="hasDynamics"
+        class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs"
+      >
+        <span class="text-muted-foreground">К предыдущему периоду</span>
+        <span
+          v-if="operatingProfitDelta !== null"
+          class="inline-flex items-center gap-0.5 font-medium tabular-nums"
+          :class="operatingProfitDeltaToneClass"
+        >
+          <ArrowUp
+            v-if="operatingProfitDelta > 0"
+            class="size-3"
+          />
+          <ArrowDown
+            v-else-if="operatingProfitDelta < 0"
+            class="size-3"
+          />
+          <Minus
+            v-else
+            class="size-3"
+          />
+          {{ formatSignedPercent(operatingProfitDelta) }}
+          <span class="font-normal text-muted-foreground">операционная прибыль</span>
+        </span>
+        <span
+          v-if="expenseDelta !== null"
+          class="inline-flex items-center gap-0.5 font-medium tabular-nums"
+          :class="expenseDeltaToneClass"
+        >
+          <ArrowUp
+            v-if="expenseDelta > 0"
+            class="size-3"
+          />
+          <ArrowDown
+            v-else-if="expenseDelta < 0"
+            class="size-3"
+          />
+          <Minus
+            v-else
+            class="size-3"
+          />
+          {{ formatSignedPercent(expenseDelta) }}
+          <span class="font-normal text-muted-foreground">периодические расходы</span>
+        </span>
+      </div>
     </div>
   </DashboardWidget>
 </template>

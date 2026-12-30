@@ -521,6 +521,7 @@ describe('buildDynamicsSeries', () => {
     const points = buildDynamicsSeries([month], range, 'Month')
 
     expect(points[0].label).toBe('дек 2025')
+    expect(points[0].fullLabel).toBe('декабрь 2025')
     expect(buildDynamicsTable(points, 'RUB')[0].margin).toBe('—')
   })
 })

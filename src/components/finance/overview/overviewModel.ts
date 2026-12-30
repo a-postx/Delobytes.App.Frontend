@@ -43,6 +43,11 @@ const MONTHS_GENITIVE: string[] = [
   'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря',
 ]
 
+const MONTHS_NOMINATIVE: string[] = [
+  'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+  'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь',
+]
+
 interface IsoParts {
   year: number
   month: number
@@ -285,7 +290,7 @@ export function buildMarginSummary(
         ? {
             title: `${formatNumber(uncoveredPercent, 0)}% выручки (чистая выручка ${formatMoney(withoutCostAmount, currency)}) не участвует в расчёте прибыли`,
             description:
-              'У проданных товаров не указана себестоимость — они исключены из расчёта, чтобы не завышать маржу, тогда как все расходы на невыкупы уже учтены.',
+              'У проданных товаров не указана себестоимость - они исключены из расчёта, чтобы не завышать маржу.',
           }
         : {
             title:
@@ -861,7 +866,7 @@ function periodFullLabel(startIso: string, endIso: string, step: FinanceGranular
   }
 
   if (step === 'Month') {
-    return `${MONTHS_GENITIVE[start.month - 1]} ${start.year}`
+    return `${MONTHS_NOMINATIVE[start.month - 1]} ${start.year}`
   }
 
   if (start.month === end.month) {
