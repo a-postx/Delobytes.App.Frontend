@@ -10,12 +10,12 @@ import type {
   SavePnlExpenseRequest,
 } from '@/types/financeExpenses'
 
-function buildQuery(params: Record<string, string | undefined>): Record<string, string> {
+function buildQuery(params: Record<string, string | number | undefined>): Record<string, string> {
   const query: Record<string, string> = {}
 
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== '') {
-      query[key] = value
+      query[key] = String(value)
     }
   }
 
@@ -54,6 +54,8 @@ export const financeExpensesApi = {
         to: params.to,
         channelId: params.channelId,
         categoryId: params.categoryId,
+        page: params.page,
+        pageSize: params.pageSize,
       }),
     })
     return requireArrayField<PnlExpenseListResponse>(response.data, 'items', 'расходы периода')

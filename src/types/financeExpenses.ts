@@ -34,6 +34,9 @@ export interface PnlExpenseEntry {
 export interface PnlExpenseListResponse {
   items: PnlExpenseEntry[]
   totalAmount: number
+  totalCount: number
+  page: number
+  pageSize: number
   currency: string
   from: string
   to: string
@@ -58,4 +61,6 @@ export interface GetPnlExpensesParams {
   to: string
   channelId?: string
   categoryId?: string
+  page?: number
+  pageSize?: number
 }
