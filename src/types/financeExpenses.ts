@@ -25,6 +25,7 @@ export interface PnlExpenseEntry {
   periodFrom: string
   periodTo: string
   source: PnlExpenseSource
+  unitNumber: string | null
   description: string | null
   amountInRange: number
   createdAt: string

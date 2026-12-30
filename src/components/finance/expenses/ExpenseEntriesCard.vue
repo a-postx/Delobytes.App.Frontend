@@ -132,6 +132,19 @@ const columns: ComputedRef<ColumnDef<PnlExpenseEntry, unknown>[]> = computed<
       },
     },
     {
+      id: 'unitNumber',
+      accessorKey: 'unitNumber',
+      enableSorting: false,
+      enableHiding: true,
+      meta: { title: 'ID кампании / начисления' },
+      header: 'ID кампании / начисления',
+      cell: ({ row }) => h(
+        'span',
+        { class: 'whitespace-nowrap tabular-nums text-muted-foreground' },
+        row.original.unitNumber || '—',
+      ),
+    },
+    {
       id: 'channel',
       accessorFn: (entry: PnlExpenseEntry) => channelLabel(entry.channelId),
       enableSorting: false,
