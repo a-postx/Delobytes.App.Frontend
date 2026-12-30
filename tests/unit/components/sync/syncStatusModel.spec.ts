@@ -245,6 +245,7 @@ describe('syncStatusModel', () => {
       status: 'Success',
       createdAt: '2026-12-23T06:00:00Z',
       startedAt: '2026-12-23T06:00:00Z',
+      notBefore: null,
       completedAt: '2026-12-23T06:01:12Z',
       error: null,
       recordsCreated: 14,
@@ -274,6 +275,7 @@ describe('syncStatusModel', () => {
       status: 'Pending',
       createdAt: '2026-12-23T06:00:00Z',
       startedAt: null,
+      notBefore: null,
       completedAt: null,
       error: null,
       recordsCreated: 0,
@@ -289,6 +291,29 @@ describe('syncStatusModel', () => {
     expect(runs[0].durationLabel).toBe('—')
   })
 
+  it('подписывает отложенную задачу как «Отложено»', () => {
+    const job: ProductImportJob = {
+      id: 'j-1',
+      type: 'wb-finance-report-import',
+      connectionId: 'c-1',
+      status: 'Pending',
+      createdAt: '2026-12-23T06:00:00Z',
+      startedAt: null,
+      notBefore: '2026-12-23T06:13:00Z',
+      completedAt: null,
+      error: null,
+      recordsCreated: 0,
+      recordsUpdated: 0,
+      recordsSkipped: 0,
+      recordsFailed: 0,
+    }
+    const sources = new Map([['c-1', { templateCode: 'wildberries', templateDisplayName: 'Wildberries' }]])
+
+    const runs = buildRunViews([job], sources, TZ)
+
+    expect(runs[0].statusLabel).toBe('Отложено')
+  })
+
   it('фильтрует историю запусков по источнику и подсвечивает ошибки', () => {
     const base: ProductImportJob = {
       id: 'j-1',
@@ -297,6 +322,7 @@ describe('syncStatusModel', () => {
       status: 'Success',
       createdAt: '2026-12-23T06:00:00Z',
       startedAt: '2026-12-23T06:00:00Z',
+      notBefore: null,
       completedAt: '2026-12-23T06:01:00Z',
       error: null,
       recordsCreated: 1,

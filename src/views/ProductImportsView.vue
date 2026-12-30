@@ -337,14 +337,17 @@ const getStatusBadgeVariant = (
   }
 }
 
-const getStatusLabel = (status: string): string => {
-  switch (status) {
+const getStatusLabel = (job: ProductImportJob): string => {
+  if (job.status === ProductImportStatus.Pending && job.notBefore) {
+    return 'Отложено'
+  }
+  switch (job.status) {
     case ProductImportStatus.Pending: return 'Ожидание'
     case ProductImportStatus.Running: return 'Выполняется'
     case ProductImportStatus.Success: return 'Успешно'
     case ProductImportStatus.Failed: return 'Ошибка'
     case ProductImportStatus.Cancelled: return 'Отменено'
-    default: return status
+    default: return job.status
   }
 }
 
@@ -393,7 +396,7 @@ const columns = computed<ColumnDef<ProductImportJob, unknown>[]>(() => [
       h(
         Badge,
         { variant: getStatusBadgeVariant(row.original.status) },
-        () => getStatusLabel(row.original.status),
+        () => getStatusLabel(row.original),
       ),
     ]),
   },

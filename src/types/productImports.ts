@@ -49,6 +49,7 @@ export interface ProductImportJob {
   status: string
   createdAt: string
   startedAt: string | null
+  notBefore: string | null
   completedAt: string | null
   error: string | null
   recordsCreated: number

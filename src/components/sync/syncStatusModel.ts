@@ -383,6 +383,9 @@ export function buildRunViews(
     .map((job: ProductImportJob) => {
       const source = sources.get(job.connectionId)
       const statusView = RUN_STATUS_VIEW[job.status] ?? { label: job.status, tone: 'secondary' as const }
+      const statusLabel: string = job.status === 'Pending' && job.notBefore
+        ? 'Отложено'
+        : statusView.label
 
       return {
         id: job.id,
@@ -393,7 +396,7 @@ export function buildRunViews(
         channelVariant: channelDisplay(source?.templateCode ?? null).variant,
         jobLabel: jobTypeLabel(job.type),
         status: job.status,
-        statusLabel: statusView.label,
+        statusLabel,
         statusTone: statusView.tone,
         rowClass: job.status === 'Failed' ? 'bg-badge-destructive/40' : '',
         durationLabel: durationLabel(job),
