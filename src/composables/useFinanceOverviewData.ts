@@ -172,6 +172,10 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     () => overview.data.value?.periodExpenses ?? null,
   )
 
+  const contributionMargin: ComputedRef<number | null> = computed<number | null>(
+    () => marginView.value?.amount ?? null,
+  )
+
   const channelItems: ComputedRef<ChannelItem[]> = computed<ChannelItem[]>(
     () => channels.data.value?.items ?? [],
   )
@@ -293,6 +297,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     totalsRow,
     marginView,
     periodExpenses,
+    contributionMargin,
     channelItems,
     freshnessView,
     provisional,

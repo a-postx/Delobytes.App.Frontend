@@ -85,6 +85,7 @@ const {
   totalsRow,
   marginView,
   periodExpenses,
+  contributionMargin,
   channelItems,
   freshnessView,
   provisional,
@@ -217,8 +218,8 @@ function openProduct(item: RankListItem): void {
         <PeriodExpensesCard
           class="xl:col-span-12"
           :expenses="periodExpenses"
+          :contribution-margin="contributionMargin"
           :currency="currency"
-          :range-label="rangeLabel"
           :loading="loading.totals"
           :error="errors.totals"
           :expenses-query="productsQuery"

@@ -179,6 +179,9 @@ export interface PnlOverviewPeriodExpenses {
   previousTotalAmount: number | null
   deltaPercent: number | null
   categories: PnlOverviewExpenseCategory[]
+  operatingProfitAmount: number | null
+  previousOperatingProfitAmount: number | null
+  operatingProfitDeltaPercent: number | null
 }
 
 /** Whole overview of one period: one request instead of a request per block. */
