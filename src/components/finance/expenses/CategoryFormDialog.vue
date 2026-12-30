@@ -91,7 +91,6 @@ async function handleSubmit(): Promise<void> {
               id="category-name"
               v-model="name"
               maxlength="200"
-              placeholder="Например, обработка возвратов"
               class="mt-1"
             />
           </div>

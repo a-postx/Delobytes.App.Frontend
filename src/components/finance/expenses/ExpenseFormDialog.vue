@@ -24,6 +24,7 @@ import type { PnlExpenseCategory, PnlExpenseEntry } from '@/types/financeExpense
 import { useApiCall } from '@/composables/useApiCall'
 
 const NO_CHANNEL = '__none__'
+const selectContentClass = 'z-[110] pointer-events-auto'
 
 interface ExpenseFormData {
   categoryId: string
@@ -208,7 +209,7 @@ async function handleSubmit(): Promise<void> {
               <SelectTrigger class="mt-1">
                 <SelectValue placeholder="Выберите категорию" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent :class="selectContentClass">
                 <SelectItem
                   v-for="category in props.categories"
                   :key="category.id"
@@ -240,7 +241,7 @@ async function handleSubmit(): Promise<void> {
                 <SelectTrigger class="mt-1">
                   <SelectValue placeholder="Без привязки к каналу" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent :class="selectContentClass">
                   <SelectItem :value="NO_CHANNEL">
                     Без привязки к каналу
                   </SelectItem>

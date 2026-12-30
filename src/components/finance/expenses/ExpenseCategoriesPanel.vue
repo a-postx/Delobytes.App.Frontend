@@ -32,7 +32,7 @@ const sortedCategories: ComputedRef<PnlExpenseCategory[]> = computed<PnlExpenseC
   <DashboardWidget
     title="Категории"
     title-class="text-base"
-    description="Доступны для ручных расходов"
+    description="Можно создать для ручных расходов"
     :loading="props.loading"
     :error="props.error"
     @retry="emit('retry')"
