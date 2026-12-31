@@ -199,8 +199,8 @@ onMounted(async () => {
         </div>
         <Button
           variant="outline"
-          size="sm"
-          class="gap-1.5"
+          size="icon"
+          aria-label="Обновить"
           :disabled="isInitialLoading || isManualRefreshing"
           @click="refresh"
         >
@@ -208,7 +208,6 @@ onMounted(async () => {
             class="size-4"
             :class="{ 'animate-spin': isManualRefreshing }"
           />
-          Обновить
         </Button>
       </div>
     </div>
