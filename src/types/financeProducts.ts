@@ -73,6 +73,7 @@ export interface FinanceProductRow {
   refundAmount: number | null
   acquiringAmount: number | null
   compensationAmount: number | null
+  penaltyAmount: number | null
   soldCostAmount: number | null
   netRevenueWithoutCostAmount: number
   margin: number | null

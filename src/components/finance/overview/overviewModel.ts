@@ -513,6 +513,7 @@ export function buildWaterfall(totals: PnlSummaryRow | null, currency: string): 
     },
     { key: 'refund', label: 'Возвраты', amount: totals?.refundAmount ?? null, kind: 'sub' },
     { key: 'acquiring', label: 'Эквайринг', amount: totals?.acquiringAmount ?? null, kind: 'sub' },
+    { key: 'penalty', label: 'Штрафы', amount: totals?.penaltyAmount ?? null, kind: 'sub' },
     { key: 'netRevenue', label: 'Чистая выручка', amount: netRevenue, kind: 'total' },
     {
       key: 'withoutCost',

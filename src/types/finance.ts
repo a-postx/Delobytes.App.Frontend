@@ -55,6 +55,7 @@ export interface PnlSummaryRow {
   deliveryFeeAmount: number | null
   refundAmount: number | null
   compensationAmount: number | null
+  penaltyAmount: number | null
   netRevenueAmount: number | null
   productionCostAmount: number | null
   estimatedTax: number | null

@@ -200,6 +200,7 @@ export function buildProductAmounts(product: FinanceProductRow, currency: string
     { key: 'refund', label: 'Возвраты', amount: product.refundAmount },
     { key: 'acquiring', label: 'Эквайринг', amount: product.acquiringAmount },
     { key: 'compensation', label: 'Компенсация СПП', amount: product.compensationAmount },
+    { key: 'penalty', label: 'Штрафы', amount: product.penaltyAmount },
   ]
 
   const items: ProductAmountItem[] = components
