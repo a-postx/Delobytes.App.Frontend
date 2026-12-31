@@ -171,8 +171,20 @@ function openProduct(item: RankListItem): void {
         v-else
         class="grid grid-cols-1 gap-4 xl:grid-cols-12"
       >
+        <DynamicsCard
+          class="xl:col-span-12"
+          :points="dynamicsPoints"
+          :step="step"
+          :range="currentRange"
+          :currency="currency"
+          :loading="loading.series"
+          :error="errors.series"
+          @update:step="setStep"
+          @retry="retry.series"
+        />
+
         <MarginCard
-          class="xl:col-span-7"
+          class="xl:col-span-6"
           :totals="totalsRow"
           :margin="marginView"
           :currency="currency"
@@ -182,16 +194,15 @@ function openProduct(item: RankListItem): void {
           @retry="retry.totals"
         />
 
-        <DynamicsCard
-          class="xl:col-span-5"
-          :points="dynamicsPoints"
-          :step="step"
-          :range="currentRange"
+        <PeriodExpensesCard
+          class="xl:col-span-6"
+          :expenses="periodExpenses"
+          :contribution-margin="contributionMargin"
           :currency="currency"
-          :loading="loading.series"
-          :error="errors.series"
-          @update:step="setStep"
-          @retry="retry.series"
+          :loading="loading.totals"
+          :error="errors.totals"
+          :expenses-query="productsQuery"
+          @retry="retry.totals"
         />
 
         <ChannelsCard
@@ -213,17 +224,6 @@ function openProduct(item: RankListItem): void {
           :error="errors.attention"
           :products-query="productsQuery"
           @retry="retry.attention"
-        />
-
-        <PeriodExpensesCard
-          class="xl:col-span-12"
-          :expenses="periodExpenses"
-          :contribution-margin="contributionMargin"
-          :currency="currency"
-          :loading="loading.totals"
-          :error="errors.totals"
-          :expenses-query="productsQuery"
-          @retry="retry.totals"
         />
 
         <SkuEconomicsCard
