@@ -120,6 +120,7 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
       previousOperatingProfitAmount: null,
       operatingProfitDeltaPercent: null,
     },
+    statement: null,
     productCount: 0,
     excludedByCurrency: 0,
     excludedCurrencies: [],
@@ -303,7 +304,7 @@ describe('FinanceOverviewView', () => {
             previousTotalAmount: null,
             deltaPercent: null,
             categories: [
-              { categoryId: 'c1', name: 'Хранение', amount: 1000 },
+              { categoryId: 'c1', name: 'Хранение', amount: 1000, previousAmount: null },
             ],
             operatingProfitAmount: 33000,
             previousOperatingProfitAmount: null,

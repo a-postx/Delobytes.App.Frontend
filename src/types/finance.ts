@@ -200,6 +200,30 @@ export interface PnlOverviewExpenseCategory {
   categoryId: string
   name: string
   amount: number
+  /** Amount in the comparison range; null when no comparison range was requested. */
+  previousAmount: number | null
+}
+
+/** Visual role of a P&L statement row. */
+export type PnlStatementRowKind = 'Group' | 'Detail' | 'Total' | 'Result'
+
+/** One row of the management P&L statement with its share and comparison. */
+export interface PnlStatementRow {
+  key: string
+  kind: PnlStatementRowKind
+  parentKey: string | null
+  /** Category name for a periodic expense row; null for fixed rows. */
+  name: string | null
+  /** Signed amount as the statement displays it: expenses are negative. */
+  amount: number | null
+  shareOfRevenue: number | null
+  previousAmount: number | null
+  deltaAmount: number | null
+  deltaPercent: number | null
+}
+
+export interface PnlStatementView {
+  rows: PnlStatementRow[]
 }
 
 export interface PnlOverviewPeriodExpenses {
@@ -228,6 +252,7 @@ export interface PnlOverviewResponse {
   channels: PnlOverviewChannel[]
   attention: PnlOverviewAttention[]
   periodExpenses: PnlOverviewPeriodExpenses
+  statement: PnlStatementView | null
   productCount: number
   excludedByCurrency: number
   excludedCurrencies: PnlCurrencyExclusion[]

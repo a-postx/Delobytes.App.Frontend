@@ -1,0 +1,293 @@
+import type {
+  PnlOverviewMargin,
+  PnlOverviewResponse,
+  PnlOverviewTaxes,
+  PnlStatementRow,
+  PnlStatementRowKind,
+} from '@/types/finance'
+import { taxProfileLabel } from '@/components/finance/overview/overviewModel'
+import {
+  formatMoney,
+  formatNumber,
+  formatPercent,
+  formatSignedMoney,
+  formatSignedPercent,
+} from '@/utils/financeFormat'
+
+const ROW_LABELS: Record<string, string> = {
+  revenue: 'Выручка',
+  compensation: 'Компенсация скидок (СПП)',
+  commission: 'Комиссия маркетплейса',
+  acquiring: 'Эквайринг',
+  deliveryFee: 'Логистика',
+  refund: 'Возвраты',
+  penalty: 'Штрафы',
+  netRevenue: 'Чистая выручка',
+  productionCost: 'Себестоимость продаж',
+  margin: 'Маржинальная прибыль',
+  opex: 'Расходы периода',
+  operatingProfit: 'Операционная прибыль',
+  tax: 'Налоги (оценка)',
+  netProfit: 'Чистая прибыль',
+}
+
+export type PnlSummaryTone = 'positive' | 'negative' | 'neutral'
+
+export interface PnlStatementDisplayRow {
+  key: string
+  kind: PnlStatementRowKind
+  parentKey: string | null
+  label: string
+  note: string | null
+  amountText: string
+  shareText: string
+  previousAmountText: string
+  deltaText: string
+  deltaPercentText: string
+  isNegative: boolean
+  hasChildren: boolean
+}
+
+export interface PnlStatementSummaryItem {
+  key: string
+  label: string
+  valueText: string
+  captionText: string | null
+  captionTone: PnlSummaryTone
+  valueNegative: boolean
+}
+
+export interface PnlStatementDataLineItem {
+  key: 'coverage' | 'overdue'
+  text: string
+  ok: boolean
+}
+
+export interface PnlStatementViewModel {
+  rows: PnlStatementDisplayRow[]
+  summary: PnlStatementSummaryItem[]
+  dataLine: PnlStatementDataLineItem[]
+}
+
+function rowLabel(row: PnlStatementRow): string {
+  if (row.name !== null && row.name.trim() !== '') {
+    return row.name
+  }
+  return ROW_LABELS[row.key] ?? row.key
+}
+
+function buildMarginNote(margin: PnlOverviewMargin): string | null {
+  const parts: string[] = []
+
+  if (margin.contributionMarginPercent !== null) {
+    parts.push(`маржа ${formatPercent(margin.contributionMarginPercent, 1)} от чистой выручки`)
+  }
+
+  if (margin.returnOnSoldCostPercent !== null) {
+    parts.push(`ROI ${formatPercent(margin.returnOnSoldCostPercent, 1)}`)
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+function buildTaxNote(taxes: PnlOverviewTaxes): string | null {
+  if (!taxes.hasTaxProfile) {
+    return 'Налоговый профиль не задан'
+  }
+
+  return taxProfileLabel(taxes.lines)
+}
+
+function rowNote(row: PnlStatementRow, overview: PnlOverviewResponse): string | null {
+  if (row.key === 'margin') {
+    return buildMarginNote(overview.margin)
+  }
+
+  if (row.key === 'tax') {
+    return buildTaxNote(overview.taxes)
+  }
+
+  return null
+}
+
+function formatRowAmount(
+  row: PnlStatementRow,
+  value: number | null,
+  currency: string,
+): string {
+  // Components of the revenue and the periodic expenses are signed flows: the plus marks income.
+  if (row.parentKey !== null) {
+    return formatSignedMoney(value, currency)
+  }
+
+  return formatMoney(value, currency)
+}
+
+function buildDisplayRow(
+  row: PnlStatementRow,
+  overview: PnlOverviewResponse,
+  currency: string,
+  parentKeys: ReadonlySet<string>,
+): PnlStatementDisplayRow {
+  return {
+    key: row.key,
+    kind: row.kind,
+    parentKey: row.parentKey,
+    label: rowLabel(row),
+    note: rowNote(row, overview),
+    amountText: formatRowAmount(row, row.amount, currency),
+    shareText: formatPercent(row.shareOfRevenue, 1),
+    previousAmountText: formatRowAmount(row, row.previousAmount, currency),
+    deltaText: formatSignedMoney(row.deltaAmount, currency),
+    deltaPercentText: formatSignedPercent(row.deltaPercent, 1),
+    isNegative: row.amount !== null && row.amount < 0,
+    hasChildren: parentKeys.has(row.key),
+  }
+}
+
+function deltaCaption(row: PnlStatementRow | undefined): string | null {
+  if (!row || row.deltaPercent === null) {
+    return null
+  }
+
+  return `${formatSignedPercent(row.deltaPercent, 1)} к пред. периоду`
+}
+
+function shareAndDeltaCaption(row: PnlStatementRow | undefined): string | null {
+  if (!row) {
+    return null
+  }
+
+  const parts: string[] = []
+
+  if (row.shareOfRevenue !== null) {
+    parts.push(`${formatPercent(row.shareOfRevenue, 1)} выручки`)
+  }
+
+  if (row.deltaPercent !== null) {
+    parts.push(formatSignedPercent(row.deltaPercent, 1))
+  }
+
+  return parts.length > 0 ? parts.join(' · ') : null
+}
+
+function deltaTone(row: PnlStatementRow | undefined): PnlSummaryTone {
+  if (!row || row.deltaPercent === null || row.deltaPercent === 0) {
+    return 'neutral'
+  }
+
+  return row.deltaPercent > 0 ? 'positive' : 'negative'
+}
+
+function buildSummary(
+  rowsByKey: ReadonlyMap<string, PnlStatementRow>,
+  overview: PnlOverviewResponse,
+  currency: string,
+): PnlStatementSummaryItem[] {
+  const revenue: PnlStatementRow | undefined = rowsByKey.get('revenue')
+  const margin: PnlStatementRow | undefined = rowsByKey.get('margin')
+  const operatingProfit: PnlStatementRow | undefined = rowsByKey.get('operatingProfit')
+  const netProfit: PnlStatementRow | undefined = rowsByKey.get('netProfit')
+
+  const marginCaption: string | null = overview.margin.contributionMarginPercent === null
+    ? null
+    : `${formatPercent(overview.margin.contributionMarginPercent, 1)} от чистой выручки`
+
+  return [
+    {
+      key: 'revenue',
+      label: 'Выручка',
+      valueText: formatMoney(revenue?.amount ?? null, currency),
+      captionText: deltaCaption(revenue),
+      captionTone: 'neutral',
+      valueNegative: (revenue?.amount ?? 0) < 0,
+    },
+    {
+      key: 'margin',
+      label: 'Маржинальная прибыль',
+      valueText: formatMoney(margin?.amount ?? null, currency),
+      captionText: marginCaption,
+      captionTone: 'neutral',
+      valueNegative: (margin?.amount ?? 0) < 0,
+    },
+    {
+      key: 'operatingProfit',
+      label: 'Операционная прибыль',
+      valueText: formatMoney(operatingProfit?.amount ?? null, currency),
+      captionText: shareAndDeltaCaption(operatingProfit),
+      captionTone: 'neutral',
+      valueNegative: (operatingProfit?.amount ?? 0) < 0,
+    },
+    {
+      key: 'netProfit',
+      label: 'Чистая прибыль',
+      valueText: formatMoney(netProfit?.amount ?? null, currency),
+      captionText: shareAndDeltaCaption(netProfit),
+      captionTone: deltaTone(netProfit),
+      valueNegative: (netProfit?.amount ?? 0) < 0,
+    },
+  ]
+}
+
+function buildDataLine(overview: PnlOverviewResponse): PnlStatementDataLineItem[] {
+  const items: PnlStatementDataLineItem[] = []
+  const coverage: number | null = overview.margin.coveragePercent
+
+  if (coverage !== null) {
+    const complete: boolean = overview.margin.isComplete || coverage >= 100
+    const percentText: string = formatNumber(coverage, Number.isInteger(coverage) ? 0 : 1)
+    items.push({
+      key: 'coverage',
+      ok: complete,
+      text: complete
+        ? 'Себестоимость известна для 100% выручки'
+        : `Себестоимость известна для ${percentText}% выручки`,
+    })
+  }
+
+  if (overview.totals !== null) {
+    const overdueLines: number = overview.totals.overdueLines
+    items.push({
+      key: 'overdue',
+      ok: overdueLines === 0,
+      text: overdueLines === 0
+        ? 'Просроченных документов нет'
+        : `Просрочено документов: ${formatNumber(overdueLines)}`,
+    })
+  }
+
+  return items
+}
+
+/**
+ * Renders the statement rows the backend returns: the order, the sign and the totals come from the
+ * API; the model only adds the Russian labels, notes and number formatting.
+ */
+export function buildPnlStatementView(
+  overview: PnlOverviewResponse | null,
+  currency: string,
+): PnlStatementViewModel | null {
+  if (overview === null || overview.statement === null) {
+    return null
+  }
+
+  const parentKeys = new Set<string>()
+  for (const row of overview.statement.rows) {
+    if (row.parentKey !== null) {
+      parentKeys.add(row.parentKey)
+    }
+  }
+
+  const rows: PnlStatementDisplayRow[] = overview.statement.rows.map((row: PnlStatementRow) =>
+    buildDisplayRow(row, overview, currency, parentKeys),
+  )
+  const rowsByKey = new Map<string, PnlStatementRow>(
+    overview.statement.rows.map((row: PnlStatementRow) => [row.key, row]),
+  )
+
+  return {
+    rows,
+    summary: buildSummary(rowsByKey, overview, currency),
+    dataLine: buildDataLine(overview),
+  }
+}

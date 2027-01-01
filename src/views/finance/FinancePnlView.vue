@@ -1,0 +1,106 @@
+<script setup lang="ts">
+import { Info, RefreshCw } from 'lucide-vue-next'
+import { Button } from '@/components/ui/button'
+import FinanceFreshness from '@/components/finance/FinanceFreshness.vue'
+import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
+import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
+import PnlStatementCard from '@/components/finance/pnl/PnlStatementCard.vue'
+import { useFinanceFilters } from '@/composables/useFinanceFilters'
+import { usePnlStatementData } from '@/composables/usePnlStatementData'
+import { useTenantToday } from '@/composables/useTenantToday'
+
+const { timeZone } = useTenantToday()
+const filters = useFinanceFilters()
+
+const {
+  preset,
+  currentRange,
+  channelId,
+  rangeLabel,
+  setPreset,
+  setCustomRange,
+  setChannel,
+} = filters
+
+const {
+  channelItems,
+  freshnessView,
+  comparisonRangeLabel,
+  statementView,
+  activeChannels,
+  noFinanceData,
+  emptyPeriod,
+  loading,
+  error,
+  retry,
+} = usePnlStatementData(filters)
+</script>
+
+<template>
+  <div class="flex flex-col gap-6 p-6">
+    <header class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex flex-col gap-1">
+        <h1 class="text-xl font-bold">
+          ОПиУ
+        </h1>
+        <p class="text-sm text-muted-foreground">
+          Отчёт о прибылях и убытках за {{ rangeLabel }} · сравнение с {{ comparisonRangeLabel }}
+        </p>
+      </div>
+      <FinanceFreshness
+        v-if="freshnessView.updatedLabel !== ''"
+        :freshness="freshnessView"
+      />
+    </header>
+
+    <template v-if="noFinanceData">
+      <FinanceNoDataState :has-active-channels="activeChannels.length > 0" />
+    </template>
+
+    <template v-else>
+      <FinancePeriodToolbar
+        :preset="preset"
+        :range="currentRange"
+        :range-label="rangeLabel"
+        :channel-id="channelId"
+        :channels="channelItems"
+        :time-zone="timeZone"
+        @update:preset="setPreset"
+        @update:range="setCustomRange"
+        @update:channel="setChannel"
+      />
+
+      <div
+        v-if="emptyPeriod"
+        class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-6 py-12 text-center"
+      >
+        <Info class="size-6 text-muted-foreground" />
+        <h2 class="text-base font-semibold">
+          За выбранный период операций нет
+        </h2>
+        <p class="text-sm text-muted-foreground">
+          Выберите другой период или канал.
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          class="mt-1"
+          @click="retry"
+        >
+          <RefreshCw class="size-3.5" />
+          Обновить
+        </Button>
+      </div>
+
+      <PnlStatementCard
+        v-else
+        :model="statementView"
+        :period-label="rangeLabel"
+        :previous-label="comparisonRangeLabel"
+        :loading="loading"
+        :error="error"
+        @retry="retry"
+      />
+    </template>
+  </div>
+</template>

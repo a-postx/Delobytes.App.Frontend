@@ -133,6 +133,7 @@ function makeOverview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverview
     netProfit: null,
     channels: [],
     attention: [],
+    statement: null,
     productCount: 0,
     excludedByCurrency: 0,
     excludedCurrencies: [],
@@ -332,8 +333,8 @@ const PERIOD_EXPENSES: PnlOverviewPeriodExpenses = {
   previousTotalAmount: null,
   deltaPercent: null,
   categories: [
-    { categoryId: 'c1', name: 'Хранение', amount: 400 },
-    { categoryId: 'c2', name: 'Реклама', amount: 200 },
+    { categoryId: 'c1', name: 'Хранение', amount: 400, previousAmount: null },
+    { categoryId: 'c2', name: 'Реклама', amount: 200, previousAmount: null },
   ],
   operatingProfitAmount: 2000,
   previousOperatingProfitAmount: null,

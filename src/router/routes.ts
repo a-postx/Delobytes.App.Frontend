@@ -25,6 +25,7 @@ const WorkRatesView = () => import('@/views/WorkRatesView.vue')
 const ProductWorkRatesView = () => import('@/views/ProductWorkRatesView.vue')
 const StepperDemoView = () => import('@/views/StepperDemoView.vue')
 const FinanceOverviewView = () => import('@/views/finance/FinanceOverviewView.vue')
+const FinancePnlView = () => import('@/views/finance/FinancePnlView.vue')
 const FinanceMarginView = () => import('@/views/finance/FinanceMarginView.vue')
 const FinanceProductsView = () => import('@/views/finance/FinanceProductsView.vue')
 const FinanceExpensesView = () => import('@/views/finance/FinanceExpensesView.vue')
@@ -182,6 +183,16 @@ export const routes: RouteRecordRaw[] = [
         meta: {
           group: NavGroup.Finance,
           title: 'Обзор',
+          requiresAuth: true,
+        },
+      },
+      {
+        path: 'finance/pnl',
+        name: 'finance-pnl',
+        component: FinancePnlView,
+        meta: {
+          group: NavGroup.Finance,
+          title: 'ОПиУ',
           requiresAuth: true,
         },
       },

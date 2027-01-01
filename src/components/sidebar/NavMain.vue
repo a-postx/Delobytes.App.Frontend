@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   TrendingUp,
   CreditCard,
+  FileText,
   Wallet,
 } from 'lucide-vue-next'
 import { RouterLink, useRoute } from 'vue-router'
@@ -52,6 +53,7 @@ const referenceItems = [
 
 const financeItems = [
   { to: '/finance', label: 'Обзор', icon: ChartLine },
+  { to: '/finance/pnl', label: 'ОПиУ', icon: FileText },
   { to: '/finance/margin', label: 'Маржа', icon: TrendingUp },
   { to: '/finance/products', label: 'Товары', icon: Package },
   { to: '/finance/expenses', label: 'Расходы', icon: Wallet },

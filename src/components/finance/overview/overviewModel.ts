@@ -343,7 +343,7 @@ function uniqueRateLabels(lines: PnlOverviewTaxLine[]): string[] {
   return labels
 }
 
-function taxProfileLabel(lines: PnlOverviewTaxLine[]): string | null {
+export function taxProfileLabel(lines: PnlOverviewTaxLine[]): string | null {
   const usnRates: string[] = uniqueRateLabels(lines.filter((line) => line.kind === 'UsnIncome'))
   const vatRates: string[] = uniqueRateLabels(lines.filter((line) => line.kind === 'Vat'))
 

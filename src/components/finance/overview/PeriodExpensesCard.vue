@@ -27,7 +27,11 @@ const emit = defineEmits<{
 }>()
 
 const total: ComputedRef<number> = computed<number>(() => props.expenses?.totalAmount ?? 0)
-const categories: ComputedRef<PnlOverviewPeriodExpenses['categories']> = computed(() => props.expenses?.categories ?? [])
+// A previous-only category comes with a zero current amount for the statement: the current
+// expense card lists only categories the period actually spent on.
+const categories: ComputedRef<PnlOverviewPeriodExpenses['categories']> = computed(() =>
+  (props.expenses?.categories ?? []).filter((category) => category.amount !== 0),
+)
 const operatingProfit: ComputedRef<number | null> = computed<number | null>(
   () => props.expenses?.operatingProfitAmount ?? null,
 )

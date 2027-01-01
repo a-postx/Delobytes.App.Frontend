@@ -1,0 +1,185 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import type { ComputedRef, Ref } from 'vue'
+import { ChevronDown } from 'lucide-vue-next'
+import { cn } from '@/lib/utils'
+import type { PnlStatementDisplayRow } from './pnlStatementModel'
+
+interface Props {
+  rows: PnlStatementDisplayRow[]
+  periodLabel: string
+  previousLabel: string
+  label: string
+}
+
+const props = defineProps<Props>()
+
+const collapsedKeys: Ref<string[]> = ref<string[]>([])
+
+function isCollapsed(key: string): boolean {
+  return collapsedKeys.value.includes(key)
+}
+
+function toggle(key: string): void {
+  collapsedKeys.value = isCollapsed(key)
+    ? collapsedKeys.value.filter((item: string) => item !== key)
+    : [...collapsedKeys.value, key]
+}
+
+const visibleRows: ComputedRef<PnlStatementDisplayRow[]> = computed<PnlStatementDisplayRow[]>(() =>
+  props.rows.filter(
+    (row: PnlStatementDisplayRow) =>
+      row.parentKey === null || !collapsedKeys.value.includes(row.parentKey),
+  ),
+)
+
+function rowClass(row: PnlStatementDisplayRow): string {
+  if (row.kind === 'Result') {
+    return row.isNegative
+      ? 'bg-badge-destructive font-semibold text-badge-destructive-foreground'
+      : 'bg-badge-success font-semibold text-badge-success-foreground'
+  }
+
+  if (row.kind === 'Total') {
+    return 'bg-muted/55 font-semibold'
+  }
+
+  return ''
+}
+
+function labelCellClass(row: PnlStatementDisplayRow): string {
+  return cn(
+    'border-b border-border/60 px-4 py-2 text-left align-baseline',
+    row.kind === 'Group' && 'font-semibold',
+    row.kind === 'Result' && 'border-b-0',
+  )
+}
+
+function numberCellClass(row: PnlStatementDisplayRow): string {
+  return cn(
+    'whitespace-nowrap border-b border-border/60 px-4 py-2 text-right tabular-nums',
+    row.kind === 'Detail' && 'text-muted-foreground',
+    row.kind === 'Result' && 'border-b-0',
+  )
+}
+
+function toggleLabel(row: PnlStatementDisplayRow): string {
+  return isCollapsed(row.key)
+    ? `Развернуть раздел «${row.label}»`
+    : `Свернуть раздел «${row.label}»`
+}
+</script>
+
+<template>
+  <div
+    class="overflow-x-auto"
+    data-slot="pnl-statement-scroll"
+  >
+    <table
+      class="w-full min-w-[860px] border-collapse text-sm"
+      :aria-label="props.label"
+      data-slot="pnl-statement-table"
+    >
+      <colgroup>
+        <col class="w-[40%]">
+        <col class="w-[14%]">
+        <col class="w-[9%]">
+        <col class="w-[14%]">
+        <col class="w-[13%]">
+        <col class="w-[8%]">
+      </colgroup>
+      <thead>
+        <tr>
+          <th
+            scope="col"
+            class="border-b border-border px-4 pb-2 pt-2.5 text-left text-xs font-medium text-muted-foreground"
+          >
+            Статья
+          </th>
+          <th
+            scope="col"
+            class="whitespace-nowrap border-b border-border px-4 pb-2 pt-2.5 text-right text-xs font-medium text-muted-foreground"
+          >
+            {{ props.periodLabel }}
+          </th>
+          <th
+            scope="col"
+            class="whitespace-nowrap border-b border-border px-4 pb-2 pt-2.5 text-right text-xs font-medium text-muted-foreground"
+          >
+            % выручки
+          </th>
+          <th
+            scope="col"
+            class="whitespace-nowrap border-b border-border px-4 pb-2 pt-2.5 text-right text-xs font-medium text-muted-foreground"
+          >
+            {{ props.previousLabel }}
+          </th>
+          <th
+            scope="col"
+            class="whitespace-nowrap border-b border-border px-4 pb-2 pt-2.5 text-right text-xs font-medium text-muted-foreground"
+          >
+            Изм.
+          </th>
+          <th
+            scope="col"
+            class="whitespace-nowrap border-b border-border px-4 pb-2 pt-2.5 text-right text-xs font-medium text-muted-foreground"
+          >
+            Изм., %
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="row in visibleRows"
+          :key="row.key"
+          :class="rowClass(row)"
+          :data-kind="row.kind.toLowerCase()"
+          data-slot="pnl-statement-row"
+        >
+          <td :class="labelCellClass(row)">
+            <span :class="cn('flex items-start gap-1.5', row.parentKey !== null && 'pl-6')">
+              <button
+                v-if="row.hasChildren"
+                type="button"
+                class="-ml-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                :aria-expanded="!isCollapsed(row.key)"
+                :aria-label="toggleLabel(row)"
+                data-slot="pnl-statement-toggle"
+                @click="toggle(row.key)"
+              >
+                <ChevronDown
+                  class="size-4 transition-transform"
+                  :class="isCollapsed(row.key) ? '-rotate-90' : ''"
+                />
+              </button>
+              <span class="min-w-0">
+                <span class="block">{{ row.label }}</span>
+                <span
+                  v-if="row.note"
+                  class="mt-0.5 block text-xs font-normal text-muted-foreground"
+                >
+                  {{ row.note }}
+                </span>
+              </span>
+            </span>
+          </td>
+          <td :class="numberCellClass(row)">
+            {{ row.amountText }}
+          </td>
+          <td :class="numberCellClass(row)">
+            {{ row.shareText }}
+          </td>
+          <td :class="numberCellClass(row)">
+            {{ row.previousAmountText }}
+          </td>
+          <td :class="numberCellClass(row)">
+            {{ row.deltaText }}
+          </td>
+          <td :class="numberCellClass(row)">
+            {{ row.deltaPercentText }}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</template>
