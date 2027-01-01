@@ -7,9 +7,14 @@
   PnlOverviewKpi,
   PnlOverviewKpiKey,
   PnlOverviewMargin,
+  PnlOverviewNetProfit,
+  PnlOverviewPeriodExpenses,
   PnlOverviewResponse,
+  PnlOverviewTaxLine,
+  PnlOverviewTaxes,
   PnlProductRankingResponse,
   PnlSummaryRow,
+  PnlTaxKind,
 } from '@/types/finance'
 import type { PnlAxisTick, PnlBarKind, PnlStatementRow } from '@/components/finance/types'
 import type { BreakdownSegment } from '@/components/ui/breakdown-bar'
@@ -20,6 +25,7 @@ import { channelDisplay } from '@/utils/channelBadges'
 import type { FinanceGranularity, FinanceRange } from '@/utils/financePeriod'
 import { rangeLengthInDays } from '@/utils/financePeriod'
 import {
+  MINUS,
   currencySymbol,
   formatCompactMoney,
   formatMoney,
@@ -181,12 +187,6 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
   ]
 }
 
-export interface MarginTaxSummary {
-  amount: string
-  afterTax: string
-  partial: boolean
-}
-
 /**
  * How much of the margin the figures can describe: no line has a margin, some do, all do. The
  * component branches on this instead of guessing from three separate flags.
@@ -222,8 +222,6 @@ export interface MarginSummary {
   roiPercent: string
   delta?: StatsDelta
   partial: boolean
-  tax: MarginTaxSummary | null
-  hasTaxProfile: boolean
 }
 
 /**
@@ -248,15 +246,6 @@ export function buildMarginSummary(
   const state: MarginState = amount === null
     ? 'unavailable'
     : margin?.isComplete === true ? 'complete' : 'partial'
-
-  const tax: MarginTaxSummary | null =
-    margin?.hasTaxProfile === true
-      ? {
-          amount: formatMoney(Math.abs(margin.estimatedTaxAmount ?? 0), currency),
-          afterTax: formatMoney(margin.taxAdjustedMarginAmount, currency),
-          partial: !margin.isTaxAdjustedComplete,
-        }
-      : null
 
   // A sold line without a complete cost and a line that never sold are different populations:
   // the first has no margin at all, the second carries its net revenue as the result. The split
@@ -318,8 +307,361 @@ export function buildMarginSummary(
     roiPercent: formatPercent(margin?.returnOnSoldCostPercent),
     delta: deltaOf(margin?.deltaPercent, 'percent'),
     partial: state === 'partial',
-    tax,
-    hasTaxProfile: tax !== null,
+  }
+}
+
+const TAX_ROW_CLASS: Record<PnlTaxKind, string> = {
+  UsnIncome: 'bg-primary',
+  Vat: 'bg-info',
+}
+
+const TAX_SEGMENT_CLASS: Record<PnlTaxKind, string> = {
+  UsnIncome: 'bg-primary/[.55]',
+  Vat: 'bg-info/[.55]',
+}
+
+const EXPENSE_SEGMENT_CLASSES: string[] = [
+  'bg-primary/[.45]',
+  'bg-chart-3/[.55]',
+  'bg-info/[.45]',
+  'bg-warning/[.45]',
+  'bg-destructive/[.35]',
+]
+
+function formatTaxRate(ratePercent: number): string {
+  return formatPercent(ratePercent, Number.isInteger(ratePercent) ? 0 : 1)
+}
+
+function uniqueRateLabels(lines: PnlOverviewTaxLine[]): string[] {
+  const labels: string[] = []
+  for (const line of lines) {
+    const label: string = formatTaxRate(line.ratePercent)
+    if (!labels.includes(label)) {
+      labels.push(label)
+    }
+  }
+  return labels
+}
+
+function taxProfileLabel(lines: PnlOverviewTaxLine[]): string | null {
+  const usnRates: string[] = uniqueRateLabels(lines.filter((line) => line.kind === 'UsnIncome'))
+  const vatRates: string[] = uniqueRateLabels(lines.filter((line) => line.kind === 'Vat'))
+
+  if (usnRates.length === 0 && vatRates.length === 0) {
+    return null
+  }
+
+  const parts: string[] = []
+  if (usnRates.length > 0) {
+    parts.push(`УСН «Доходы» ${usnRates.join(', ')}`)
+  }
+  parts.push(vatRates.length > 0 ? `НДС ${vatRates.join(', ')}` : 'без НДС')
+
+  return parts.join(' · ')
+}
+
+function taxLineName(kind: PnlTaxKind): string {
+  return kind === 'UsnIncome' ? 'УСН «Доходы»' : 'НДС'
+}
+
+export interface NetProfitTaxRow {
+  key: string
+  name: string
+  rateLabel: string
+  baseNote: string
+  amountFormatted: string
+  dotClass: string
+}
+
+export interface NetProfitBreakdown {
+  caption: string
+  segments: BreakdownSegment[]
+  ariaLabel: string
+  lossLine: string | null
+}
+
+export interface NetProfitSummary {
+  state: 'unavailable' | 'partial' | 'complete'
+  emptyTitle: string
+  emptyText: string
+  showSettingsLink: boolean
+  net: number | null
+  negative: boolean
+  netFormatted: string
+  marginPercentFormatted: string
+  profileLabel: string | null
+  partial: boolean
+  operatingFormatted: string
+  marginFormatted: string
+  opexFormatted: string
+  totalTaxFormatted: string
+  totalShareLabel: string | null
+  taxRows: NetProfitTaxRow[]
+  breakdown: NetProfitBreakdown | null
+  callout: string | null
+}
+
+function buildNetBreakdown(
+  lines: PnlOverviewTaxLine[],
+  operating: number | null,
+  net: number,
+  currency: string,
+): NetProfitBreakdown | null {
+  if (operating === null || operating <= 0 || lines.length === 0) {
+    return null
+  }
+
+  const caption: string = `Из операционной прибыли ${formatMoney(operating, currency)}`
+  const negative: boolean = net < 0
+  const taxTotal: number = lines.reduce(
+    (sum: number, line: PnlOverviewTaxLine) => sum + Math.abs(line.amount ?? 0),
+    0,
+  )
+  const pool: number = negative ? taxTotal : operating
+  const segments: BreakdownSegment[] = lines.map((line, index: number) => {
+    const amount: number = Math.abs(line.amount ?? 0)
+    return {
+      key: `tax-${line.kind}-${index}`,
+      label: taxLineName(line.kind),
+      value: formatMoney(amount, currency),
+      share: share(amount, pool),
+      class: TAX_SEGMENT_CLASS[line.kind],
+    }
+  })
+
+  if (negative) {
+    segments.push({
+      key: 'net',
+      label: 'Чистая прибыль',
+      value: formatMoney(net, currency),
+      share: 0,
+      class: 'bg-destructive',
+    })
+  } else {
+    segments.push({
+      key: 'net',
+      label: 'Чистая прибыль',
+      value: formatMoney(net, currency),
+      share: share(net, operating),
+      class: 'bg-success',
+    })
+  }
+
+  const ariaLabel: string = `${caption}: ${segments
+    .map((segment: BreakdownSegment) => `${segment.label} ${segment.value}`)
+    .join(', ')}`
+
+  return {
+    caption,
+    segments,
+    ariaLabel,
+    lossLine: negative
+      ? `Налоги больше операционной прибыли на ${formatMoney(-net, currency)}`
+      : null,
+  }
+}
+
+/**
+ * Net profit block of the card. Operating profit, taxes and the result come from the backend; the
+ * function splits the taxes into rows, builds the composition bar and resolves the state the
+ * template branches on.
+ */
+export function buildNetProfitSummary(
+  taxes: PnlOverviewTaxes | null,
+  netProfit: PnlOverviewNetProfit | null,
+  margin: number | null,
+  expenses: PnlOverviewPeriodExpenses | null,
+  revenueAmount: number | null,
+  currency: string,
+): NetProfitSummary {
+  const operating: number | null = expenses?.operatingProfitAmount ?? null
+  const net: number | null = netProfit?.amount ?? null
+  const hasProfile: boolean = taxes?.hasTaxProfile === true
+  const lines: PnlOverviewTaxLine[] = taxes?.lines ?? []
+  const totalTax: number | null = taxes?.totalTaxAmount ?? null
+
+  const unavailable: NetProfitSummary = {
+    state: 'unavailable',
+    emptyTitle: 'Налоговый профиль не задан',
+    emptyText:
+      'Без профиля налоги не рассчитаны, поэтому чистая прибыль неизвестна. Профиль действует на дату продажи: ставка УСН и режим НДС.',
+    showSettingsLink: true,
+    net: null,
+    negative: false,
+    netFormatted: '—',
+    marginPercentFormatted: '—',
+    profileLabel: null,
+    partial: false,
+    operatingFormatted: formatMoney(operating, currency),
+    marginFormatted: formatMoney(margin, currency),
+    opexFormatted: formatMoney(expenses?.totalAmount, currency),
+    totalTaxFormatted: '—',
+    totalShareLabel: null,
+    taxRows: [],
+    breakdown: null,
+    callout: null,
+  }
+
+  if (!hasProfile) {
+    return unavailable
+  }
+
+  if (net === null || netProfit === null) {
+    return {
+      ...unavailable,
+      emptyTitle: 'Чистая прибыль не рассчитана',
+      emptyText:
+        'Не хватает данных периода: маржинальной прибыли, периодических расходов или налогового профиля.',
+      showSettingsLink: false,
+      profileLabel: taxProfileLabel(lines),
+      totalTaxFormatted:
+        totalTax === null ? '—' : `${MINUS}${formatMoney(Math.abs(totalTax), currency)}`,
+    }
+  }
+
+  const taxRows: NetProfitTaxRow[] = lines.map((line: PnlOverviewTaxLine, index: number) => {
+    const rateLabel: string = formatTaxRate(line.ratePercent)
+    const baseNote: string = line.kind === 'UsnIncome'
+      ? `выручка без НДС ${formatMoney(line.baseAmount, currency)} × ${rateLabel}`
+      : `включён в выручку ${formatMoney(line.baseAmount, currency)}`
+    const amount: number = Math.abs(line.amount ?? 0)
+
+    return {
+      key: `${line.kind}-${line.ratePercent}-${index}`,
+      name: taxLineName(line.kind),
+      rateLabel,
+      baseNote,
+      amountFormatted: `${MINUS}${formatMoney(amount, currency)}`,
+      dotClass: TAX_ROW_CLASS[line.kind],
+    }
+  })
+
+  const partial: boolean = taxes?.isComplete === false || netProfit.isComplete === false
+  const coveragePercent: number | null = taxes?.coveragePercent ?? null
+  const callout: string | null = partial
+    ? coveragePercent !== null && coveragePercent < 100
+      ? `Расчёт по ${formatNumber(coveragePercent, Number.isInteger(coveragePercent) ? 0 : 1)}% выручки: у остальных строк нет себестоимости или налогового профиля на дату продажи.`
+      : 'Расчёт по части продаж: у остальных строк нет себестоимости или налогового профиля на дату продажи.'
+    : null
+
+  const totalShareLabel: string | null =
+    totalTax !== null && revenueAmount !== null && revenueAmount > 0
+      ? `${formatPercent((totalTax / revenueAmount) * 100)} выручки`
+      : null
+
+  return {
+    state: partial ? 'partial' : 'complete',
+    emptyTitle: unavailable.emptyTitle,
+    emptyText: unavailable.emptyText,
+    showSettingsLink: true,
+    net,
+    negative: net < 0,
+    netFormatted: formatMoney(net, currency),
+    marginPercentFormatted: formatPercent(netProfit.marginPercent),
+    profileLabel: taxProfileLabel(lines),
+    partial,
+    operatingFormatted: formatMoney(operating, currency),
+    marginFormatted: formatMoney(margin, currency),
+    opexFormatted: formatMoney(expenses?.totalAmount, currency),
+    totalTaxFormatted:
+      totalTax === null ? '—' : `${MINUS}${formatMoney(Math.abs(totalTax), currency)}`,
+    totalShareLabel,
+    taxRows,
+    breakdown: buildNetBreakdown(lines, operating, net, currency),
+    callout,
+  }
+}
+
+export interface OperatingProfitBreakdown {
+  caption: string
+  segments: BreakdownSegment[]
+  ariaLabel: string
+  lossLine: string | null
+}
+
+/**
+ * Composition of the operating profit: the periodic expense categories that reduce the marginal
+ * profit and the operating profit that remains. Categories beyond the palette share the «Прочие»
+ * segment so the bar stays readable.
+ */
+export function buildOperatingProfitBreakdown(
+  expenses: PnlOverviewPeriodExpenses | null,
+  margin: number | null,
+  currency: string,
+): OperatingProfitBreakdown | null {
+  if (!expenses || margin === null || margin <= 0) {
+    return null
+  }
+
+  const categories: PnlOverviewPeriodExpenses['categories'] = expenses.categories
+    .filter((category) => category.amount > 0)
+    .slice()
+    .sort((left, right) => right.amount - left.amount)
+
+  if (categories.length === 0) {
+    return null
+  }
+
+  const leading: PnlOverviewPeriodExpenses['categories'] = categories.slice(0, EXPENSE_SEGMENT_CLASSES.length)
+  const rest: PnlOverviewPeriodExpenses['categories'] = categories.slice(EXPENSE_SEGMENT_CLASSES.length)
+  const parts: { label: string; amount: number; className: string }[] = leading.map((category, index: number) => ({
+    label: category.name,
+    amount: category.amount,
+    className: EXPENSE_SEGMENT_CLASSES[index],
+  }))
+
+  if (rest.length > 0) {
+    parts.push({
+      label: 'Прочие',
+      amount: rest.reduce((sum: number, category) => sum + category.amount, 0),
+      className: 'bg-foreground/[.34]',
+    })
+  }
+
+  const operating: number = expenses.operatingProfitAmount ?? margin - expenses.totalAmount
+  const negative: boolean = operating < 0
+  const pool: number = negative
+    ? parts.reduce((sum: number, part) => sum + part.amount, 0)
+    : margin
+
+  const segments: BreakdownSegment[] = parts.map((part, index: number) => ({
+    key: `expense-${index}`,
+    label: part.label,
+    value: formatMoney(part.amount, currency),
+    share: share(part.amount, pool),
+    class: part.className,
+  }))
+
+  if (negative) {
+    segments.push({
+      key: 'operating',
+      label: 'Операционная прибыль',
+      value: formatMoney(operating, currency),
+      share: 0,
+      class: 'bg-destructive',
+    })
+  } else {
+    segments.push({
+      key: 'operating',
+      label: 'Операционная прибыль',
+      value: formatMoney(operating, currency),
+      share: share(operating, margin),
+      class: 'bg-success',
+    })
+  }
+
+  const caption: string = `Из маржинальной прибыли ${formatMoney(margin, currency)}`
+  const ariaLabel: string = `${caption}: ${segments
+    .map((segment: BreakdownSegment) => `${segment.label} ${segment.value}`)
+    .join(', ')}`
+
+  return {
+    caption,
+    segments,
+    ariaLabel,
+    lossLine: negative
+      ? `Периодические расходы больше маржинальной прибыли на ${formatMoney(-operating, currency)}`
+      : null,
   }
 }
 

@@ -4,9 +4,12 @@ import type { ComputedRef } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ArrowDown, ArrowRight, ArrowUp, HelpCircle, Minus } from 'lucide-vue-next'
 import DashboardWidget from '@/components/dashboard/DashboardWidget.vue'
+import { BreakdownBar } from '@/components/ui/breakdown-bar'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { PnlOverviewPeriodExpenses } from '@/types/finance'
 import { formatMoney, formatSignedPercent } from '@/utils/financeFormat'
+import { buildOperatingProfitBreakdown } from './overviewModel'
+import type { OperatingProfitBreakdown } from './overviewModel'
 
 interface Props {
   expenses: PnlOverviewPeriodExpenses | null
@@ -71,6 +74,10 @@ const expenseDeltaToneClass: ComputedRef<string> = computed<string>(() =>
 const hasDynamics: ComputedRef<boolean> = computed<boolean>(
   () => operatingProfitDelta.value !== null || expenseDelta.value !== null,
 )
+
+const breakdown: ComputedRef<OperatingProfitBreakdown | null> = computed<OperatingProfitBreakdown | null>(
+  () => buildOperatingProfitBreakdown(props.expenses, props.contributionMargin, props.currency),
+)
 </script>
 
 <template>
@@ -97,7 +104,7 @@ const hasDynamics: ComputedRef<boolean> = computed<boolean>(
             <TooltipContent class="max-w-sm">
               <div class="flex flex-col gap-1.5">
                 <p>
-                  Операционная прибыль = Маржинальная прибыль − периодические расходы (OPEX).
+                  Операционная прибыль (operating income) = Маржинальная прибыль − периодические расходы (OPEX).
                 </p>
                 <p>
                   Периодические расходы не распределяются по SKU и не входят в маржинальную
@@ -151,6 +158,23 @@ const hasDynamics: ComputedRef<boolean> = computed<boolean>(
             </span>
           </div>
         </div>
+      </div>
+
+      <div
+        v-if="breakdown"
+        class="flex flex-col gap-1.5"
+      >
+        <BreakdownBar
+          :caption="breakdown.caption"
+          :segments="breakdown.segments"
+          :aria-label="breakdown.ariaLabel"
+        />
+        <p
+          v-if="breakdown.lossLine"
+          class="text-xs text-destructive"
+        >
+          {{ breakdown.lossLine }}
+        </p>
       </div>
 
       <div

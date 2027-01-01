@@ -2,7 +2,10 @@
 import type {
   PnlOverviewAttention,
   PnlOverviewMargin,
+  PnlOverviewNetProfit,
+  PnlOverviewPeriodExpenses,
   PnlOverviewResponse,
+  PnlOverviewTaxes,
   PnlProductRankingResponse,
   PnlSummaryRow,
 } from '@/types/finance'
@@ -12,6 +15,8 @@ import {
   buildDynamicsTable,
   buildMarginBreakdowns,
   buildMarginSummary,
+  buildNetProfitSummary,
+  buildOperatingProfitBreakdown,
   buildSkuRankings,
   buildWaterfall,
   coverageOf,
@@ -124,6 +129,8 @@ function makeOverview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverview
       { key: 'Buyout', value: 90.1, previousValue: null, deltaPercent: null, deltaPoints: null },
     ],
     margin: MARGIN,
+    taxes: { hasTaxProfile: false, isComplete: false, coveragePercent: null, lines: [], totalTaxAmount: null },
+    netProfit: null,
     channels: [],
     attention: [],
     productCount: 0,
@@ -297,17 +304,215 @@ describe('buildMarginSummary', () => {
     expect(summary.roiPercent).toBe('—')
   })
 
-  it('shows the tax estimate with its after-tax result', () => {
-    const summary = buildMarginSummary(MARGIN, 'RUB')
-
-    expect(plain(summary.tax?.amount ?? '')).toContain('98 400')
-    expect(plain(summary.tax?.afterTax ?? '')).toContain('1 423 900')
-    expect(summary.tax?.partial).toBe(false)
-  })
-
   it('prints the delta the backend dared to compare and hides its absence', () => {
     expect(buildMarginSummary({ ...MARGIN, deltaPercent: 8.4 }, 'RUB').delta?.text).toBe('8,4%')
     expect(buildMarginSummary(MARGIN, 'RUB').delta).toBeUndefined()
+  })
+})
+
+const NET_TAXES: PnlOverviewTaxes = {
+  hasTaxProfile: true,
+  isComplete: true,
+  coveragePercent: 100,
+  lines: [
+    { kind: 'UsnIncome', ratePercent: 6, baseAmount: 6000, amount: 360 },
+    { kind: 'Vat', ratePercent: 5, baseAmount: 6300, amount: 300 },
+  ],
+  totalTaxAmount: 660,
+}
+
+const NET_PROFIT: PnlOverviewNetProfit = {
+  amount: 1340,
+  marginPercent: 21.3,
+  isComplete: true,
+}
+
+const PERIOD_EXPENSES: PnlOverviewPeriodExpenses = {
+  totalAmount: 600,
+  previousTotalAmount: null,
+  deltaPercent: null,
+  categories: [
+    { categoryId: 'c1', name: 'Хранение', amount: 400 },
+    { categoryId: 'c2', name: 'Реклама', amount: 200 },
+  ],
+  operatingProfitAmount: 2000,
+  previousOperatingProfitAmount: null,
+  operatingProfitDeltaPercent: null,
+}
+
+describe('buildNetProfitSummary', () => {
+  it('splits the taxes into USN and VAT rows and builds the composition bar', () => {
+    const summary = buildNetProfitSummary(NET_TAXES, NET_PROFIT, 2600, PERIOD_EXPENSES, 6300, 'RUB')
+
+    expect(summary.state).toBe('complete')
+    expect(summary.partial).toBe(false)
+    expect(plain(summary.netFormatted)).toBe('1 340 ₽')
+    expect(summary.marginPercentFormatted).toBe('21,3%')
+    expect(summary.profileLabel).toBe('УСН «Доходы» 6% · НДС 5%')
+    expect(plain(summary.totalTaxFormatted)).toBe('−660 ₽')
+    expect(plain(summary.totalShareLabel ?? '')).toBe('10,5% выручки')
+
+    expect(summary.taxRows.map((row) => row.name)).toEqual(['УСН «Доходы»', 'НДС'])
+    expect(summary.taxRows[0].rateLabel).toBe('6%')
+    expect(plain(summary.taxRows[0].baseNote)).toBe('выручка без НДС 6 000 ₽ × 6%')
+    expect(plain(summary.taxRows[0].amountFormatted)).toBe('−360 ₽')
+    expect(summary.taxRows[0].dotClass).toBe('bg-primary')
+    expect(summary.taxRows[1].rateLabel).toBe('5%')
+    expect(plain(summary.taxRows[1].baseNote)).toBe('включён в выручку 6 300 ₽')
+    expect(plain(summary.taxRows[1].amountFormatted)).toBe('−300 ₽')
+    expect(summary.taxRows[1].dotClass).toBe('bg-info')
+
+    expect(plain(summary.breakdown?.caption ?? '')).toBe('Из операционной прибыли 2 000 ₽')
+    expect(summary.breakdown?.segments.map((segment) => segment.label)).toEqual([
+      'УСН «Доходы»',
+      'НДС',
+      'Чистая прибыль',
+    ])
+    expect(summary.breakdown?.segments[0].share).toBeCloseTo(18, 1)
+    expect(summary.breakdown?.segments[1].share).toBeCloseTo(15, 1)
+    expect(summary.breakdown?.segments[2].share).toBeCloseTo(67, 1)
+    expect(summary.breakdown?.segments[2].class).toBe('bg-success')
+    expect(summary.breakdown?.lossLine).toBeNull()
+  })
+
+  it('marks a partial calculation with the coverage callout', () => {
+    const summary = buildNetProfitSummary(
+      { ...NET_TAXES, isComplete: false, coveragePercent: 94 },
+      { ...NET_PROFIT, isComplete: false },
+      2600,
+      PERIOD_EXPENSES,
+      6300,
+      'RUB',
+    )
+
+    expect(summary.state).toBe('partial')
+    expect(summary.partial).toBe(true)
+    expect(summary.callout).toContain('94% выручки')
+    expect(summary.taxRows).toHaveLength(2)
+  })
+
+  it('returns the empty state without a tax profile', () => {
+    const summary = buildNetProfitSummary(
+      { hasTaxProfile: false, isComplete: false, coveragePercent: null, lines: [], totalTaxAmount: null },
+      null,
+      2600,
+      PERIOD_EXPENSES,
+      6300,
+      'RUB',
+    )
+
+    expect(summary.state).toBe('unavailable')
+    expect(summary.emptyTitle).toBe('Налоговый профиль не задан')
+    expect(summary.showSettingsLink).toBe(true)
+    expect(summary.taxRows).toEqual([])
+    expect(summary.breakdown).toBeNull()
+    expect(plain(summary.netFormatted)).toBe('—')
+  })
+
+  it('shows a loss after taxes with an empty profit segment', () => {
+    const summary = buildNetProfitSummary(
+      NET_TAXES,
+      { amount: -100, marginPercent: -1.6, isComplete: true },
+      2600,
+      PERIOD_EXPENSES,
+      6300,
+      'RUB',
+    )
+
+    expect(summary.negative).toBe(true)
+    expect(summary.state).toBe('complete')
+    expect(plain(summary.netFormatted)).toContain('−')
+    expect(summary.breakdown?.segments[2].share).toBe(0)
+    expect(summary.breakdown?.segments[2].class).toBe('bg-destructive')
+    expect(plain(summary.breakdown?.lossLine ?? '')).toBe(
+      'Налоги больше операционной прибыли на 100 ₽',
+    )
+  })
+
+  it('omits the VAT row and names the profile without VAT', () => {
+    const summary = buildNetProfitSummary(
+      {
+        hasTaxProfile: true,
+        isComplete: true,
+        coveragePercent: 100,
+        lines: [{ kind: 'UsnIncome', ratePercent: 6, baseAmount: 6000, amount: 360 }],
+        totalTaxAmount: 360,
+      },
+      NET_PROFIT,
+      2600,
+      PERIOD_EXPENSES,
+      6300,
+      'RUB',
+    )
+
+    expect(summary.profileLabel).toBe('УСН «Доходы» 6% · без НДС')
+    expect(summary.taxRows).toHaveLength(1)
+    expect(summary.breakdown?.segments).toHaveLength(2)
+  })
+})
+
+describe('buildOperatingProfitBreakdown', () => {
+  it('shows every expense category next to what is left of the margin', () => {
+    const breakdown = buildOperatingProfitBreakdown(PERIOD_EXPENSES, 2600, 'RUB')
+
+    expect(breakdown).not.toBeNull()
+    expect(plain(breakdown?.caption ?? '')).toBe('Из маржинальной прибыли 2 600 ₽')
+    expect(breakdown?.segments.map((segment) => segment.label)).toEqual([
+      'Хранение',
+      'Реклама',
+      'Операционная прибыль',
+    ])
+    expect(breakdown?.segments[0].share).toBeCloseTo(15.38, 1)
+    expect(breakdown?.segments[1].share).toBeCloseTo(7.69, 1)
+    expect(breakdown?.segments[2].share).toBeCloseTo(76.92, 1)
+    expect(breakdown?.segments[0].class).toBe('bg-primary/[.45]')
+    expect(breakdown?.segments[1].class).toBe('bg-chart-3/[.55]')
+    expect(breakdown?.segments[2].class).toBe('bg-success')
+    expect(breakdown?.lossLine).toBeNull()
+  })
+
+  it('groups the categories beyond the palette into «Прочие»', () => {
+    const categories = [700, 600, 500, 400, 300, 200, 100].map((amount, index) => ({
+      categoryId: `c${index}`,
+      name: `Статья ${index + 1}`,
+      amount,
+    }))
+    const breakdown = buildOperatingProfitBreakdown(
+      { ...PERIOD_EXPENSES, totalAmount: 2800, categories, operatingProfitAmount: 2200 },
+      5000,
+      'RUB',
+    )
+
+    expect(breakdown?.segments).toHaveLength(7)
+    expect(breakdown?.segments[5].label).toBe('Прочие')
+    expect(breakdown?.segments[5].class).toBe('bg-foreground/[.34]')
+    expect(plain(breakdown?.segments[5].value ?? '')).toBe('300 ₽')
+    expect(breakdown?.segments[6].label).toBe('Операционная прибыль')
+  })
+
+  it('shows an operating loss instead of a negative segment', () => {
+    const breakdown = buildOperatingProfitBreakdown(
+      { ...PERIOD_EXPENSES, operatingProfitAmount: -100 },
+      500,
+      'RUB',
+    )
+
+    expect(breakdown?.segments[2].label).toBe('Операционная прибыль')
+    expect(breakdown?.segments[2].share).toBe(0)
+    expect(breakdown?.segments[2].class).toBe('bg-destructive')
+    expect(plain(breakdown?.lossLine ?? '')).toBe(
+      'Периодические расходы больше маржинальной прибыли на 100 ₽',
+    )
+    expect(breakdown?.segments[0].share).toBeCloseTo(400 / 600 * 100, 1)
+  })
+
+  it('is hidden without expenses or with an unknown margin', () => {
+    const empty: PnlOverviewPeriodExpenses = { ...PERIOD_EXPENSES, categories: [], totalAmount: 0 }
+
+    expect(buildOperatingProfitBreakdown(empty, 2600, 'RUB')).toBeNull()
+    expect(buildOperatingProfitBreakdown(PERIOD_EXPENSES, 0, 'RUB')).toBeNull()
+    expect(buildOperatingProfitBreakdown(PERIOD_EXPENSES, null, 'RUB')).toBeNull()
+    expect(buildOperatingProfitBreakdown(null, 2600, 'RUB')).toBeNull()
   })
 })
 

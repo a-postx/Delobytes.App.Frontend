@@ -137,7 +137,7 @@ const stackCaption: ComputedRef<string> = computed<string>(
             <TooltipContent class="max-w-sm">
               <div class="flex flex-col gap-1.5">
                 <p>
-                  Маржинальная прибыль (contribution margin) — чистая выручка минус себестоимость. Если себестоимость
+                  Маржинальная прибыль (contribution margin) = чистая выручка - себестоимость. Если себестоимость
                   неизвестна или неполна, маржи у продажи нет.
                 </p>
                 <p>
@@ -282,55 +282,6 @@ const stackCaption: ComputedRef<string> = computed<string>(
         :rows="waterfall.rows"
         :aria-label="`Отчёт о прибыли за ${props.rangeLabel}`"
       />
-
-      <div
-        v-if="summary.tax"
-        class="flex items-center justify-between gap-3 rounded-md bg-muted px-2.5 py-1.5 text-sm"
-      >
-        <span class="flex flex-wrap items-baseline gap-x-1.5">
-          <span class="text-muted-foreground">Налог</span>
-          <b class="font-medium tabular-nums">−{{ summary.tax.amount }}</b>
-          <span class="text-muted-foreground">· после налога</span>
-          <b class="font-semibold tabular-nums">{{ summary.tax.afterTax }}</b>
-          <span
-            v-if="summary.tax.partial"
-            class="text-muted-foreground"
-          >(по части продаж)</span>
-        </span>
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger as-child>
-              <button
-                type="button"
-                class="inline-flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground"
-                aria-label="Что означает оценка налога"
-              >
-                <HelpCircle class="size-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent class="max-w-xs">
-              Оценка по налоговому профилю, действовавшему на дату продажи: ставка с выручки
-              без НДС. Это не налоговая декларация.
-              <template v-if="summary.tax.partial">
-                Учтена только часть продаж: у остальных строк нет себестоимости или профиля
-                на дату продажи.
-              </template>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      </div>
-      <p
-        v-else-if="summary.margin !== null"
-        class="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
-      >
-        Налог не рассчитан: не задан налоговый профиль.
-        <RouterLink
-          :to="{ path: '/tenant-settings' }"
-          class="font-medium text-primary hover:underline hover:underline-offset-4"
-        >
-          Настроить
-        </RouterLink>
-      </p>
     </div>
   </DashboardWidget>
 </template>

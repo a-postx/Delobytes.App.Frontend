@@ -150,6 +150,33 @@ export interface PnlOverviewMargin {
   isTaxAdjustedComplete: boolean
 }
 
+/** Kind of tax in the tenant's profile. */
+export type PnlTaxKind = 'UsnIncome' | 'Vat'
+
+/** One tax line of the period: the rate, the base and the estimated amount. */
+export interface PnlOverviewTaxLine {
+  kind: PnlTaxKind
+  ratePercent: number
+  baseAmount: number | null
+  amount: number | null
+}
+
+/** Estimated taxes of the period split by kind and rate. */
+export interface PnlOverviewTaxes {
+  hasTaxProfile: boolean
+  isComplete: boolean
+  coveragePercent: number | null
+  lines: PnlOverviewTaxLine[]
+  totalTaxAmount: number | null
+}
+
+/** Profit left after the periodic expenses and every estimated tax of the period. */
+export interface PnlOverviewNetProfit {
+  amount: number | null
+  marginPercent: number | null
+  isComplete: boolean
+}
+
 export interface PnlOverviewChannel {
   channelId: string | null
   lines: number
@@ -196,6 +223,8 @@ export interface PnlOverviewResponse {
   previousTotals: PnlSummaryRow | null
   kpis: PnlOverviewKpi[]
   margin: PnlOverviewMargin
+  taxes: PnlOverviewTaxes
+  netProfit: PnlOverviewNetProfit | null
   channels: PnlOverviewChannel[]
   attention: PnlOverviewAttention[]
   periodExpenses: PnlOverviewPeriodExpenses

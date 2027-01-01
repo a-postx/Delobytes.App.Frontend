@@ -11,8 +11,10 @@ import type {
   GetPnlOverviewSnapshotParams,
   PnlFeedFreshnessResponse,
   PnlOverviewMargin,
+  PnlOverviewNetProfit,
   PnlOverviewPeriodExpenses,
   PnlOverviewResponse,
+  PnlOverviewTaxes,
   PnlOverviewSnapshotResponse,
   PnlProductRankingResponse,
   PnlSummaryResponse,
@@ -134,6 +136,14 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
 
   const marginView: ComputedRef<PnlOverviewMargin | null> = computed<PnlOverviewMargin | null>(
     () => overviewData.value?.margin ?? null,
+  )
+
+  const taxesView: ComputedRef<PnlOverviewTaxes | null> = computed<PnlOverviewTaxes | null>(
+    () => overviewData.value?.taxes ?? null,
+  )
+
+  const netProfitView: ComputedRef<PnlOverviewNetProfit | null> = computed<PnlOverviewNetProfit | null>(
+    () => overviewData.value?.netProfit ?? null,
   )
 
   const periodExpenses: ComputedRef<PnlOverviewPeriodExpenses | null> = computed<PnlOverviewPeriodExpenses | null>(
@@ -262,6 +272,8 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     currency,
     totalsRow,
     marginView,
+    taxesView,
+    netProfitView,
     periodExpenses,
     contributionMargin,
     channelItems,

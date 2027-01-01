@@ -101,6 +101,14 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
       taxAdjustedMarginAmount: null,
       isTaxAdjustedComplete: false,
     },
+    taxes: {
+      hasTaxProfile: false,
+      isComplete: false,
+      coveragePercent: null,
+      lines: [],
+      totalTaxAmount: null,
+    },
+    netProfit: null,
     channels: [],
     attention: [],
     periodExpenses: {
@@ -273,6 +281,47 @@ describe('FinanceOverviewView', () => {
       compareFrom: '2025-10-31',
       compareTo: '2025-11-30',
     })
+  })
+
+  it('shows the net profit widget with the tax split and the operating profit shares', async () => {
+    getOverviewSnapshot.mockResolvedValue(
+      snapshot({
+        overview: overview({
+          taxes: {
+            hasTaxProfile: true,
+            isComplete: true,
+            coveragePercent: 100,
+            lines: [
+              { kind: 'UsnIncome', ratePercent: 6, baseAmount: 20000, amount: 1200 },
+              { kind: 'Vat', ratePercent: 5, baseAmount: 10000, amount: 34 },
+            ],
+            totalTaxAmount: 1234,
+          },
+          netProfit: { amount: 31766, marginPercent: 32.8, isComplete: true },
+          periodExpenses: {
+            totalAmount: 1000,
+            previousTotalAmount: null,
+            deltaPercent: null,
+            categories: [
+              { categoryId: 'c1', name: 'Хранение', amount: 1000 },
+            ],
+            operatingProfitAmount: 33000,
+            previousOperatingProfitAmount: null,
+            operatingProfitDeltaPercent: null,
+          },
+        }),
+      }),
+    )
+
+    const { wrapper } = await mountView('/finance?period=lastMonth')
+    const text: string = wrapper.text()
+
+    expect(text).toContain('Чистая прибыль')
+    expect(text).toContain('Всего налогов')
+    expect(text).toContain('УСН «Доходы»')
+    expect(text).toContain('НДС')
+    expect(text).toContain('Из маржинальной прибыли')
+    expect(text).toContain('Из операционной прибыли')
   })
 
   it('reloads the snapshot when the period changes with the same step', async () => {
