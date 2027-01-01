@@ -8,13 +8,12 @@ import { financePnlApi } from '@/services/api'
 import type { ChannelItem, GetChannelsResponse } from '@/services/api'
 import { useChannelsStore } from '@/stores/channels'
 import type {
-  GetPnlOverviewParams,
-  GetPnlProductRankingParams,
-  GetPnlSummaryParams,
+  GetPnlOverviewSnapshotParams,
   PnlFeedFreshnessResponse,
   PnlOverviewMargin,
   PnlOverviewPeriodExpenses,
   PnlOverviewResponse,
+  PnlOverviewSnapshotResponse,
   PnlProductRankingResponse,
   PnlSummaryResponse,
   PnlSummaryRow,
@@ -56,9 +55,9 @@ function errorOf(resource: UseAsyncResource<unknown>): string | null {
 }
 
 /**
- * Metrics of the overview for the selected filters: the request resources, their loading and
- * failure state, the derived view models and the retry actions. The page composes blocks from
- * this workflow instead of owning the request lifecycles itself.
+ * Metrics of the overview for the selected filters: the request resource, its loading and failure
+ * state, the derived view models and the retry actions. The whole page is one snapshot request, so
+ * its blocks describe the same period and the period is read once.
  */
 export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   const { timeZone } = useTenantToday()
@@ -74,66 +73,27 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
       fallbackMessage: 'Не удалось загрузить свежесть данных',
     })
 
-  // The totals, their comparison, the channels and the remarks come from one response, so the
-  // blocks of the page cannot describe different snapshots of the same period.
-  const overview: UseAsyncResource<PnlOverviewResponse> = useAsyncResource<PnlOverviewResponse>({
-    fetcher: (signal) => {
-      const params: GetPnlOverviewParams = {
-        channelId: filters.channelId.value ?? undefined,
-        from: filters.currentRange.value.from,
-        to: filters.currentRange.value.to,
-        compareFrom: filters.comparisonRange.value.from,
-        compareTo: filters.comparisonRange.value.to,
-        completeness: 'all',
-      }
-      return financePnlApi.getOverview(params, signal)
-    },
-    fallbackMessage: 'Не удалось загрузить обзор финансов',
-  })
-
-  const series = useAsyncResource<PnlSummaryResponse>({
-    fetcher: (signal) => {
-      const params: GetPnlSummaryParams = {
-        channelId: filters.channelId.value ?? undefined,
-        from: filters.currentRange.value.from,
-        to: filters.currentRange.value.to,
-        granularity: filters.step.value,
-        groupBy: 'None',
-        completeness: 'all',
-      }
-      return financePnlApi.getSummary(params, signal)
-    },
-    fallbackMessage: 'Не удалось загрузить динамику',
-  })
-
-  function rankingFetcher(sortDir: 'asc' | 'desc'): (signal: AbortSignal) => Promise<PnlProductRankingResponse> {
-    return (signal: AbortSignal) => {
-      const params: GetPnlProductRankingParams = {
-        channelId: filters.channelId.value ?? undefined,
-        from: filters.currentRange.value.from,
-        to: filters.currentRange.value.to,
-        completeness: 'all',
-        sortBy: 'margin',
-        sortDir,
-        take: 5,
-        coverage: 'complete',
-      }
-      return financePnlApi.getProductRanking(params, signal)
-    }
-  }
-
-  const rankTop = useAsyncResource<PnlProductRankingResponse>({
-    fetcher: rankingFetcher('desc'),
-    fallbackMessage: 'Не удалось загрузить лидеров по марже',
-  })
-
-  const rankBottom = useAsyncResource<PnlProductRankingResponse>({
-    fetcher: rankingFetcher('asc'),
-    fallbackMessage: 'Не удалось загрузить убыточные товары',
-  })
+  const snapshot: UseAsyncResource<PnlOverviewSnapshotResponse> =
+    useAsyncResource<PnlOverviewSnapshotResponse>({
+      fetcher: (signal) => {
+        const params: GetPnlOverviewSnapshotParams = {
+          channelId: filters.channelId.value ?? undefined,
+          from: filters.currentRange.value.from,
+          to: filters.currentRange.value.to,
+          compareFrom: filters.comparisonRange.value.from,
+          compareTo: filters.comparisonRange.value.to,
+          granularity: filters.step.value,
+          completeness: 'all',
+          take: 5,
+          coverage: 'complete',
+        }
+        return financePnlApi.getOverviewSnapshot(params, signal)
+      },
+      fallbackMessage: 'Не удалось загрузить обзор финансов',
+    })
 
   function loadPeriod(): void {
-    void Promise.all([overview.load(), rankTop.load(), rankBottom.load()])
+    void snapshot.load()
   }
 
   // Channels and freshness describe the feed, not the period: they load once per page visit.
@@ -141,35 +101,43 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   void freshness.load()
 
   watch(
-    [filters.currentRange, filters.channelId],
+    [filters.currentRange, filters.channelId, filters.step],
     () => {
       loadPeriod()
     },
     { immediate: true },
   )
 
-  watch(
-    [filters.currentRange, filters.channelId, filters.step],
-    () => {
-      void series.load()
-    },
-    { immediate: true },
+  const overviewData: ComputedRef<PnlOverviewResponse | null> = computed<PnlOverviewResponse | null>(
+    () => snapshot.data.value?.overview ?? null,
+  )
+
+  const seriesData: ComputedRef<PnlSummaryResponse | null> = computed<PnlSummaryResponse | null>(
+    () => snapshot.data.value?.series ?? null,
+  )
+
+  const rankTopData: ComputedRef<PnlProductRankingResponse | null> = computed<PnlProductRankingResponse | null>(
+    () => snapshot.data.value?.rankingTop ?? null,
+  )
+
+  const rankBottomData: ComputedRef<PnlProductRankingResponse | null> = computed<PnlProductRankingResponse | null>(
+    () => snapshot.data.value?.rankingBottom ?? null,
   )
 
   const currency: ComputedRef<string> = computed<string>(
-    () => overview.data.value?.currency ?? 'RUB',
+    () => overviewData.value?.currency ?? 'RUB',
   )
 
   const totalsRow: ComputedRef<PnlSummaryRow | null> = computed<PnlSummaryRow | null>(
-    () => overview.data.value?.totals ?? null,
+    () => overviewData.value?.totals ?? null,
   )
 
   const marginView: ComputedRef<PnlOverviewMargin | null> = computed<PnlOverviewMargin | null>(
-    () => overview.data.value?.margin ?? null,
+    () => overviewData.value?.margin ?? null,
   )
 
   const periodExpenses: ComputedRef<PnlOverviewPeriodExpenses | null> = computed<PnlOverviewPeriodExpenses | null>(
-    () => overview.data.value?.periodExpenses ?? null,
+    () => overviewData.value?.periodExpenses ?? null,
   )
 
   const contributionMargin: ComputedRef<number | null> = computed<number | null>(
@@ -199,17 +167,17 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   )
 
   const kpis: ComputedRef<StatsStripItem[]> = computed<StatsStripItem[]>(() =>
-    mapKpis(overview.data.value, currency.value),
+    mapKpis(overviewData.value, currency.value),
   )
 
   const channelRows: ComputedRef<ChannelRow[]> = computed<ChannelRow[]>(() =>
-    mapChannelRows(overview.data.value?.channels ?? [], channelMap.value, currency.value),
+    mapChannelRows(overviewData.value?.channels ?? [], channelMap.value, currency.value),
   )
 
   const attentionItems: ComputedRef<AttentionItem[]> = computed<AttentionItem[]>(() =>
     mapAttentionItems(
-      overview.data.value?.attention ?? [],
-      overview.data.value?.excludedCurrencies ?? [],
+      overviewData.value?.attention ?? [],
+      overviewData.value?.excludedCurrencies ?? [],
       currency.value,
     ),
   )
@@ -219,16 +187,16 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   )
 
   const productCount: ComputedRef<number | null> = computed<number | null>(() => {
-    const data: PnlOverviewResponse | null = overview.data.value
+    const data: PnlOverviewResponse | null = overviewData.value
     return data === null ? null : data.productCount
   })
 
   const rankings: ComputedRef<SkuRankings> = computed<SkuRankings>(() =>
-    buildSkuRankings(rankTop.data.value, rankBottom.data.value, currency.value),
+    buildSkuRankings(rankTopData.value, rankBottomData.value, currency.value),
   )
 
   const dynamicsPoints: ComputedRef<DynamicsPoint[]> = computed<DynamicsPoint[]>(() =>
-    buildDynamicsSeries(series.data.value?.rows ?? [], filters.currentRange.value, filters.step.value),
+    buildDynamicsSeries(seriesData.value?.rows ?? [], filters.currentRange.value, filters.step.value),
   )
 
   const dynamicsTable: ComputedRef<DynamicsTableRow[]> = computed<DynamicsTableRow[]>(() =>
@@ -240,55 +208,53 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   )
 
   const noFinanceData: ComputedRef<boolean> = computed<boolean>(() => {
-    if (freshness.data.value === null || overview.data.value === null) {
+    if (freshness.data.value === null || overviewData.value === null) {
       return false
     }
-    return freshness.data.value.channels.length === 0 && overview.data.value.totals === null
+    return freshness.data.value.channels.length === 0 && overviewData.value.totals === null
   })
 
   const emptyPeriod: ComputedRef<boolean> = computed<boolean>(() => {
-    if (noFinanceData.value || overview.data.value === null) {
+    if (noFinanceData.value || overviewData.value === null) {
       return false
     }
-    return overview.data.value.totals === null
+    return overviewData.value.totals === null
   })
 
   const loading = computed<Record<FinanceBlock, boolean>>(() => ({
-    totals: overview.isInitialLoading.value,
-    series: series.isInitialLoading.value,
-    channels: overview.isInitialLoading.value,
-    attention: overview.isInitialLoading.value,
-    rankings: rankTop.isInitialLoading.value || rankBottom.isInitialLoading.value,
+    totals: snapshot.isInitialLoading.value,
+    series: snapshot.isInitialLoading.value,
+    channels: snapshot.isInitialLoading.value,
+    attention: snapshot.isInitialLoading.value,
+    rankings: snapshot.isInitialLoading.value,
   }))
 
   const errors = computed<Record<FinanceBlock, string | null>>(() => ({
-    totals: errorOf(overview),
-    series: errorOf(series),
-    channels: errorOf(overview),
-    attention: errorOf(overview),
-    rankings: errorOf(rankTop) ?? errorOf(rankBottom),
+    totals: errorOf(snapshot),
+    series: errorOf(snapshot),
+    channels: errorOf(snapshot),
+    attention: errorOf(snapshot),
+    rankings: errorOf(snapshot),
   }))
 
   const retry: Record<FinanceBlock | 'period', () => void> = {
     totals: () => {
-      void overview.load()
+      loadPeriod()
     },
     series: () => {
-      void series.load()
+      loadPeriod()
     },
     channels: () => {
-      void overview.load()
+      loadPeriod()
     },
     attention: () => {
-      void overview.load()
+      loadPeriod()
     },
     rankings: () => {
-      void rankTop.load()
-      void rankBottom.load()
+      loadPeriod()
     },
     period: () => {
       loadPeriod()
-      void series.load()
     },
   }
 

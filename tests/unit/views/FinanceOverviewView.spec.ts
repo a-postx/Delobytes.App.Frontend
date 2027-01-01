@@ -7,6 +7,7 @@ import FinanceOverviewView from '@/views/finance/FinanceOverviewView.vue'
 import { channelsApi, financePnlApi } from '@/services/api'
 import type {
   PnlOverviewResponse,
+  PnlOverviewSnapshotResponse,
   PnlProductRankingResponse,
   PnlSummaryResponse,
   PnlSummaryRow,
@@ -15,9 +16,7 @@ import type {
 vi.mock('@/services/api', () => ({
   channelsApi: { getAll: vi.fn() },
   financePnlApi: {
-    getOverview: vi.fn(),
-    getSummary: vi.fn(),
-    getProductRanking: vi.fn(),
+    getOverviewSnapshot: vi.fn(),
     getFreshness: vi.fn(),
   },
 }))
@@ -30,9 +29,7 @@ vi.mock('@/composables/useCurrentUser', () => ({
   }),
 }))
 
-const getOverview = vi.mocked(financePnlApi.getOverview)
-const getSummary = vi.mocked(financePnlApi.getSummary)
-const getRanking = vi.mocked(financePnlApi.getProductRanking)
+const getOverviewSnapshot = vi.mocked(financePnlApi.getOverviewSnapshot)
 const getFreshness = vi.mocked(financePnlApi.getFreshness)
 const getChannels = vi.mocked(channelsApi.getAll)
 
@@ -147,6 +144,16 @@ function ranking(): PnlProductRankingResponse {
   }
 }
 
+function snapshot(overrides: Partial<PnlOverviewSnapshotResponse> = {}): PnlOverviewSnapshotResponse {
+  return {
+    overview: overview(),
+    series: series(),
+    rankingTop: ranking(),
+    rankingBottom: ranking(),
+    ...overrides,
+  }
+}
+
 function createTestRouter(): Router {
   const stub = { template: '<div />' }
   return createRouter({
@@ -212,16 +219,14 @@ beforeEach(() => {
       },
     ],
   })
-  getOverview.mockResolvedValue(overview())
-  getSummary.mockResolvedValue(series())
-  getRanking.mockResolvedValue(ranking())
+  getOverviewSnapshot.mockResolvedValue(snapshot())
 })
 
 describe('FinanceOverviewView', () => {
   it('replaces the dashboard with the empty state when no finance data exists', async () => {
     getFreshness.mockResolvedValue({ asOf: '2026-01-05T06:00:00Z', channels: [] })
     getChannels.mockResolvedValue({ items: [] })
-    getOverview.mockResolvedValue(overview({ totals: null }))
+    getOverviewSnapshot.mockResolvedValue(snapshot({ overview: overview({ totals: null }) }))
 
     const { wrapper } = await mountView('/finance?period=lastMonth')
 
@@ -231,7 +236,7 @@ describe('FinanceOverviewView', () => {
   })
 
   it('reports a failed overview and retries the same request', async () => {
-    getOverview.mockRejectedValue({
+    getOverviewSnapshot.mockRejectedValue({
       response: { status: 500, data: { message: 'Сервер не смог обработать запрос' } },
     })
 
@@ -243,11 +248,11 @@ describe('FinanceOverviewView', () => {
 
     expect(retry).toBeDefined()
 
-    const before: number = getOverview.mock.calls.length
+    const before: number = getOverviewSnapshot.mock.calls.length
     await retry?.trigger('click')
     await flushPromises()
 
-    expect(getOverview.mock.calls.length).toBeGreaterThan(before)
+    expect(getOverviewSnapshot.mock.calls.length).toBeGreaterThan(before)
   })
 
   it('restores the range and the channel from the URL and sends completeness=all', async () => {
@@ -258,39 +263,32 @@ describe('FinanceOverviewView', () => {
     expect(wrapper.text()).toContain('1 – 31 дек 2025')
     expect(wrapper.text()).toContain('Выручка')
 
-    expect(getOverview.mock.calls[0]?.[0]).toMatchObject({
+    expect(getOverviewSnapshot.mock.calls[0]?.[0]).toMatchObject({
       from: '2025-12-01',
       to: '2025-12-31',
       channelId: 'ch-1',
       completeness: 'all',
+      granularity: 'Week',
       // The comparison is the same 31 days immediately before the range, not a calendar month.
       compareFrom: '2025-10-31',
       compareTo: '2025-11-30',
     })
-
-    // The dynamics chart keeps its own request: it is the only block with a granularity.
-    expect(getSummary.mock.calls[0]?.[0]).toMatchObject({
-      from: '2025-12-01',
-      to: '2025-12-31',
-      granularity: 'Week',
-      groupBy: 'None',
-    })
   })
 
-  it('reloads the dynamics series when the period changes with the same step', async () => {
+  it('reloads the snapshot when the period changes with the same step', async () => {
     const { router } = await mountView(
       '/finance?period=custom&from=2025-12-01&to=2025-12-31&step=Week',
     )
 
-    const before: number = getSummary.mock.calls.length
+    const before: number = getOverviewSnapshot.mock.calls.length
     await router.replace({
       query: { ...router.currentRoute.value.query, from: '2025-11-01', to: '2025-11-30' },
     })
     await flushPromises()
     await flushPromises()
 
-    expect(getSummary.mock.calls.length).toBeGreaterThan(before)
-    expect(getSummary.mock.calls.at(-1)?.[0]).toMatchObject({
+    expect(getOverviewSnapshot.mock.calls.length).toBeGreaterThan(before)
+    expect(getOverviewSnapshot.mock.calls.at(-1)?.[0]).toMatchObject({
       from: '2025-11-01',
       to: '2025-11-30',
       granularity: 'Week',

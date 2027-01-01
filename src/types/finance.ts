@@ -213,6 +213,26 @@ export interface GetPnlOverviewParams {
   completeness?: PnlCompleteness
 }
 
+/** Whole overview page in one repeatable-read snapshot. */
+export interface PnlOverviewSnapshotResponse {
+  overview: PnlOverviewResponse
+  series: PnlSummaryResponse
+  rankingTop: PnlProductRankingResponse
+  rankingBottom: PnlProductRankingResponse
+}
+
+export interface GetPnlOverviewSnapshotParams {
+  channelId?: string
+  from: string
+  to: string
+  compareFrom?: string
+  compareTo?: string
+  granularity: PnlGranularity
+  completeness?: PnlCompleteness
+  take?: number
+  coverage?: PnlRankingCoverage
+}
+
 export interface GetPnlSummaryParams {
   channelId?: string
   from?: string

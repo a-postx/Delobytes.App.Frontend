@@ -2,10 +2,12 @@ import { axiosInstance, HEAVY_API_TIMEOUT_MS } from '../client'
 import { requireArrayField, requireArrayFields } from '../responseShape'
 import type {
   GetPnlOverviewParams,
+  GetPnlOverviewSnapshotParams,
   GetPnlProductRankingParams,
   GetPnlSummaryParams,
   PnlFeedFreshnessResponse,
   PnlOverviewResponse,
+  PnlOverviewSnapshotResponse,
   PnlProductRankingResponse,
   PnlSummaryResponse,
 } from '@/types/finance'
@@ -101,5 +103,53 @@ export const financePnlApi = {
       ['kpis', 'channels', 'attention'],
       'обзор финансов',
     )
+  },
+
+  /**
+   * Whole overview page: overview, dynamics and both rankings read in one repeatable-read
+   * transaction, so the blocks cannot describe different snapshots and the period is read once.
+   */
+  getOverviewSnapshot: async (
+    params: GetPnlOverviewSnapshotParams,
+    signal?: AbortSignal,
+  ): Promise<PnlOverviewSnapshotResponse> => {
+    const response = await axiosInstance.get<PnlOverviewSnapshotResponse>(
+      '/api/finance/overview-snapshot',
+      {
+        signal,
+        timeout: HEAVY_API_TIMEOUT_MS,
+        params: buildQuery({
+          channelId: params.channelId,
+          from: params.from,
+          to: params.to,
+          compareFrom: params.compareFrom,
+          compareTo: params.compareTo,
+          granularity: params.granularity,
+          completeness: params.completeness,
+          take: params.take,
+          coverage: params.coverage,
+        }),
+      },
+    )
+
+    const data = response.data
+    const overview = requireArrayFields<PnlOverviewResponse>(
+      data?.overview,
+      ['kpis', 'channels', 'attention'],
+      'обзор финансов',
+    )
+    const series = requireArrayField<PnlSummaryResponse>(data?.series, 'rows', 'динамика')
+    const rankingTop = requireArrayField<PnlProductRankingResponse>(
+      data?.rankingTop,
+      'rows',
+      'лидеры по марже',
+    )
+    const rankingBottom = requireArrayField<PnlProductRankingResponse>(
+      data?.rankingBottom,
+      'rows',
+      'убыточные товары',
+    )
+
+    return { overview, series, rankingTop, rankingBottom }
   },
 }

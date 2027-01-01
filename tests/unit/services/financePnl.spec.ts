@@ -38,6 +38,10 @@ beforeEach(() => {
       channels: [],
       kpis: [],
       attention: [],
+      overview: { kpis: [], channels: [], attention: [] },
+      series: { rows: [] },
+      rankingTop: { rows: [] },
+      rankingBottom: { rows: [] },
     },
   })
 })
@@ -99,6 +103,27 @@ describe('financePnlApi signal forwarding', () => {
     await financePnlApi.getFreshness(controller.signal)
 
     expect(lastConfig().signal).toBe(controller.signal)
+  })
+
+  it('forwards the abort signal to the overview snapshot request and keeps the heavy timeout', async () => {
+    const controller = new AbortController()
+
+    await financePnlApi.getOverviewSnapshot(
+      {
+        from: '2025-12-01',
+        to: '2025-12-31',
+        granularity: 'Month',
+        completeness: 'all',
+        take: 5,
+        coverage: 'complete',
+      },
+      controller.signal,
+    )
+
+    const config = lastConfig()
+
+    expect(config.signal).toBe(controller.signal)
+    expect(config.timeout).toBe(60000)
   })
 
   it('rejects a malformed financial response with a typed shape error', async () => {
