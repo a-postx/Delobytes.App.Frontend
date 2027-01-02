@@ -3,11 +3,13 @@ import { requireArrayField, requireArrayFields } from '../responseShape'
 import type {
   GetPnlOverviewParams,
   GetPnlOverviewSnapshotParams,
+  GetPnlPeriodsParams,
   GetPnlProductRankingParams,
   GetPnlSummaryParams,
   PnlFeedFreshnessResponse,
   PnlOverviewResponse,
   PnlOverviewSnapshotResponse,
+  PnlPeriodsResponse,
   PnlProductRankingResponse,
   PnlSummaryResponse,
 } from '@/types/finance'
@@ -68,6 +70,27 @@ export const financePnlApi = {
       },
     )
     return requireArrayField<PnlProductRankingResponse>(response.data, 'rows', 'рейтинг товаров')
+  },
+
+  getPeriods: async (
+    params: GetPnlPeriodsParams,
+    signal?: AbortSignal,
+  ): Promise<PnlPeriodsResponse> => {
+    const response = await axiosInstance.get<PnlPeriodsResponse>('/api/finance/pnl-periods', {
+      signal,
+      timeout: HEAVY_API_TIMEOUT_MS,
+      params: buildQuery({
+        channelId: params.channelId,
+        from: params.from,
+        to: params.to,
+        granularity: params.granularity.toLowerCase(),
+      }),
+    })
+    return requireArrayFields<PnlPeriodsResponse>(
+      response.data,
+      ['periods', 'rows', 'series'],
+      'ОПиУ по периодам',
+    )
   },
 
   getFreshness: async (signal?: AbortSignal): Promise<PnlFeedFreshnessResponse> => {

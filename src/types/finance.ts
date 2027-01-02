@@ -297,6 +297,63 @@ export interface GetPnlOverviewParams {
   completeness?: PnlCompleteness
 }
 
+/** One period column of the P&L matrix. */
+export interface PnlPeriodsColumn {
+  periodStart: string
+  periodEnd: string
+  includedFrom: string
+  includedTo: string
+  isPartial: boolean
+}
+
+/** One cell of a matrix row. */
+export interface PnlPeriodRowCell {
+  amount: number | null
+  shareOfRevenue: number | null
+}
+
+/** One line of the P&L matrix. */
+export interface PnlPeriodMatrixRow {
+  key: string
+  kind: PnlStatementRowKind
+  cells: PnlPeriodRowCell[]
+  total: PnlPeriodRowCell
+}
+
+/** One point of the matrix chart series. */
+export interface PnlPeriodSeriesPoint {
+  periodStart: string
+  periodEnd: string
+  isPartial: boolean
+  revenueAmount: number | null
+  netRevenueAmount: number | null
+  margin: number | null
+  expensesAmount: number
+  operatingProfitAmount: number | null
+  taxAmount: number | null
+  netProfitAmount: number | null
+}
+
+/** Matrix of the management P&L statement by weeks or months. */
+export interface PnlPeriodsResponse {
+  from: string
+  to: string
+  currency: string
+  granularity: PnlGranularity
+  periods: PnlPeriodsColumn[]
+  rows: PnlPeriodMatrixRow[]
+  series: PnlPeriodSeriesPoint[]
+  excludedByCurrency: number
+  excludedCurrencies: PnlCurrencyExclusion[]
+}
+
+export interface GetPnlPeriodsParams {
+  channelId?: string
+  from: string
+  to: string
+  granularity: 'Week' | 'Month'
+}
+
 /** Whole overview page in one repeatable-read snapshot. */
 export interface PnlOverviewSnapshotResponse {
   overview: PnlOverviewResponse
