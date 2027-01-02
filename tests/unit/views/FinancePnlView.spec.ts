@@ -221,6 +221,7 @@ function createTestRouter(): Router {
     history: createMemoryHistory(),
     routes: [
       { path: '/finance/pnl', name: 'finance-pnl', component: stub },
+      { path: '/finance/pnl/periods', name: 'finance-pnl-periods', component: stub },
       { path: '/finance/products', name: 'finance-products', component: stub },
       { path: '/finance/expenses', name: 'finance-expenses', component: stub },
       { path: '/integrations/sync', name: 'integrations-sync', component: stub },
@@ -291,6 +292,31 @@ describe('FinancePnlView', () => {
       channelId: 'ch-1',
       completeness: 'all',
     })
+  })
+
+  it('keeps the statement visible below an incomplete coverage banner and shows the view tabs', async () => {
+    getOverview.mockResolvedValue(overview({
+      coverage: {
+        from: '2025-12-01',
+        to: '2025-12-31',
+        periodDays: 31,
+        uncoveredDays: 1,
+        isComplete: false,
+        coveredThrough: '2025-12-30',
+        channels: [{ channelId: 'ch-1', coveredThrough: '2025-12-30' }],
+        days: [{ date: '2025-12-31', channelIds: ['ch-1'] }],
+      },
+    }))
+
+    const { wrapper } = await mountView(
+      '/finance/pnl?period=custom&from=2025-12-01&to=2025-12-31&channel=ch-1',
+    )
+
+    expect(wrapper.find('[data-slot="finance-coverage-banner"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-slot="pnl-statement-row"]')).toHaveLength(7)
+    expect(wrapper.find('[data-slot="pnl-view-tabs"]').exists()).toBe(true)
+    expect(wrapper.find('[data-slot="pnl-view-tab-statement"]').attributes('aria-current')).toBe('page')
+    expect(wrapper.find('[data-slot="pnl-view-tab-periods"]').attributes('href')).toContain('/finance/pnl/periods')
   })
 
   it('compares with the same period of the previous year from the URL', async () => {

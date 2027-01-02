@@ -42,15 +42,28 @@ function rowClass(row: PnlStatementDisplayRow): string {
   }
 
   if (row.kind === 'Total') {
-    return 'bg-muted/55 font-semibold'
+    return 'bg-muted font-semibold'
   }
 
-  return ''
+  return 'bg-card'
+}
+
+function rowBackground(row: PnlStatementDisplayRow): string {
+  if (row.kind === 'Result') {
+    return row.isNegative ? 'bg-badge-destructive' : 'bg-badge-success'
+  }
+
+  if (row.kind === 'Total') {
+    return 'bg-muted'
+  }
+
+  return 'bg-card'
 }
 
 function labelCellClass(row: PnlStatementDisplayRow): string {
   return cn(
-    'border-b border-border/60 px-4 py-2 text-left align-baseline',
+    'sticky left-0 z-10 border-b border-r border-border/60 px-4 py-2 text-left align-baseline',
+    rowBackground(row),
     row.kind === 'Group' && 'font-semibold',
     row.kind === 'Result' && 'border-b-0',
   )
@@ -111,7 +124,7 @@ function toggleLabel(row: PnlStatementDisplayRow): string {
         <tr>
           <th
             scope="col"
-            class="border-b border-border px-4 pb-2 pt-2.5 text-left text-xs font-medium text-muted-foreground"
+            class="sticky left-0 z-10 border-b border-r border-border/60 bg-card px-4 pb-2 pt-2.5 text-left text-xs font-medium text-muted-foreground"
           >
             Статья
           </th>

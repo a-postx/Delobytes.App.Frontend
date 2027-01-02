@@ -59,6 +59,14 @@ const financeItems = [
   { to: '/finance/expenses', label: 'Расходы', icon: Wallet },
   { to: '/finance/operations', label: 'Операции', icon: ReceiptText },
 ]
+
+function isFinanceItemActive(to: string): boolean {
+  if (to === '/finance') {
+    return route.path === to
+  }
+
+  return route.path === to || route.path.startsWith(`${to}/`)
+}
 </script>
 
 <template>
@@ -89,7 +97,7 @@ const financeItems = [
         <SidebarMenuButton
           as-child
           :tooltip="item.label"
-          :is-active="route.path === item.to"
+          :is-active="isFinanceItemActive(item.to)"
         >
           <RouterLink
             :to="item.to"

@@ -1,8 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import type { ComputedRef } from 'vue'
 import { Info, RefreshCw } from 'lucide-vue-next'
-import { RouterLink } from 'vue-router'
 import { Button } from '@/components/ui/button'
 import FinanceCoverageBanner from '@/components/finance/FinanceCoverageBanner.vue'
 import FinanceFreshness from '@/components/finance/FinanceFreshness.vue'
@@ -10,6 +7,7 @@ import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
 import PnlComparisonSelect from '@/components/finance/pnl/PnlComparisonSelect.vue'
 import PnlStatementCard from '@/components/finance/pnl/PnlStatementCard.vue'
+import PnlViewSwitcher from '@/components/finance/pnl/PnlViewSwitcher.vue'
 import { useFinanceFilters } from '@/composables/useFinanceFilters'
 import { usePnlComparisonFilter } from '@/composables/usePnlComparisonFilter'
 import { usePnlStatementData } from '@/composables/usePnlStatementData'
@@ -59,38 +57,15 @@ function applyCoveredPeriod(): void {
   }
   setCustomRange({ from: currentRange.value.from, to: through })
 }
-
-const periodsLink: ComputedRef<{ name: string; query: Record<string, string> }> = computed(() => {
-  const query: Record<string, string> = {
-    period: 'custom',
-    from: currentRange.value.from,
-    to: currentRange.value.to,
-  }
-
-  if (channelId.value !== null) {
-    query.channel = channelId.value
-  }
-
-  return { name: 'finance-pnl-periods', query }
-})
 </script>
 
 <template>
   <div class="flex flex-col gap-6 p-6">
     <header class="flex flex-wrap items-start justify-between gap-4">
       <div class="flex flex-col gap-1">
-        <div class="flex flex-wrap items-center gap-3">
-          <h1 class="text-xl font-bold">
-            ОПиУ
-          </h1>
-          <RouterLink
-            :to="periodsLink"
-            class="text-sm font-medium text-primary hover:underline"
-            data-slot="pnl-periods-link"
-          >
-            По периодам
-          </RouterLink>
-        </div>
+        <h1 class="text-xl font-bold">
+          ОПиУ
+        </h1>
         <p class="text-sm text-muted-foreground">
           Отчёт о прибылях и убытках за {{ rangeLabel }} · сравнение с {{ comparisonRangeLabel }}
         </p>
@@ -100,6 +75,8 @@ const periodsLink: ComputedRef<{ name: string; query: Record<string, string> }> 
         :freshness="freshnessView"
       />
     </header>
+
+    <PnlViewSwitcher active="statement" />
 
     <template v-if="noFinanceData">
       <FinanceNoDataState :has-active-channels="activeChannels.length > 0" />
@@ -160,7 +137,6 @@ const periodsLink: ComputedRef<{ name: string; query: Record<string, string> }> 
       />
 
       <PnlStatementCard
-        v-else
         :model="statementView"
         :period-label="rangeLabel"
         :previous-label="comparisonRangeLabel"

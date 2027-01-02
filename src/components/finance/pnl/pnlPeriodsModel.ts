@@ -36,6 +36,7 @@ export interface PnlPeriodsDisplayRow {
 export interface PnlPeriodsChartPoint {
   label: string
   fullLabel: string
+  isPartial: boolean
   revenue: number | null
   netProfit: number | null
 }
@@ -148,6 +149,7 @@ export function buildPnlPeriodsView(
     (point: PnlPeriodSeriesPoint, index: number) => ({
       label: columns[index]?.label ?? shortDate(point.periodStart),
       fullLabel: formatRangeLabel(point.periodStart, point.periodEnd),
+      isPartial: point.isPartial,
       revenue: point.revenueAmount,
       netProfit: point.netProfitAmount,
     }),

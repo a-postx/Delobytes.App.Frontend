@@ -9,176 +9,292 @@ interface Props {
   currency: string
 }
 
+type MetricKey = 'revenue' | 'netProfit'
+
+interface ChartLine {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  dashed: boolean
+}
+
+interface ChartMarker {
+  key: string
+  x: number
+  y: number
+  point: PnlPeriodsChartPoint
+  value: number
+}
+
+interface ChartPanel {
+  key: MetricKey
+  label: string
+  colorClass: string
+  stroke: string
+  minLabel: string
+  maxLabel: string
+  latestText: string
+  lines: ChartLine[]
+  markers: ChartMarker[]
+  zeroY: number
+  hasData: boolean
+}
+
+interface AxisTick {
+  index: number
+  label: string
+  leftPercent: number
+}
+
 const props = defineProps<Props>()
 
 const WIDTH = 800
-const HEIGHT = 240
-const PADDING_X = 24
-const PADDING_TOP = 16
-const PADDING_BOTTOM = 28
+const HEIGHT = 180
+const PADDING_LEFT = 8
+const PADDING_RIGHT = 8
+const PADDING_TOP = 12
+const PADDING_BOTTOM = 8
+const PLOT_WIDTH = WIDTH - PADDING_LEFT - PADDING_RIGHT
+const PLOT_HEIGHT = HEIGHT - PADDING_TOP - PADDING_BOTTOM
 
-const values: ComputedRef<number[]> = computed<number[]>(() => {
-  const result: number[] = []
-  for (const point of props.points) {
-    if (point.revenue !== null) {
-      result.push(point.revenue)
-    }
-    if (point.netProfit !== null) {
-      result.push(point.netProfit)
-    }
-  }
-  return result
-})
-
-const minValue: ComputedRef<number> = computed<number>(() =>
-  values.value.length > 0 ? Math.min(0, ...values.value) : 0,
-)
-
-const maxValue: ComputedRef<number> = computed<number>(() =>
-  values.value.length > 0 ? Math.max(0, ...values.value) : 1,
-)
-
-const range: ComputedRef<number> = computed<number>(() => {
-  const difference = maxValue.value - minValue.value
-  return difference === 0 ? 1 : difference
-})
+const METRICS: { key: MetricKey; label: string; colorClass: string; stroke: string }[] = [
+  { key: 'revenue', label: 'Выручка', colorClass: 'bg-success', stroke: 'hsl(var(--success))' },
+  { key: 'netProfit', label: 'Чистая прибыль', colorClass: 'bg-primary', stroke: 'hsl(var(--primary))' },
+]
 
 function xOf(index: number): number {
   if (props.points.length <= 1) {
-    return WIDTH / 2
+    return PADDING_LEFT + PLOT_WIDTH / 2
   }
-  return PADDING_X + (index / (props.points.length - 1)) * (WIDTH - PADDING_X * 2)
+  return PADDING_LEFT + (index / (props.points.length - 1)) * PLOT_WIDTH
 }
 
-function yOf(value: number): number {
-  const usable = HEIGHT - PADDING_TOP - PADDING_BOTTOM
-  return PADDING_TOP + ((maxValue.value - value) / range.value) * usable
+function yOf(value: number, min: number, max: number): number {
+  const range: number = max - min === 0 ? 1 : max - min
+  return PADDING_TOP + ((max - value) / range) * PLOT_HEIGHT
 }
 
-function polyline(key: 'revenue' | 'netProfit'): string {
-  const segments: string[] = []
-  props.points.forEach((point, index) => {
-    const value = point[key]
+function buildPanel(metric: { key: MetricKey; label: string; colorClass: string; stroke: string }): ChartPanel {
+  const values: number[] = []
+  for (const point of props.points) {
+    const value = point[metric.key]
     if (value !== null) {
-      segments.push(`${xOf(index).toFixed(1)},${yOf(value).toFixed(1)}`)
+      values.push(value)
     }
-  })
-  return segments.join(' ')
-}
+  }
 
-function pointsFor(key: 'revenue' | 'netProfit'): { x: number; y: number; point: PnlPeriodsChartPoint; value: number }[] {
-  const result: { x: number; y: number; point: PnlPeriodsChartPoint; value: number }[] = []
+  if (values.length === 0) {
+    return {
+      key: metric.key,
+      label: metric.label,
+      colorClass: metric.colorClass,
+      stroke: metric.stroke,
+      minLabel: '',
+      maxLabel: '',
+      latestText: '—',
+      lines: [],
+      markers: [],
+      zeroY: 0,
+      hasData: false,
+    }
+  }
+
+  const min: number = Math.min(0, ...values)
+  const max: number = Math.max(0, ...values)
+  const lines: ChartLine[] = []
+  const markers: ChartMarker[] = []
+
   props.points.forEach((point, index) => {
-    const value = point[key]
-    if (value !== null) {
-      result.push({ x: xOf(index), y: yOf(value), point, value })
+    const value = point[metric.key]
+    if (value === null) {
+      return
     }
+
+    markers.push({
+      key: `${metric.key}-${index}`,
+      x: xOf(index),
+      y: yOf(value, min, max),
+      point,
+      value,
+    })
   })
-  return result
+
+  for (let index = 1; index < props.points.length; index++) {
+    const previous = props.points[index - 1]
+    const current = props.points[index]
+    const previousValue = previous[metric.key]
+    const currentValue = current[metric.key]
+
+    if (previousValue === null || currentValue === null) {
+      continue
+    }
+
+    lines.push({
+      x1: xOf(index - 1),
+      y1: yOf(previousValue, min, max),
+      x2: xOf(index),
+      y2: yOf(currentValue, min, max),
+      dashed: previous.isPartial || current.isPartial,
+    })
+  }
+
+  const latestValue: number | null = values[values.length - 1] ?? null
+
+  return {
+    key: metric.key,
+    label: metric.label,
+    colorClass: metric.colorClass,
+    stroke: metric.stroke,
+    minLabel: formatCompactMoney(min),
+    maxLabel: formatCompactMoney(max),
+    latestText: latestValue === null ? '—' : formatMoney(latestValue, props.currency),
+    lines,
+    markers,
+    zeroY: yOf(0, min, max),
+    hasData: true,
+  }
 }
 
-const revenueLine: ComputedRef<string> = computed<string>(() => polyline('revenue'))
-const netProfitLine: ComputedRef<string> = computed<string>(() => polyline('netProfit'))
-const revenuePoints = computed(() => pointsFor('revenue'))
-const netProfitPoints = computed(() => pointsFor('netProfit'))
-const zeroY: ComputedRef<number> = computed<number>(() => yOf(0))
-const maxLabel: ComputedRef<string> = computed<string>(() => formatCompactMoney(maxValue.value))
-const minLabel: ComputedRef<string> = computed<string>(() => formatCompactMoney(minValue.value))
-const hasData: ComputedRef<boolean> = computed<boolean>(() => values.value.length > 0)
+const panels: ComputedRef<ChartPanel[]> = computed<ChartPanel[]>(() =>
+  METRICS.map((metric) => buildPanel(metric)),
+)
+
+const hasAnyData: ComputedRef<boolean> = computed<boolean>(() =>
+  panels.value.some((panel: ChartPanel) => panel.hasData),
+)
+
+const xTicks: ComputedRef<AxisTick[]> = computed<AxisTick[]>(() => {
+  const count: number = props.points.length
+  if (count === 0) {
+    return []
+  }
+
+  if (count === 1) {
+    return [{ index: 0, label: props.points[0].label, leftPercent: 50 }]
+  }
+
+  const step: number = Math.max(1, Math.ceil(count / 12))
+  const indices: number[] = []
+
+  for (let index = 0; index < count; index += step) {
+    indices.push(index)
+  }
+
+  if (indices[indices.length - 1] !== count - 1) {
+    indices.push(count - 1)
+  }
+
+  return indices.map((index) => ({
+    index,
+    label: props.points[index].label,
+    leftPercent: ((xOf(index) / WIDTH) * 100),
+  }))
+})
+
+function titleOf(marker: ChartMarker, label: string): string {
+  const suffix: string = marker.point.isPartial ? ' · неполный период' : ''
+  return `${marker.point.fullLabel} · ${label}: ${formatMoney(marker.value, props.currency)}${suffix}`
+}
 </script>
 
 <template>
   <div
-    class="flex min-w-0 flex-col gap-2"
+    class="flex min-w-0 flex-col gap-3"
     data-slot="pnl-periods-chart"
   >
-    <div class="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-      <span class="inline-flex items-center gap-1.5">
-        <span class="inline-block h-0.5 w-4 bg-success" />
-        Выручка
-      </span>
-      <span class="inline-flex items-center gap-1.5">
-        <span class="inline-block h-0.5 w-4 bg-primary" />
-        Чистая прибыль
-      </span>
-    </div>
-
-    <div
-      v-if="hasData"
-      class="relative w-full"
-    >
-      <svg
-        :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
-        class="h-56 w-full"
-        role="img"
-        aria-label="Динамика выручки и чистой прибыли по периодам"
+    <template v-if="hasAnyData">
+      <div
+        v-for="panel in panels"
+        :key="panel.key"
+        class="rounded-lg border border-border/60 p-3"
+        data-slot="pnl-periods-chart-panel"
       >
-        <line
-          :x1="PADDING_X"
-          :x2="WIDTH - PADDING_X"
-          :y1="zeroY"
-          :y2="zeroY"
-          stroke="hsl(var(--border))"
-          stroke-dasharray="4 4"
-          vector-effect="non-scaling-stroke"
-        />
-        <polyline
-          v-if="revenueLine"
-          :points="revenueLine"
-          fill="none"
-          stroke="hsl(var(--success))"
-          stroke-width="2"
-          vector-effect="non-scaling-stroke"
-        />
-        <polyline
-          v-if="netProfitLine"
-          :points="netProfitLine"
-          fill="none"
-          stroke="hsl(var(--primary))"
-          stroke-width="2"
-          vector-effect="non-scaling-stroke"
-        />
-        <circle
-          v-for="item in revenuePoints"
-          :key="`revenue-${item.point.label}`"
-          :cx="item.x"
-          :cy="item.y"
-          r="2.5"
-          fill="hsl(var(--success))"
+        <div class="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+          <span class="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <span
+              class="inline-block h-0.5 w-4"
+              :class="panel.colorClass"
+            />
+            {{ panel.label }}
+          </span>
+          <span class="text-xs font-medium tabular-nums text-foreground">
+            {{ panel.latestText }}
+          </span>
+        </div>
+
+        <div
+          v-if="panel.hasData"
+          class="flex items-stretch gap-2"
         >
-          <title>{{ item.point.fullLabel }} · Выручка: {{ formatMoney(item.value, props.currency) }}</title>
-        </circle>
-        <circle
-          v-for="item in netProfitPoints"
-          :key="`profit-${item.point.label}`"
-          :cx="item.x"
-          :cy="item.y"
-          r="2.5"
-          fill="hsl(var(--primary))"
+          <div class="flex w-14 shrink-0 flex-col justify-between py-1 text-right text-[10px] tabular-nums text-muted-foreground">
+            <span>{{ panel.maxLabel }}</span>
+            <span>{{ panel.minLabel }}</span>
+          </div>
+          <div class="relative min-w-0 flex-1">
+            <svg
+              :viewBox="`0 0 ${WIDTH} ${HEIGHT}`"
+              class="h-44 w-full"
+              role="img"
+              :aria-label="`Динамика: ${panel.label}`"
+              preserveAspectRatio="none"
+            >
+              <line
+                :x1="PADDING_LEFT"
+                :x2="WIDTH - PADDING_RIGHT"
+                :y1="panel.zeroY"
+                :y2="panel.zeroY"
+                stroke="hsl(var(--border))"
+                stroke-dasharray="4 4"
+                vector-effect="non-scaling-stroke"
+              />
+              <line
+                v-for="(line, index) in panel.lines"
+                :key="`${panel.key}-line-${index}`"
+                :x1="line.x1"
+                :y1="line.y1"
+                :x2="line.x2"
+                :y2="line.y2"
+                fill="none"
+                :stroke="panel.stroke"
+                stroke-width="2"
+                :stroke-dasharray="line.dashed ? '4 4' : undefined"
+                vector-effect="non-scaling-stroke"
+              />
+              <circle
+                v-for="marker in panel.markers"
+                :key="marker.key"
+                :cx="marker.x"
+                :cy="marker.y"
+                :r="marker.point.isPartial ? 3 : 2.5"
+                :fill="marker.point.isPartial ? 'none' : panel.stroke"
+                :stroke="panel.stroke"
+                stroke-width="1.5"
+              >
+                <title>{{ titleOf(marker, panel.label) }}</title>
+              </circle>
+            </svg>
+          </div>
+        </div>
+        <p
+          v-else
+          class="py-8 text-center text-xs text-muted-foreground"
         >
-          <title>{{ item.point.fullLabel }} · Чистая прибыль: {{ formatMoney(item.value, props.currency) }}</title>
-        </circle>
-        <text
-          :x="PADDING_X"
-          :y="PADDING_TOP + 10"
-          class="fill-muted-foreground text-[10px]"
-        >{{ maxLabel }}</text>
-        <text
-          :x="PADDING_X"
-          :y="HEIGHT - PADDING_BOTTOM + 18"
-          class="fill-muted-foreground text-[10px]"
-        >{{ minLabel }}</text>
-      </svg>
-      <div class="flex justify-between gap-2 overflow-hidden text-[10px] text-muted-foreground">
+          Нет данных
+        </p>
+      </div>
+
+      <div class="relative h-4 overflow-hidden text-[10px] text-muted-foreground">
         <span
-          v-for="(point, index) in props.points"
-          :key="`label-${index}`"
-          class="min-w-0 flex-1 truncate text-center"
+          v-for="tick in xTicks"
+          :key="tick.index"
+          class="absolute -translate-x-1/2 whitespace-nowrap"
+          :style="{ left: `${tick.leftPercent}%` }"
         >
-          {{ point.label }}
+          {{ tick.label }}
         </span>
       </div>
-    </div>
+    </template>
     <p
       v-else
       class="py-10 text-center text-sm text-muted-foreground"

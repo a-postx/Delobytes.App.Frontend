@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowUpRight } from 'lucide-vue-next'
 import { RouterLink } from 'vue-router'
 import { cn } from '@/lib/utils'
 import type { RouteLocationRaw } from 'vue-router'
@@ -34,30 +35,41 @@ function columnLink(column: PnlPeriodsDisplayColumn): RouteLocationRaw {
   return { name: 'finance-pnl', query }
 }
 
-function rowClass(row: PnlPeriodsDisplayRow): string {
+function rowBackground(row: PnlPeriodsDisplayRow): string {
   if (row.kind === 'Result') {
     return row.total.amount !== null && row.total.amount < 0
-      ? 'bg-badge-destructive font-semibold text-badge-destructive-foreground'
-      : 'bg-badge-success font-semibold text-badge-success-foreground'
+      ? 'bg-badge-destructive'
+      : 'bg-badge-success'
   }
 
   if (row.kind === 'Total') {
-    return 'bg-muted/55 font-semibold'
+    return 'bg-muted'
   }
 
-  return ''
+  return 'bg-card'
+}
+
+function rowClass(row: PnlPeriodsDisplayRow): string {
+  if (row.kind === 'Result') {
+    const tone: string = row.total.amount !== null && row.total.amount < 0
+      ? 'text-badge-destructive-foreground'
+      : 'text-badge-success-foreground'
+
+    return cn(rowBackground(row), 'font-semibold', tone)
+  }
+
+  if (row.kind === 'Total') {
+    return cn(rowBackground(row), 'font-semibold')
+  }
+
+  return rowBackground(row)
 }
 
 function labelCellClass(row: PnlPeriodsDisplayRow): string {
-  const resultBackground: string = row.total.amount !== null && row.total.amount < 0
-    ? 'bg-badge-destructive'
-    : 'bg-badge-success'
-
   return cn(
-    'sticky left-0 z-10 min-w-[190px] border-b border-r border-border/60 bg-card px-4 py-2 text-left align-baseline',
+    'sticky left-0 z-10 min-w-[190px] border-b border-r border-border/60 px-4 py-2 text-left align-baseline',
+    rowBackground(row),
     row.kind === 'Group' && 'font-semibold',
-    row.kind === 'Total' && 'bg-muted/55 font-semibold',
-    row.kind === 'Result' && resultBackground,
     row.kind === 'Result' && 'border-b-0',
   )
 }
@@ -67,6 +79,14 @@ function numberCellClass(row: PnlPeriodsDisplayRow): string {
     'whitespace-nowrap border-b border-border/60 px-3 py-2 text-right tabular-nums',
     row.kind === 'Detail' && 'text-muted-foreground',
     row.kind === 'Result' && 'border-b-0',
+  )
+}
+
+function totalCellClass(row: PnlPeriodsDisplayRow): string {
+  return cn(
+    numberCellClass(row),
+    'sticky right-0 z-10 border-l border-border font-semibold',
+    rowBackground(row),
   )
 }
 </script>
@@ -82,10 +102,10 @@ function numberCellClass(row: PnlPeriodsDisplayRow): string {
       data-slot="pnl-periods-table"
     >
       <thead>
-        <tr>
+        <tr class="bg-card">
           <th
             scope="col"
-            class="sticky left-0 z-10 border-b border-r border-border bg-card px-4 pb-2 pt-2.5 text-left text-xs font-medium text-muted-foreground"
+            class="sticky left-0 z-10 border-b border-r border-border/60 bg-card px-4 pb-2 pt-2.5 text-left text-xs font-medium text-muted-foreground"
           >
             Статья
           </th>
@@ -98,24 +118,26 @@ function numberCellClass(row: PnlPeriodsDisplayRow): string {
           >
             <RouterLink
               :to="columnLink(column)"
-              class="inline-flex flex-col items-end gap-0.5 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              :aria-label="`Открыть ведомость за ${column.fullLabel}`"
+              class="group inline-flex flex-col items-end gap-0.5 rounded text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               data-slot="pnl-periods-column-link"
             >
-              <span
-                class="inline-flex items-center gap-1"
-                :class="column.isPartial ? 'italic' : ''"
-              >
+              <span class="inline-flex items-center gap-1 underline-offset-4 group-hover:underline">
                 {{ column.label }}
                 <span
                   v-if="column.isPartial"
                   aria-hidden="true"
                 >*</span>
+                <ArrowUpRight
+                  class="size-3.5 shrink-0 opacity-45 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  aria-hidden="true"
+                />
               </span>
             </RouterLink>
           </th>
           <th
             scope="col"
-            class="whitespace-nowrap border-b border-l border-border bg-muted/40 px-3 pb-2 pt-2.5 text-right text-xs font-semibold"
+            class="sticky right-0 z-10 whitespace-nowrap border-b border-l border-border bg-muted px-3 pb-2 pt-2.5 text-right text-xs font-semibold"
           >
             Итого
           </th>
@@ -140,7 +162,7 @@ function numberCellClass(row: PnlPeriodsDisplayRow): string {
             {{ formatPeriodCell(cell, props.display, props.currency) }}
           </td>
           <td
-            :class="cn(numberCellClass(row), 'border-l bg-muted/25 font-semibold')"
+            :class="totalCellClass(row)"
             data-slot="pnl-periods-total-cell"
           >
             {{ formatPeriodCell(row.total, props.display, props.currency) }}
@@ -153,7 +175,7 @@ function numberCellClass(row: PnlPeriodsDisplayRow): string {
       class="border-t border-border px-4 py-2 text-xs text-muted-foreground"
       data-slot="pnl-periods-partial-note"
     >
-      * Период обрезан выбранным диапазоном; клик открывает ведомость за дни внутри диапазона.
+      * Период обрезан выбранным диапазоном.
     </p>
   </div>
 </template>

@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, shallowRef } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
-import { RouterLink } from 'vue-router'
 import { Info, RefreshCw } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -13,6 +12,7 @@ import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
 import PnlPeriodsChart from '@/components/finance/pnl/PnlPeriodsChart.vue'
 import PnlPeriodsTable from '@/components/finance/pnl/PnlPeriodsTable.vue'
+import PnlViewSwitcher from '@/components/finance/pnl/PnlViewSwitcher.vue'
 import type { PnlPeriodsDisplay } from '@/components/finance/pnl/pnlPeriodsModel'
 import { useFinanceFilters } from '@/composables/useFinanceFilters'
 import { usePnlPeriodsData } from '@/composables/usePnlPeriodsData'
@@ -45,24 +45,14 @@ const {
   retry,
 } = usePnlPeriodsData(filters)
 
-const display: Ref<PnlPeriodsDisplay> = ref<PnlPeriodsDisplay>('amount')
-
-const statementLink: ComputedRef<{ name: string; query: Record<string, string> }> = computed(() => {
-  const query: Record<string, string> = {
-    period: 'custom',
-    from: currentRange.value.from,
-    to: currentRange.value.to,
-  }
-
-  if (channelId.value !== null) {
-    query.channel = channelId.value
-  }
-
-  return { name: 'finance-pnl', query }
-})
+const display: Ref<PnlPeriodsDisplay> = shallowRef<PnlPeriodsDisplay>('amount')
 
 const granularityLabel: ComputedRef<string> = computed<string>(() =>
   granularity.value === 'Week' ? 'неделям' : 'месяцам',
+)
+
+const periodAxisLabel: ComputedRef<string> = computed<string>(() =>
+  granularity.value === 'Week' ? 'По неделям' : 'По месяцам',
 )
 
 function handleGranularity(value: unknown): void {
@@ -82,18 +72,9 @@ function handleDisplay(value: unknown): void {
   <div class="flex flex-col gap-6 p-6">
     <header class="flex flex-wrap items-start justify-between gap-4">
       <div class="flex flex-col gap-1">
-        <div class="flex flex-wrap items-center gap-3">
-          <h1 class="text-xl font-bold">
-            ОПиУ по периодам
-          </h1>
-          <RouterLink
-            :to="statementLink"
-            class="text-sm font-medium text-primary hover:underline"
-            data-slot="pnl-periods-back-link"
-          >
-            К ведомости
-          </RouterLink>
-        </div>
+        <h1 class="text-xl font-bold">
+          ОПиУ
+        </h1>
         <p class="text-sm text-muted-foreground">
           Отчёт о прибылях и убытках по {{ granularityLabel }} за {{ rangeLabel }}
         </p>
@@ -103,6 +84,8 @@ function handleDisplay(value: unknown): void {
         :freshness="freshnessView"
       />
     </header>
+
+    <PnlViewSwitcher active="periods" />
 
     <template v-if="noFinanceData">
       <FinanceNoDataState :has-active-channels="activeChannels.length > 0" />
@@ -119,48 +102,7 @@ function handleDisplay(value: unknown): void {
         @update:preset="setPreset"
         @update:range="setCustomRange"
         @update:channel="setChannel"
-      >
-        <template #comparison>
-          <ToggleGroup
-            type="single"
-            :model-value="granularity"
-            aria-label="Гранулярность"
-            @update:model-value="handleGranularity"
-          >
-            <ToggleGroupItem
-              value="Week"
-              class="px-2.5 py-1 text-xs"
-            >
-              Недели
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="Month"
-              class="px-2.5 py-1 text-xs"
-            >
-              Месяцы
-            </ToggleGroupItem>
-          </ToggleGroup>
-          <ToggleGroup
-            type="single"
-            :model-value="display"
-            aria-label="Единицы"
-            @update:model-value="handleDisplay"
-          >
-            <ToggleGroupItem
-              value="amount"
-              class="px-2.5 py-1 text-xs"
-            >
-              Суммы
-            </ToggleGroupItem>
-            <ToggleGroupItem
-              value="share"
-              class="px-2.5 py-1 text-xs"
-            >
-              % выручки
-            </ToggleGroupItem>
-          </ToggleGroup>
-        </template>
-      </FinancePeriodToolbar>
+      />
 
       <div
         v-if="emptyPeriod"
@@ -199,37 +141,74 @@ function handleDisplay(value: unknown): void {
       <template v-else-if="loading && !periodsView">
         <div class="grid gap-4">
           <Card class="p-5">
-            <Skeleton class="h-48 w-full" />
-          </Card>
-          <Card class="p-5">
-            <Skeleton class="h-8 w-full" />
+            <Skeleton class="h-8 w-64" />
             <Skeleton
               v-for="index in 8"
               :key="index"
               class="mt-3 h-7 w-full"
             />
           </Card>
+          <Card class="p-5">
+            <Skeleton class="h-48 w-full" />
+          </Card>
         </div>
       </template>
 
       <template v-else-if="periodsView">
         <Card
-          class="overflow-hidden p-5"
-          data-slot="pnl-periods-chart-card"
-        >
-          <h2 class="mb-3 text-base font-semibold">
-            Динамика
-          </h2>
-          <PnlPeriodsChart
-            :points="periodsView.chartPoints"
-            :currency="periodsView.currency"
-          />
-        </Card>
-
-        <Card
           class="overflow-hidden"
           data-slot="pnl-periods-table-card"
         >
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+            <div class="flex flex-col gap-0.5">
+              <h2 class="text-base font-semibold">
+                Отчёт о прибылях и убытках
+              </h2>
+              <p class="text-xs text-muted-foreground">
+                {{ periodAxisLabel }} · {{ periodsView.currency }}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <ToggleGroup
+                type="single"
+                :model-value="granularity"
+                aria-label="Гранулярность"
+                @update:model-value="handleGranularity"
+              >
+                <ToggleGroupItem
+                  value="Week"
+                  class="px-2.5 py-1 text-xs"
+                >
+                  Недели
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="Month"
+                  class="px-2.5 py-1 text-xs"
+                >
+                  Месяцы
+                </ToggleGroupItem>
+              </ToggleGroup>
+              <ToggleGroup
+                type="single"
+                :model-value="display"
+                aria-label="Единицы"
+                @update:model-value="handleDisplay"
+              >
+                <ToggleGroupItem
+                  value="amount"
+                  class="px-2.5 py-1 text-xs"
+                >
+                  Суммы
+                </ToggleGroupItem>
+                <ToggleGroupItem
+                  value="share"
+                  class="px-2.5 py-1 text-xs"
+                >
+                  % выручки
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+          </div>
           <PnlPeriodsTable
             :columns="periodsView.columns"
             :rows="periodsView.rows"
@@ -237,6 +216,24 @@ function handleDisplay(value: unknown): void {
             :currency="periodsView.currency"
             :channel-id="channelId"
             :label="`ОПиУ по периодам за ${rangeLabel}`"
+          />
+        </Card>
+
+        <Card
+          class="overflow-hidden p-5"
+          data-slot="pnl-periods-chart-card"
+        >
+          <div class="mb-3 flex flex-col gap-0.5">
+            <h2 class="text-base font-semibold">
+              Динамика
+            </h2>
+            <p class="text-xs text-muted-foreground">
+              Выручка и чистая прибыль
+            </p>
+          </div>
+          <PnlPeriodsChart
+            :points="periodsView.chartPoints"
+            :currency="periodsView.currency"
           />
         </Card>
       </template>
