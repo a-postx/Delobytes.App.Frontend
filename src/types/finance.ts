@@ -241,6 +241,30 @@ export interface PnlOverviewPeriodExpenses {
   operatingProfitDeltaPercent: number | null
 }
 
+/** Last day one channel's financial reports cover within the requested scope. */
+export interface PnlCoverageChannel {
+  channelId: string
+  coveredThrough: string
+}
+
+/** A day the period still expects data for, with the channels that do not cover it yet. */
+export interface PnlCoverageDay {
+  date: string
+  channelIds: string[]
+}
+
+/** Data coverage of the period: which expected days still wait for a channel's report. */
+export interface PnlCoverageResponse {
+  from: string
+  to: string
+  periodDays: number
+  uncoveredDays: number
+  isComplete: boolean
+  coveredThrough: string | null
+  channels: PnlCoverageChannel[]
+  days: PnlCoverageDay[]
+}
+
 /** Whole overview of one period: one request instead of a request per block. */
 export interface PnlOverviewResponse {
   from: string
@@ -261,6 +285,7 @@ export interface PnlOverviewResponse {
   productCount: number
   excludedByCurrency: number
   excludedCurrencies: PnlCurrencyExclusion[]
+  coverage?: PnlCoverageResponse | null
 }
 
 export interface GetPnlOverviewParams {

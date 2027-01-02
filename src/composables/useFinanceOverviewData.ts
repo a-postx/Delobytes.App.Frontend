@@ -21,6 +21,7 @@ import type {
   PnlSummaryRow,
 } from '@/types/finance'
 import {
+  buildCoverageView,
   buildDynamicsSeries,
   buildDynamicsTable,
   buildFreshnessView,
@@ -33,6 +34,7 @@ import {
 import type {
   AttentionItem,
   ChannelRow,
+  CoverageView,
   DynamicsPoint,
   DynamicsTableRow,
   FreshnessView,
@@ -168,8 +170,17 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
       ),
   )
 
+  const coverageView: ComputedRef<CoverageView | null> = computed<CoverageView | null>(() =>
+    buildCoverageView(overviewData.value?.coverage, channelMap.value),
+  )
+
   const freshnessView: ComputedRef<FreshnessView> = computed<FreshnessView>(() =>
-    buildFreshnessView(freshness.data.value, channelMap.value, timeZone.value),
+    buildFreshnessView(
+      freshness.data.value,
+      channelMap.value,
+      timeZone.value,
+      coverageView.value?.dataThroughLabel ?? '',
+    ),
   )
 
   const provisional: ComputedRef<number | null> = computed<number | null>(() =>
@@ -206,7 +217,12 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   )
 
   const dynamicsPoints: ComputedRef<DynamicsPoint[]> = computed<DynamicsPoint[]>(() =>
-    buildDynamicsSeries(seriesData.value?.rows ?? [], filters.currentRange.value, filters.step.value),
+    buildDynamicsSeries(
+      seriesData.value?.rows ?? [],
+      filters.currentRange.value,
+      filters.step.value,
+      coverageView.value?.uncoveredDates ?? [],
+    ),
   )
 
   const dynamicsTable: ComputedRef<DynamicsTableRow[]> = computed<DynamicsTableRow[]>(() =>
@@ -277,6 +293,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     periodExpenses,
     contributionMargin,
     channelItems,
+    coverageView,
     freshnessView,
     provisional,
     kpis,

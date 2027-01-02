@@ -9,6 +9,7 @@ import { FINANCE_MAX_PERIODS, queryValue, useFinanceFilters } from '@/composable
 import { useFinanceOverviewData } from '@/composables/useFinanceOverviewData'
 import type { FinanceOverviewFilters } from '@/composables/useFinanceOverviewData'
 import { useTenantToday } from '@/composables/useTenantToday'
+import FinanceCoverageBanner from '@/components/finance/FinanceCoverageBanner.vue'
 import FinanceOverviewHeader from '@/components/finance/overview/FinanceOverviewHeader.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
 import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
@@ -90,6 +91,7 @@ const {
   periodExpenses,
   contributionMargin,
   channelItems,
+  coverageView,
   freshnessView,
   provisional,
   kpis,
@@ -116,6 +118,14 @@ function openProduct(item: RankListItem): void {
 
   void router.push({ name: 'finance-products', query })
 }
+
+function applyCoveredPeriod(): void {
+  const through: string | null | undefined = coverageView.value?.coveredThrough
+  if (!through || through < currentRange.value.from) {
+    return
+  }
+  setCustomRange({ from: currentRange.value.from, to: through })
+}
 </script>
 
 <template>
@@ -140,6 +150,12 @@ function openProduct(item: RankListItem): void {
         @update:preset="setPreset"
         @update:range="setCustomRange"
         @update:channel="setChannel"
+      />
+
+      <FinanceCoverageBanner
+        v-if="coverageView !== null && !coverageView.isComplete"
+        :coverage="coverageView"
+        @apply-covered-period="applyCoveredPeriod"
       />
 
       <StatsStrip

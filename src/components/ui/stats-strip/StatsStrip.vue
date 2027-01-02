@@ -64,8 +64,15 @@ function cellClass(index: number): string {
         :class="cellClass(index)"
         data-slot="stats-strip-cell"
       >
-        <p class="text-xs text-muted-foreground">
-          {{ item.label }}
+        <p class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+          <span>{{ item.label }}</span>
+          <span
+            v-if="item.badge"
+            class="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning"
+            data-slot="stats-strip-badge"
+          >
+            {{ item.badge }}
+          </span>
         </p>
         <p :class="cn('mt-0.5 text-xl font-semibold tracking-tight tabular-nums', toneClasses[item.tone ?? 'default'])">
           {{ item.value }}<span

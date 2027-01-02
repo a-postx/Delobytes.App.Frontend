@@ -48,6 +48,8 @@ export interface PnlStatementDisplayRow {
   effect: PnlStatementRowEffect
   isNegative: boolean
   hasChildren: boolean
+  /** Set for the key totals when the period misses a channel's report. */
+  badge: string | null
 }
 
 export interface PnlStatementSummaryItem {
@@ -57,6 +59,7 @@ export interface PnlStatementSummaryItem {
   captionText: string | null
   captionTone: PnlSummaryTone
   valueNegative: boolean
+  badge: string | null
 }
 
 export interface PnlStatementDataLineItem {
@@ -69,7 +72,18 @@ export interface PnlStatementViewModel {
   rows: PnlStatementDisplayRow[]
   summary: PnlStatementSummaryItem[]
   dataLine: PnlStatementDataLineItem[]
+  incomplete: boolean
 }
+
+const INCOMPLETE_BADGE = 'неполно'
+
+const INCOMPLETE_ROW_KEYS: ReadonlySet<string> = new Set([
+  'revenue',
+  'netRevenue',
+  'margin',
+  'operatingProfit',
+  'netProfit',
+])
 
 function rowLabel(row: PnlStatementRow): string {
   if (row.name !== null && row.name.trim() !== '') {
@@ -130,6 +144,7 @@ function buildDisplayRow(
   overview: PnlOverviewResponse,
   currency: string,
   parentKeys: ReadonlySet<string>,
+  incomplete: boolean,
 ): PnlStatementDisplayRow {
   return {
     key: row.key,
@@ -145,6 +160,7 @@ function buildDisplayRow(
     effect: row.effect,
     isNegative: row.amount !== null && row.amount < 0,
     hasChildren: parentKeys.has(row.key),
+    badge: incomplete && INCOMPLETE_ROW_KEYS.has(row.key) ? INCOMPLETE_BADGE : null,
   }
 }
 
@@ -190,7 +206,9 @@ function buildSummary(
   rowsByKey: ReadonlyMap<string, PnlStatementRow>,
   overview: PnlOverviewResponse,
   currency: string,
+  incomplete: boolean,
 ): PnlStatementSummaryItem[] {
+  const badge: string | null = incomplete ? INCOMPLETE_BADGE : null;
   const revenue: PnlStatementRow | undefined = rowsByKey.get('revenue')
   const margin: PnlStatementRow | undefined = rowsByKey.get('margin')
   const operatingProfit: PnlStatementRow | undefined = rowsByKey.get('operatingProfit')
@@ -214,6 +232,7 @@ function buildSummary(
       captionText: deltaCaption(revenue),
       captionTone: effectTone(revenue?.effect),
       valueNegative: (revenue?.amount ?? 0) < 0,
+      badge,
     },
     {
       key: 'margin',
@@ -222,6 +241,7 @@ function buildSummary(
       captionText: marginParts.length > 0 ? marginParts.join(' · ') : null,
       captionTone: effectTone(margin?.effect),
       valueNegative: (margin?.amount ?? 0) < 0,
+      badge,
     },
     {
       key: 'operatingProfit',
@@ -230,6 +250,7 @@ function buildSummary(
       captionText: shareAndDeltaCaption(operatingProfit),
       captionTone: effectTone(operatingProfit?.effect),
       valueNegative: (operatingProfit?.amount ?? 0) < 0,
+      badge,
     },
     {
       key: 'netProfit',
@@ -238,6 +259,7 @@ function buildSummary(
       captionText: shareAndDeltaCaption(netProfit),
       captionTone: effectTone(netProfit?.effect),
       valueNegative: (netProfit?.amount ?? 0) < 0,
+      badge,
     },
   ]
 }
@@ -291,8 +313,10 @@ export function buildPnlStatementView(
     }
   }
 
+  const incomplete: boolean = overview.coverage != null && !overview.coverage.isComplete
+
   const rows: PnlStatementDisplayRow[] = overview.statement.rows.map((row: PnlStatementRow) =>
-    buildDisplayRow(row, overview, currency, parentKeys),
+    buildDisplayRow(row, overview, currency, parentKeys, incomplete),
   )
   const rowsByKey = new Map<string, PnlStatementRow>(
     overview.statement.rows.map((row: PnlStatementRow) => [row.key, row]),
@@ -300,7 +324,8 @@ export function buildPnlStatementView(
 
   return {
     rows,
-    summary: buildSummary(rowsByKey, overview, currency),
+    summary: buildSummary(rowsByKey, overview, currency, incomplete),
     dataLine: buildDataLine(overview),
+    incomplete,
   }
 }

@@ -171,7 +171,14 @@ function toggleLabel(row: PnlStatementDisplayRow): string {
                 />
               </button>
               <span class="min-w-0">
-                <span class="block">{{ row.label }}</span>
+                <span class="block">
+                  {{ row.label }}
+                  <span
+                    v-if="row.badge"
+                    class="ml-1 inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 align-middle text-[10px] font-semibold leading-none text-warning"
+                    data-slot="pnl-statement-row-badge"
+                  >{{ row.badge }}</span>
+                </span>
                 <span
                   v-if="row.note"
                   class="mt-0.5 block text-xs font-normal text-muted-foreground"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Info, RefreshCw } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
+import FinanceCoverageBanner from '@/components/finance/FinanceCoverageBanner.vue'
 import FinanceFreshness from '@/components/finance/FinanceFreshness.vue'
 import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
@@ -36,6 +37,7 @@ const {
 
 const {
   channelItems,
+  coverageView,
   freshnessView,
   comparisonRangeLabel,
   statementView,
@@ -46,6 +48,14 @@ const {
   error,
   retry,
 } = usePnlStatementData(filters, comparisonRange)
+
+function applyCoveredPeriod(): void {
+  const through: string | null | undefined = coverageView.value?.coveredThrough
+  if (!through || through < currentRange.value.from) {
+    return
+  }
+  setCustomRange({ from: currentRange.value.from, to: through })
+}
 </script>
 
 <template>
@@ -116,6 +126,12 @@ const {
           Обновить
         </Button>
       </div>
+
+      <FinanceCoverageBanner
+        v-if="coverageView !== null && !coverageView.isComplete"
+        :coverage="coverageView"
+        @apply-covered-period="applyCoveredPeriod"
+      />
 
       <PnlStatementCard
         v-else

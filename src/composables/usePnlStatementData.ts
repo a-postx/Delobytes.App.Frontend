@@ -12,8 +12,8 @@ import type {
   PnlFeedFreshnessResponse,
   PnlOverviewResponse,
 } from '@/types/finance'
-import { buildFreshnessView } from '@/components/finance/overview/overviewModel'
-import type { FreshnessView } from '@/components/finance/overview/overviewModel'
+import { buildCoverageView, buildFreshnessView } from '@/components/finance/overview/overviewModel'
+import type { CoverageView, FreshnessView } from '@/components/finance/overview/overviewModel'
 import { buildPnlStatementView } from '@/components/finance/pnl/pnlStatementModel'
 import type { PnlStatementViewModel } from '@/components/finance/pnl/pnlStatementModel'
 import type { FinanceFilters } from '@/composables/useFinanceFilters'
@@ -96,8 +96,17 @@ export function usePnlStatementData(
       ),
   )
 
+  const coverageView: ComputedRef<CoverageView | null> = computed<CoverageView | null>(() =>
+    buildCoverageView(overviewData.value?.coverage, channelMap.value),
+  )
+
   const freshnessView: ComputedRef<FreshnessView> = computed<FreshnessView>(() =>
-    buildFreshnessView(freshness.data.value, channelMap.value, timeZone.value),
+    buildFreshnessView(
+      freshness.data.value,
+      channelMap.value,
+      timeZone.value,
+      coverageView.value?.dataThroughLabel ?? '',
+    ),
   )
 
   const comparisonRangeLabel: ComputedRef<string> = computed<string>(() =>
@@ -137,6 +146,7 @@ export function usePnlStatementData(
   return {
     currency,
     channelItems,
+    coverageView,
     freshnessView,
     comparisonRangeLabel,
     statementView,

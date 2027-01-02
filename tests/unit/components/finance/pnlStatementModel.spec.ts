@@ -374,4 +374,38 @@ describe('buildPnlStatementView', () => {
     expect(view?.summary[2].captionText).toBe('30,0% выручки')
     expect(view?.summary[3].captionTone).toBe('neutral')
   })
+
+  it('marks the summary and the key rows incomplete when the period misses a report', () => {
+    const overview = makeOverview({
+      coverage: {
+        from: '2026-08-01',
+        to: '2026-08-31',
+        periodDays: 31,
+        uncoveredDays: 3,
+        isComplete: false,
+        coveredThrough: '2026-08-28',
+        channels: [{ channelId: 'wb', coveredThrough: '2026-08-28' }],
+        days: [
+          { date: '2026-08-29', channelIds: ['wb'] },
+          { date: '2026-08-30', channelIds: ['wb'] },
+          { date: '2026-08-31', channelIds: ['wb'] },
+        ],
+      },
+    })
+    const view = buildPnlStatementView(overview, 'RUB')
+
+    expect(view?.incomplete).toBe(true)
+    expect(view?.summary.every((item) => item.badge === 'неполно')).toBe(true)
+    expect(view?.rows.find((item) => item.key === 'revenue')?.badge).toBe('неполно')
+    expect(view?.rows.find((item) => item.key === 'netProfit')?.badge).toBe('неполно')
+    expect(view?.rows.find((item) => item.key === 'commission')?.badge).toBeNull()
+  })
+
+  it('marks nothing incomplete when the period is fully covered', () => {
+    const view = buildPnlStatementView(makeOverview(), 'RUB')
+
+    expect(view?.incomplete).toBe(false)
+    expect(view?.summary.every((item) => item.badge === null)).toBe(true)
+    expect(view?.rows.every((item) => item.badge === null)).toBe(true)
+  })
 })

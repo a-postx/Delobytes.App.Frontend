@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { VisAxis, VisStackedBar, VisTooltip, VisXYContainer } from '@unovis/vue'
+import { FillPatternType } from '@unovis/ts'
 import { useElementSize } from '@vueuse/core'
 import DashboardWidget from '@/components/dashboard/DashboardWidget.vue'
 import { ChartContainer, ChartCrosshair, ChartTooltipContent, componentToString } from '@/components/ui/chart'
@@ -42,7 +43,10 @@ const SERIES_COLORS: string[] = [
   'hsl(var(--foreground) / 0.34)',
   'hsl(var(--chart-3) / 0.55)',
   'hsl(var(--primary) / 0.45)',
+  'hsl(var(--warning) / 0.65)',
 ]
+
+const COVERAGE_SERIES_INDEX = 4
 
 const chartConfig: ChartConfig = {
   margin: { label: 'Маржа', color: SERIES_COLORS[0] },
@@ -55,7 +59,18 @@ const yMargin = (point: DynamicsPoint): number => point.margin ?? 0
 const yCost = (point: DynamicsPoint): number => point.cost
 const yNoCost = (point: DynamicsPoint): number => point.noCost
 const yDeductions = (point: DynamicsPoint): number => point.deductions
+const yCoverage = (point: DynamicsPoint): number => point.coverageMark
 const xIndex = (point: DynamicsPoint): number => point.idx
+
+function coveragePattern(point: DynamicsPoint, index: number): FillPatternType | undefined {
+  return index === COVERAGE_SERIES_INDEX && point.coverageMark > 0 && point.uncovered
+    ? FillPatternType.StripesDiagonal
+    : undefined
+}
+
+const hasUncovered: ComputedRef<boolean> = computed<boolean>(() =>
+  props.points.some((point: DynamicsPoint) => point.uncovered),
+)
 
 const accessibleSteps: ComputedRef<Record<FinanceGranularity, boolean>> = computed(
   () => ({
@@ -125,6 +140,14 @@ function tooltipTemplate(point: unknown): string {
     })
   }
 
+  if (data.uncovered && data.coverageMark > 0) {
+    items.push({
+      key: 'coverage',
+      label: 'неполные данные',
+      value: formatMoney(data.coverageMark, props.currency),
+    })
+  }
+
   return componentToString(ChartTooltipContent, { title, items })
 }
 </script>
@@ -172,6 +195,17 @@ function tooltipTemplate(point: unknown): string {
           />
           {{ entry.label }}
         </span>
+        <span
+          v-if="hasUncovered"
+          class="inline-flex items-center gap-1.5 whitespace-nowrap"
+          data-slot="dynamics-uncovered-legend"
+        >
+          <span
+            class="size-2 rounded-sm border border-warning/50"
+            :style="{ background: 'repeating-linear-gradient(135deg, hsl(var(--warning) / 0.65) 0 1px, transparent 1px 3px)' }"
+          />
+          неполные данные
+        </span>
       </div>
 
       <div
@@ -192,8 +226,9 @@ function tooltipTemplate(point: unknown): string {
             <VisStackedBar
               :data="props.points"
               :x="xIndex"
-              :y="[yMargin, yCost, yNoCost, yDeductions]"
+              :y="[yMargin, yCost, yNoCost, yDeductions, yCoverage]"
               :color="SERIES_COLORS"
+              :pattern="coveragePattern"
               :bar-padding="0.25"
               :rounded-corners="2"
             />

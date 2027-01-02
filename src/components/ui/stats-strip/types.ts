@@ -19,4 +19,6 @@ export interface StatsStripItem {
   caption?: string
   delta?: StatsDelta
   tone?: StatsTone
+  /** Short mark of the label, e.g. `неполно` when the period misses a channel's data. */
+  badge?: string
 }

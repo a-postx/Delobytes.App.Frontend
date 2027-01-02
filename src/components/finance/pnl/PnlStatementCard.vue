@@ -55,11 +55,11 @@ const statementLabel: ComputedRef<string> = computed<string>(
 </script>
 
 <template>
-  <Card
-    class="overflow-hidden"
+  <div
+    class="flex flex-col gap-4"
     data-slot="pnl-statement-card"
   >
-    <div
+    <Card
       v-if="props.error"
       class="p-4"
     >
@@ -70,42 +70,49 @@ const statementLabel: ComputedRef<string> = computed<string>(
         retry-label="Повторить"
         @retry="emit('retry')"
       />
-    </div>
+    </Card>
 
     <div
       v-else-if="props.loading"
-      class="flex flex-col gap-4 p-5"
+      class="flex flex-col gap-4"
       data-slot="pnl-statement-skeleton"
     >
       <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Skeleton
           v-for="index in 4"
           :key="index"
-          class="h-16 w-full"
+          class="h-20 w-full rounded-xl"
         />
       </div>
-      <Skeleton class="h-8 w-full" />
-      <Skeleton
-        v-for="index in 6"
-        :key="index"
-        class="h-7 w-full"
-      />
+      <Card class="p-5">
+        <Skeleton class="h-8 w-full" />
+        <Skeleton
+          v-for="index in 6"
+          :key="index"
+          class="mt-4 h-7 w-full"
+        />
+      </Card>
     </div>
 
     <template v-else-if="props.model">
       <dl
-        class="grid grid-cols-2 gap-px border-b border-border bg-border sm:grid-cols-4"
+        class="grid grid-cols-2 gap-3 sm:grid-cols-4"
         aria-label="Ключевые показатели периода"
         data-slot="pnl-statement-summary"
       >
-        <div
+        <Card
           v-for="item in props.model.summary"
           :key="item.key"
-          class="min-w-0 bg-card px-4 py-3"
+          class="min-w-0 px-4 py-3"
           data-slot="pnl-statement-summary-cell"
         >
-          <dt class="text-xs text-muted-foreground">
-            {{ item.label }}
+          <dt class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+            <span>{{ item.label }}</span>
+            <span
+              v-if="item.badge"
+              class="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning"
+              data-slot="pnl-statement-badge"
+            >{{ item.badge }}</span>
           </dt>
           <dd :class="valueClass(item)">
             {{ item.valueText }}
@@ -116,39 +123,44 @@ const statementLabel: ComputedRef<string> = computed<string>(
           >
             {{ item.captionText }}
           </dd>
-        </div>
+        </Card>
       </dl>
 
-      <PnlStatementTable
-        :rows="props.model.rows"
-        :period-label="props.periodLabel"
-        :previous-label="props.previousLabel"
-        :label="statementLabel"
-      />
-
-      <div
-        class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border px-4 py-2.5 text-xs text-muted-foreground"
-        data-slot="pnl-statement-data-line"
+      <Card
+        class="overflow-hidden"
+        data-slot="pnl-statement-table-card"
       >
-        <span
-          v-for="item in props.model.dataLine"
-          :key="item.key"
-          :class="['inline-flex items-center gap-1.5', dataLineClass(item)]"
-          :data-slot="`pnl-statement-${item.key}`"
+        <PnlStatementTable
+          :rows="props.model.rows"
+          :period-label="props.periodLabel"
+          :previous-label="props.previousLabel"
+          :label="statementLabel"
+        />
+
+        <div
+          class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-border px-4 py-2.5 text-xs text-muted-foreground"
+          data-slot="pnl-statement-data-line"
         >
-          <Check
-            v-if="item.ok"
-            class="size-3.5 shrink-0"
-            aria-hidden="true"
-          />
-          <AlertTriangle
-            v-else
-            class="size-3.5 shrink-0"
-            aria-hidden="true"
-          />
-          {{ item.text }}
-        </span>
-      </div>
+          <span
+            v-for="item in props.model.dataLine"
+            :key="item.key"
+            :class="['inline-flex items-center gap-1.5', dataLineClass(item)]"
+            :data-slot="`pnl-statement-${item.key}`"
+          >
+            <Check
+              v-if="item.ok"
+              class="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <AlertTriangle
+              v-else
+              class="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            {{ item.text }}
+          </span>
+        </div>
+      </Card>
     </template>
-  </Card>
+  </div>
 </template>

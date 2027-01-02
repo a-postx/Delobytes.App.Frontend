@@ -1,4 +1,5 @@
 ﻿import type {
+  PnlCoverageResponse,
   PnlCurrencyExclusion,
   PnlFeedChannelFreshness,
   PnlFeedFreshnessResponse,
@@ -21,7 +22,7 @@ import type { BreakdownSegment } from '@/components/ui/breakdown-bar'
 import type { RankListItem } from '@/components/ui/rank-list'
 import type { StatsDelta, StatsStripItem } from '@/components/ui/stats-strip'
 import type { ChannelBadgeVariant } from '@/utils/channelBadges'
-import { channelDisplay } from '@/utils/channelBadges'
+import { channelDisplay, normalizeChannel } from '@/utils/channelBadges'
 import type { FinanceGranularity, FinanceRange } from '@/utils/financePeriod'
 import { rangeLengthInDays } from '@/utils/financePeriod'
 import {
@@ -121,6 +122,8 @@ function formatKpiValue(value: number | null | undefined, fractionDigits = 0): s
 export function mapKpis(overview: PnlOverviewResponse | null, currency: string): StatsStripItem[] {
   const symbol: string = currencySymbol(currency)
   const empty: boolean = overview === null || overview.totals === null
+  const coverageIncomplete: boolean = overview?.coverage != null && !overview.coverage.isComplete
+  const badge: string | undefined = coverageIncomplete && !empty ? 'неполно' : undefined
   const kpis: PnlOverviewKpi[] = overview?.kpis ?? []
 
   function find(key: PnlOverviewKpiKey): PnlOverviewKpi | undefined {
@@ -152,7 +155,8 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       label: 'Выручка',
       value: empty ? '—' : formatKpiValue(revenueValue),
       unit: empty ? undefined : symbol,
-      delta: deltaOf(revenue?.deltaPercent, 'percent'),
+      delta: coverageIncomplete ? undefined : deltaOf(revenue?.deltaPercent, 'percent'),
+      badge,
     },
     {
       key: 'netRevenue',
@@ -160,6 +164,7 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       value: empty ? '—' : formatKpiValue(netValue),
       unit: empty ? undefined : symbol,
       caption: netCaption,
+      badge,
     },
     {
       key: 'sold',
@@ -167,14 +172,16 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       value: empty ? '—' : formatKpiValue(sold?.value ?? 0),
       unit: empty ? undefined : 'шт',
       caption: empty ? undefined : `заказов ${formatNumber(overview?.totals?.quantityOrdered ?? 0)}`,
-      delta: deltaOf(sold?.deltaPercent, 'percent'),
+      delta: coverageIncomplete ? undefined : deltaOf(sold?.deltaPercent, 'percent'),
+      badge,
     },
     {
       key: 'averageCheck',
       label: 'Средний чек',
       value: empty ? '—' : formatKpiValue(averageCheck?.value),
       unit: empty ? undefined : symbol,
-      delta: deltaOf(averageCheck?.deltaPercent, 'percent'),
+      delta: coverageIncomplete ? undefined : deltaOf(averageCheck?.deltaPercent, 'percent'),
+      badge,
     },
     {
       key: 'buyout',
@@ -182,7 +189,8 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       value: empty ? '—' : formatKpiValue(buyoutValue, 1),
       unit: empty ? undefined : '%',
       caption: buyoutCaption,
-      delta: deltaOf(buyout?.deltaPoints, 'points'),
+      delta: coverageIncomplete ? undefined : deltaOf(buyout?.deltaPoints, 'points'),
+      badge,
     },
   ]
 }
@@ -1158,6 +1166,15 @@ export interface DynamicsPoint {
   label: string
   fullLabel: string
   partialNote: string
+  /** The bucket contains days whose channel reports have not arrived yet. */
+  uncovered: boolean
+  /**
+   * Height of the hatched marker above the bar: the difference between the average revenue of
+   * the covered periods of the same step and this bucket, so the marker marks the expected level
+   * instead of the chart maximum.
+   */
+  coverageMark: number
+  coverageNote: string
 }
 
 export interface DynamicsTableRow {
@@ -1224,20 +1241,22 @@ export function buildDynamicsSeries(
   rows: PnlSummaryRow[],
   range: FinanceRange,
   step: FinanceGranularity,
+  uncoveredDates: string[] = [],
 ): DynamicsPoint[] {
   const ordered: PnlSummaryRow[] = [...rows].sort((left: PnlSummaryRow, right: PnlSummaryRow) =>
     left.periodStart.localeCompare(right.periodStart),
   )
+  const uncovered: Set<string> = new Set(uncoveredDates)
 
   let previousMonth: number | null = null
-
-  return ordered.map((row: PnlSummaryRow, idx: number) => {
+  const points: DynamicsPoint[] = ordered.map((row: PnlSummaryRow, idx: number) => {
     const clipped: FinanceRange = clippedRange(row, range)
     const start: IsoParts = splitIso(clipped.from)
     const revenue: number = row.revenueAmount ?? 0
     const isPartial: boolean =
       row.isPartial || clipped.from !== row.periodStart || clipped.to !== row.periodEnd
     const days: number = Math.max(0, rangeLengthInDays(clipped.from, clipped.to))
+    const hasUncovered: boolean = clippedDates(clipped).some((iso: string) => uncovered.has(iso))
 
     const point: DynamicsPoint = {
       idx,
@@ -1258,11 +1277,42 @@ export function buildDynamicsSeries(
           : isPartial && step === 'Month'
             ? 'неполный месяц'
             : '',
+      uncovered: hasUncovered,
+      coverageMark: 0,
+      coverageNote: hasUncovered ? 'данные неполные' : '',
     }
 
     previousMonth = start.month
     return point
   })
+
+  const covered: DynamicsPoint[] = points.filter((point: DynamicsPoint) => !point.uncovered && point.revenue > 0)
+
+  if (covered.length > 0) {
+    const average: number = covered.reduce(
+      (sum: number, point: DynamicsPoint) => sum + point.revenue,
+      0,
+    ) / covered.length
+
+    for (const point of points) {
+      if (point.uncovered) {
+        point.coverageMark = Math.max(0, average - point.revenue)
+      }
+    }
+  }
+
+  return points
+}
+
+function clippedDates(range: FinanceRange): string[] {
+  const dates: string[] = []
+  const end: number = Date.parse(`${range.to}T00:00:00Z`)
+
+  for (let time = Date.parse(`${range.from}T00:00:00Z`); time <= end; time += 86_400_000) {
+    dates.push(new Date(time).toISOString().slice(0, 10))
+  }
+
+  return dates
 }
 
 export function buildDynamicsTable(points: DynamicsPoint[], currency: string): DynamicsTableRow[] {
@@ -1287,6 +1337,7 @@ export interface FreshnessView {
   asOf: string
   updatedLabel: string
   channels: FreshnessChannelView[]
+  dataThroughLabel: string
 }
 
 function daysBetweenInstants(from: string, to: string): number {
@@ -1301,6 +1352,7 @@ export function buildFreshnessView(
   freshness: PnlFeedFreshnessResponse | null,
   names: Map<string, { name: string; code: string | null }>,
   timeZone: string,
+  dataThroughLabel = '',
 ): FreshnessView {
   const channels: PnlFeedChannelFreshness[] = freshness?.channels ?? []
   const sorted: PnlFeedChannelFreshness[] = [...channels].sort((left, right) =>
@@ -1337,6 +1389,175 @@ export function buildFreshnessView(
     asOf: freshness?.asOf ?? '',
     updatedLabel: latest ? formatTenantDateTime(latest.lastBatchAt, timeZone) : '',
     channels: views,
+    dataThroughLabel,
+  }
+}
+
+export interface CoverageView {
+  isComplete: boolean
+  periodDays: number
+  uncoveredDays: number
+  uncoveredPercent: number
+  coveredThrough: string | null
+  coveredThroughLabel: string
+  title: string
+  sentences: string[]
+  uncoveredDates: string[]
+  dataThroughLabel: string
+}
+
+function isoDayNumber(iso: string): number {
+  const parts: IsoParts = splitIso(iso)
+  return Math.floor(Date.UTC(parts.year, parts.month - 1, parts.day) / 86_400_000)
+}
+
+function formatDayMonth(iso: string): string {
+  const parts: IsoParts = splitIso(iso)
+  return `${parts.day} ${MONTHS_SHORT[parts.month - 1]}`
+}
+
+/** `29–31 декабря`, `29 декабря` or `29 декабря – 2 января` from a sorted list of dates. */
+function formatDayRangesRu(dates: string[]): string {
+  const sorted: string[] = [...new Set(dates)].sort()
+
+  if (sorted.length === 0) {
+    return ''
+  }
+
+  const runs: string[][] = []
+  let current: string[] = [sorted[0]]
+
+  for (let index = 1; index < sorted.length; index++) {
+    if (isoDayNumber(sorted[index]) === isoDayNumber(sorted[index - 1]) + 1) {
+      current.push(sorted[index])
+    } else {
+      runs.push(current)
+      current = [sorted[index]]
+    }
+  }
+
+  runs.push(current)
+
+  return runs
+    .map((run: string[]) => {
+      const start: IsoParts = splitIso(run[0])
+      const end: IsoParts = splitIso(run[run.length - 1])
+
+      if (run.length === 1) {
+        return `${start.day} ${MONTHS_GENITIVE[start.month - 1]}`
+      }
+
+      if (start.month === end.month && start.year === end.year) {
+        return `${start.day}–${end.day} ${MONTHS_GENITIVE[end.month - 1]}`
+      }
+
+      return `${start.day} ${MONTHS_GENITIVE[start.month - 1]} – ${end.day} ${MONTHS_GENITIVE[end.month - 1]}`
+    })
+    .join(', ')
+}
+
+function formatShortRangeRu(from: string, to: string): string {
+  const start: IsoParts = splitIso(from)
+  const end: IsoParts = splitIso(to)
+
+  if (from === to) {
+    return formatDayMonth(to)
+  }
+
+  if (start.month === end.month && start.year === end.year) {
+    return `${start.day} – ${end.day} ${MONTHS_SHORT[end.month - 1]}`
+  }
+
+  return `${start.day} ${MONTHS_SHORT[start.month - 1]} – ${end.day} ${MONTHS_SHORT[end.month - 1]}`
+}
+
+function coverageCadence(code: string | null): string {
+  const normalized: string | null = normalizeChannel(code)
+
+  if (normalized === 'wildberries') {
+    return 'раз в неделю'
+  }
+
+  if (normalized === 'ozon') {
+    return 'каждый день'
+  }
+
+  return 'не каждый день'
+}
+
+/**
+ * Completeness of the period: only the channels whose reports have not arrived yet are named,
+ * so the banner and the chart warn about a gap without listing the channels already accounted for.
+ * The backend does the math: the service only phrases it.
+ */
+export function buildCoverageView(
+  coverage: PnlCoverageResponse | null | undefined,
+  names: Map<string, { name: string; code: string | null }>,
+): CoverageView | null {
+  if (!coverage || coverage.periodDays <= 0) {
+    return null
+  }
+
+  const uncoveredDates: string[] = coverage.days.map(day => day.date)
+
+  const channels: Array<{ channelId: string; dates: string[] }> = []
+  for (const day of coverage.days) {
+    for (const channelId of day.channelIds) {
+      let entry = channels.find(item => item.channelId === channelId)
+      if (!entry) {
+        entry = { channelId, dates: [] }
+        channels.push(entry)
+      }
+      entry.dates.push(day.date)
+    }
+  }
+
+  const gaps = channels.map(entry => {
+    const known = names.get(entry.channelId)
+    return {
+      channelId: entry.channelId,
+      name: known?.name ?? `Канал ${entry.channelId.slice(0, 8)}`,
+      code: known?.code ?? null,
+      dates: entry.dates.sort(),
+    }
+  })
+
+  const datesLabel: string = formatDayRangesRu(uncoveredDates)
+  const namesLabel: string = gaps.map(gap => gap.name).join(' и ')
+  const sentences: string[] = gaps.map(gap => {
+    const days: number = gap.dates.length
+    const percent: number = Math.round((days / coverage.periodDays) * 100)
+    const dayWord: string = pluralRu(days, ['день', 'дня', 'дней'])
+    const verb: string = days === 1 ? 'не покрыт' : 'не покрыты'
+    return `${gap.name} отдаёт финансовый отчёт ${coverageCadence(gap.code)}. ${days} ${dayWord} из ${coverage.periodDays} (${percent}% периода) ${verb} его данными. Выручка и прибыль вырастут после загрузки отчёта.`
+  })
+
+  const dataThrough: string[] = coverage.channels
+    .map(channel => {
+      const known = names.get(channel.channelId)
+      const name: string = known?.name ?? `Канал ${channel.channelId.slice(0, 8)}`
+      return { name, label: `${name} — по ${formatDayMonth(channel.coveredThrough)}` }
+    })
+    .sort((left, right) => left.name.localeCompare(right.name))
+    .map(item => item.label)
+
+  return {
+    isComplete: coverage.isComplete,
+    periodDays: coverage.periodDays,
+    uncoveredDays: coverage.uncoveredDays,
+    uncoveredPercent: Math.round((coverage.uncoveredDays / coverage.periodDays) * 100),
+    coveredThrough: coverage.coveredThrough,
+    coveredThroughLabel:
+      coverage.coveredThrough === null
+        ? ''
+        : formatShortRangeRu(coverage.from, coverage.coveredThrough),
+    title:
+      gaps.length === 0
+        ? ''
+        : `Итоги за период неполные: нет отчёта ${namesLabel} за ${datesLabel}`,
+    sentences,
+    uncoveredDates,
+    dataThroughLabel: dataThrough.join(', '),
   }
 }
 

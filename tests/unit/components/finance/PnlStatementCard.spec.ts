@@ -121,6 +121,21 @@ describe('PnlStatementCard', () => {
     expect(wrapper.find('[data-slot="pnl-statement-coverage"]').classes()).toContain('text-success')
   })
 
+  it('keeps the KPI cards separate from the statement table', () => {
+    const wrapper = mountCard()
+    const summary = wrapper.find('[data-slot="pnl-statement-summary"]')
+    const cells = summary.findAll('[data-slot="pnl-statement-summary-cell"]')
+    const tableCard = wrapper.find('[data-slot="pnl-statement-table-card"]')
+
+    expect(cells).toHaveLength(2)
+    expect(cells.every((cell) => cell.classes().includes('rounded-xl'))).toBe(true)
+    expect(summary.classes()).toContain('gap-3')
+    expect(summary.find('[data-slot="pnl-statement-table"]').exists()).toBe(false)
+    expect(tableCard.find('[data-slot="pnl-statement-table"]').exists()).toBe(true)
+    expect(tableCard.find('[data-slot="pnl-statement-summary"]').exists()).toBe(false)
+    expect(tableCard.find('[data-slot="pnl-statement-data-line"]').exists()).toBe(true)
+  })
+
   it('colours the change by its effect on profit', () => {
     const base = makeModel()
     const wrapper = mountCard({

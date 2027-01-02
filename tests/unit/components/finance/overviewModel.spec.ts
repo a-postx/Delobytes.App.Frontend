@@ -11,6 +11,7 @@ import type {
 } from '@/types/finance'
 import type { PnlStatementRow } from '@/components/finance/types'
 import {
+  buildCoverageView,
   buildDynamicsSeries,
   buildDynamicsTable,
   buildMarginBreakdowns,
@@ -567,6 +568,77 @@ describe('mapKpis', () => {
 
     expect(empty.every((item: StatsStripItem) => item.value === '—')).toBe(true)
   })
+
+  it('marks every metric incomplete and hides its delta when the period misses reports', () => {
+    const incomplete: PnlOverviewResponse = makeOverview({
+      kpis: [
+        { key: 'Revenue', value: 110, previousValue: 100, deltaPercent: 10, deltaPoints: null },
+      ],
+      coverage: {
+        from: '2025-12-01',
+        to: '2025-12-31',
+        periodDays: 31,
+        uncoveredDays: 3,
+        isComplete: false,
+        coveredThrough: '2025-12-28',
+        channels: [{ channelId: 'wb', coveredThrough: '2025-12-28' }],
+        days: [
+          { date: '2025-12-29', channelIds: ['wb'] },
+          { date: '2025-12-30', channelIds: ['wb'] },
+          { date: '2025-12-31', channelIds: ['wb'] },
+        ],
+      },
+    })
+
+    const metrics: StatsStripItem[] = mapKpis(incomplete, 'RUB')
+
+    expect(metrics.every((item: StatsStripItem) => item.badge === 'неполно')).toBe(true)
+    expect(metrics.find((item: StatsStripItem) => item.key === 'revenue')?.delta).toBeUndefined()
+  })
+})
+
+describe('buildCoverageView', () => {
+  const names = new Map<string, { name: string; code: string | null }>([
+    ['wb', { name: 'Wildberries', code: 'wildberries' }],
+    ['oz', { name: 'Ozon', code: 'ozon' }],
+  ])
+
+  it('names only the channels that have not delivered data and their uncovered days', () => {
+    const view = buildCoverageView(
+      {
+        from: '2026-12-01',
+        to: '2026-12-31',
+        periodDays: 31,
+        uncoveredDays: 3,
+        isComplete: false,
+        coveredThrough: '2026-12-28',
+        channels: [
+          { channelId: 'oz', coveredThrough: '2027-01-01' },
+          { channelId: 'wb', coveredThrough: '2026-12-28' },
+        ],
+        days: [
+          { date: '2026-12-29', channelIds: ['wb'] },
+          { date: '2026-12-30', channelIds: ['wb'] },
+          { date: '2026-12-31', channelIds: ['wb'] },
+        ],
+      },
+      names,
+    )
+
+    expect(view?.isComplete).toBe(false)
+    expect(view?.title).toBe('Итоги за период неполные: нет отчёта Wildberries за 29–31 декабря')
+    expect(view?.sentences).toEqual([
+      'Wildberries отдаёт финансовый отчёт раз в неделю. 3 дня из 31 (10% периода) не покрыты его данными. Выручка и прибыль вырастут после загрузки отчёта.',
+    ])
+    expect(view?.sentences.join(' ')).not.toContain('Ozon')
+    expect(view?.coveredThroughLabel).toBe('1 – 28 дек')
+    expect(view?.dataThroughLabel).toBe('Ozon — по 1 янв, Wildberries — по 28 дек')
+    expect(view?.uncoveredDates).toEqual(['2026-12-29', '2026-12-30', '2026-12-31'])
+  })
+
+  it('returns null without coverage data', () => {
+    expect(buildCoverageView(null, names)).toBeNull()
+  })
 })
 
 describe('buildMarginBreakdowns', () => {
@@ -729,5 +801,21 @@ describe('buildDynamicsSeries', () => {
     expect(points[0].label).toBe('дек 2025')
     expect(points[0].fullLabel).toBe('декабрь 2025')
     expect(buildDynamicsTable(points, 'RUB')[0].margin).toBe('—')
+  })
+
+  it('marks uncovered days and lifts the mark to the average of the covered days', () => {
+    const rows: PnlSummaryRow[] = [
+      makeRow({ periodStart: '2025-12-01', periodEnd: '2025-12-01', revenueAmount: 100_000 }),
+      makeRow({ periodStart: '2025-12-02', periodEnd: '2025-12-02', revenueAmount: 300_000 }),
+      makeRow({ periodStart: '2025-12-03', periodEnd: '2025-12-03', revenueAmount: 40_000 }),
+    ]
+
+    const points = buildDynamicsSeries(rows, range, 'Day', ['2025-12-03'])
+
+    expect(points[0].uncovered).toBe(false)
+    expect(points[0].coverageMark).toBe(0)
+    expect(points[2].uncovered).toBe(true)
+    expect(points[2].coverageMark).toBe(160_000)
+    expect(points[2].coverageNote).toBe('данные неполные')
   })
 })
