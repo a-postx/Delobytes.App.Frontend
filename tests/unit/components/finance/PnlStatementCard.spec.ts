@@ -19,6 +19,7 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         previousAmountText: '2 841 200 ₽',
         deltaText: '+266 635 ₽',
         deltaPercentText: '+9,4%',
+        effect: 'Favourable',
         isNegative: false,
         hasChildren: true,
       },
@@ -33,6 +34,7 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         previousAmountText: '+1 598 400 ₽',
         deltaText: '+148 430 ₽',
         deltaPercentText: '+9,3%',
+        effect: 'Favourable',
         isNegative: false,
         hasChildren: false,
       },
@@ -47,6 +49,7 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         previousAmountText: '2 198 800 ₽',
         deltaText: '+217 264 ₽',
         deltaPercentText: '+9,9%',
+        effect: 'Favourable',
         isNegative: false,
         hasChildren: false,
       },
@@ -61,6 +64,7 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         previousAmountText: '227 628 ₽',
         deltaText: '+45 216 ₽',
         deltaPercentText: '+19,9%',
+        effect: 'Favourable',
         isNegative: false,
         hasChildren: false,
       },
@@ -113,7 +117,46 @@ describe('PnlStatementCard', () => {
     expect(wrapper.findAll('[data-slot="pnl-statement-row"]')).toHaveLength(4)
     expect(plain(wrapper.text())).toContain('3 107 835 ₽')
     expect(wrapper.text()).toContain('Себестоимость известна для 100% выручки')
+    expect(wrapper.text()).not.toContain('Изменение — по значению строки')
     expect(wrapper.find('[data-slot="pnl-statement-coverage"]').classes()).toContain('text-success')
+  })
+
+  it('colours the change by its effect on profit', () => {
+    const base = makeModel()
+    const wrapper = mountCard({
+      model: makeModel({
+        rows: [
+          ...base.rows,
+          {
+            key: 'commission',
+            kind: 'Detail',
+            parentKey: 'revenue',
+            label: 'Комиссия маркетплейса',
+            note: null,
+            amountText: '−320 ₽',
+            shareText: '−20,0%',
+            previousAmountText: '−180 ₽',
+            deltaText: '+140 ₽',
+            deltaPercentText: '+77,8%',
+            effect: 'Unfavourable',
+            isNegative: false,
+            hasChildren: false,
+          },
+        ],
+      }),
+    })
+    const deltas = wrapper.findAll('[data-slot="pnl-statement-delta"]')
+
+    expect(
+      deltas.some(
+        (cell) => cell.text().includes('+266 635 ₽') && cell.classes().includes('text-success'),
+      ),
+    ).toBe(true)
+    expect(
+      deltas.some(
+        (cell) => cell.text().includes('+140 ₽') && cell.classes().includes('text-destructive'),
+      ),
+    ).toBe(true)
   })
 
   it('collapses and expands the detail rows of a group', async () => {

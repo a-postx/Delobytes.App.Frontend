@@ -5,6 +5,7 @@ import {
   formatPercentagePoints,
   formatPercent,
   formatRangeLabel,
+  formatShortRangeLabel,
   formatSignedMoney,
   formatTenantDateTime,
   formatTenantShortDateTime,
@@ -69,6 +70,16 @@ describe('range label', () => {
   it('formats one month and a range across years', () => {
     expect(formatRangeLabel('2025-12-01', '2025-12-31')).toBe('1 – 31 дек 2025')
     expect(formatRangeLabel('2025-12-29', '2026-01-04')).toBe('29 дек 2025 – 4 янв 2026')
+  })
+
+  it('names a whole calendar month in the short comparison label', () => {
+    expect(formatShortRangeLabel('2026-10-01', '2026-10-31')).toBe('октябрь 2026')
+    expect(formatShortRangeLabel('2024-02-01', '2024-02-29')).toBe('февраль 2024')
+  })
+
+  it('falls back to the range label for a partial month or several months', () => {
+    expect(formatShortRangeLabel('2026-10-01', '2026-10-15')).toBe('1 – 15 окт 2026')
+    expect(formatShortRangeLabel('2026-09-01', '2026-10-31')).toBe('1 сен – 31 окт 2026')
   })
 })
 

@@ -132,6 +132,7 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
           previousAmount: 2841200,
           deltaAmount: 266635,
           deltaPercent: 9.4,
+          effect: 'Favourable',
         },
         {
           key: 'commission',
@@ -141,8 +142,9 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
           amount: -2088473,
           shareOfRevenue: -67.2,
           previousAmount: -1917800,
-          deltaAmount: -170673,
-          deltaPercent: -8.9,
+          deltaAmount: 170673,
+          deltaPercent: 8.9,
+          effect: 'Unfavourable',
         },
         {
           key: 'netRevenue',
@@ -154,6 +156,7 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
           previousAmount: 2198800,
           deltaAmount: 217264,
           deltaPercent: 9.9,
+          effect: 'Favourable',
         },
         {
           key: 'productionCost',
@@ -163,8 +166,9 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
           amount: -1420000,
           shareOfRevenue: -45.7,
           previousAmount: -1302500,
-          deltaAmount: -117500,
-          deltaPercent: -9,
+          deltaAmount: 117500,
+          deltaPercent: 9,
+          effect: 'Unfavourable',
         },
         {
           key: 'margin',
@@ -176,6 +180,7 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
           previousAmount: 896300,
           deltaAmount: 99764,
           deltaPercent: 11.1,
+          effect: 'Favourable',
         },
         {
           key: 'opex',
@@ -185,8 +190,9 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
           amount: -536750,
           shareOfRevenue: -17.3,
           previousAmount: -498200,
-          deltaAmount: -38550,
-          deltaPercent: -7.7,
+          deltaAmount: 38550,
+          deltaPercent: 7.7,
+          effect: 'Unfavourable',
         },
         {
           key: 'netProfit',
@@ -198,6 +204,7 @@ function overview(overrides: Partial<PnlOverviewResponse> = {}): PnlOverviewResp
           previousAmount: 227628,
           deltaAmount: 45216,
           deltaPercent: 19.9,
+          effect: 'Favourable',
         },
       ],
     },
@@ -273,14 +280,50 @@ describe('FinancePnlView', () => {
     expect(text).toContain('3 107 835 ₽')
     expect(text).toContain('Чистая прибыль')
     expect(text).toContain('Себестоимость продаж')
+    expect(text).toContain('Сравнение: 31 окт – 30 ноя 2025')
     expect(wrapper.findAll('[data-slot="pnl-statement-row"]')).toHaveLength(7)
 
     expect(getOverview.mock.calls[0]?.[0]).toMatchObject({
       from: '2025-12-01',
       to: '2025-12-31',
+      compareFrom: '2025-10-31',
+      compareTo: '2025-11-30',
       channelId: 'ch-1',
       completeness: 'all',
     })
+  })
+
+  it('compares with the same period of the previous year from the URL', async () => {
+    const { wrapper } = await mountView(
+      '/finance/pnl?period=custom&from=2025-12-01&to=2025-12-31&compare=year',
+    )
+    const text: string = plain(wrapper.text())
+
+    expect(getOverview.mock.calls[0]?.[0]).toMatchObject({
+      from: '2025-12-01',
+      to: '2025-12-31',
+      compareFrom: '2024-12-01',
+      compareTo: '2024-12-31',
+    })
+    expect(text).toContain('Сравнение: декабрь 2024')
+    expect(text).toContain('сравнение с 1 – 31 дек 2024')
+  })
+
+  it('passes a custom comparison range from the URL and shows its label', async () => {
+    const { wrapper } = await mountView(
+      '/finance/pnl?period=custom&from=2025-12-01&to=2025-12-31'
+      + '&compare=custom&compareFrom=2025-01-01&compareTo=2025-01-15',
+    )
+    const text: string = plain(wrapper.text())
+
+    expect(getOverview.mock.calls[0]?.[0]).toMatchObject({
+      from: '2025-12-01',
+      to: '2025-12-31',
+      compareFrom: '2025-01-01',
+      compareTo: '2025-01-15',
+    })
+    expect(text).toContain('Сравнение: 1 – 15 янв 2025')
+    expect(text).toContain('сравнение с 1 – 15 янв 2025')
   })
 
   it('shows the empty state when no finance data exists', async () => {

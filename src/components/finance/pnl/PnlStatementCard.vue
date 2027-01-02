@@ -148,9 +148,6 @@ const statementLabel: ComputedRef<string> = computed<string>(
           />
           {{ item.text }}
         </span>
-        <span class="sm:ml-auto">
-          Изменение — по значению строки: «−» у расхода означает рост расхода
-        </span>
       </div>
     </template>
   </Card>

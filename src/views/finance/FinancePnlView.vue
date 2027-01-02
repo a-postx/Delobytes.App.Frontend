@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button'
 import FinanceFreshness from '@/components/finance/FinanceFreshness.vue'
 import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
+import PnlComparisonSelect from '@/components/finance/pnl/PnlComparisonSelect.vue'
 import PnlStatementCard from '@/components/finance/pnl/PnlStatementCard.vue'
 import { useFinanceFilters } from '@/composables/useFinanceFilters'
+import { usePnlComparisonFilter } from '@/composables/usePnlComparisonFilter'
 import { usePnlStatementData } from '@/composables/usePnlStatementData'
 import { useTenantToday } from '@/composables/useTenantToday'
 
@@ -23,6 +25,16 @@ const {
 } = filters
 
 const {
+  mode: comparisonMode,
+  range: comparisonRange,
+  label: comparisonLabel,
+  previousLabel: previousPeriodLabel,
+  yearLabel: yearAgoLabel,
+  setMode: setComparisonMode,
+  setCustomRange: setComparisonRange,
+} = usePnlComparisonFilter(filters)
+
+const {
   channelItems,
   freshnessView,
   comparisonRangeLabel,
@@ -33,7 +45,7 @@ const {
   loading,
   error,
   retry,
-} = usePnlStatementData(filters)
+} = usePnlStatementData(filters, comparisonRange)
 </script>
 
 <template>
@@ -68,7 +80,20 @@ const {
         @update:preset="setPreset"
         @update:range="setCustomRange"
         @update:channel="setChannel"
-      />
+      >
+        <template #comparison>
+          <PnlComparisonSelect
+            :mode="comparisonMode"
+            :range="comparisonRange"
+            :range-label="comparisonLabel"
+            :previous-label="previousPeriodLabel"
+            :year-label="yearAgoLabel"
+            :time-zone="timeZone"
+            @update:mode="setComparisonMode"
+            @update:range="setComparisonRange"
+          />
+        </template>
+      </FinancePeriodToolbar>
 
       <div
         v-if="emptyPeriod"

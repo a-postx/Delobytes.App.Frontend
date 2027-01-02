@@ -63,6 +63,24 @@ function numberCellClass(row: PnlStatementDisplayRow): string {
   )
 }
 
+function deltaCellClass(row: PnlStatementDisplayRow): string {
+  const base: string = 'whitespace-nowrap border-b border-border/60 px-4 py-2 text-right tabular-nums'
+
+  if (row.kind === 'Result') {
+    return cn(base, 'border-b-0')
+  }
+
+  if (row.effect === 'Favourable') {
+    return cn(base, 'text-success')
+  }
+
+  if (row.effect === 'Unfavourable') {
+    return cn(base, 'text-destructive')
+  }
+
+  return cn(base, row.kind === 'Detail' && 'text-muted-foreground')
+}
+
 function toggleLabel(row: PnlStatementDisplayRow): string {
   return isCollapsed(row.key)
     ? `Развернуть раздел «${row.label}»`
@@ -172,10 +190,16 @@ function toggleLabel(row: PnlStatementDisplayRow): string {
           <td :class="numberCellClass(row)">
             {{ row.previousAmountText }}
           </td>
-          <td :class="numberCellClass(row)">
+          <td
+            :class="deltaCellClass(row)"
+            data-slot="pnl-statement-delta"
+          >
             {{ row.deltaText }}
           </td>
-          <td :class="numberCellClass(row)">
+          <td
+            :class="deltaCellClass(row)"
+            data-slot="pnl-statement-delta-pct"
+          >
             {{ row.deltaPercentText }}
           </td>
         </tr>

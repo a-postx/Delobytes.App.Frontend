@@ -207,6 +207,9 @@ export interface PnlOverviewExpenseCategory {
 /** Visual role of a P&L statement row. */
 export type PnlStatementRowKind = 'Group' | 'Detail' | 'Total' | 'Result'
 
+/** Effect of the row change on profit. */
+export type PnlStatementRowEffect = 'Neutral' | 'Favourable' | 'Unfavourable'
+
 /** One row of the management P&L statement with its share and comparison. */
 export interface PnlStatementRow {
   key: string
@@ -218,8 +221,10 @@ export interface PnlStatementRow {
   amount: number | null
   shareOfRevenue: number | null
   previousAmount: number | null
+  /** Change of the row magnitude: a growing expense reports a positive delta. */
   deltaAmount: number | null
   deltaPercent: number | null
+  effect: PnlStatementRowEffect
 }
 
 export interface PnlStatementView {

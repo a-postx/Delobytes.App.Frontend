@@ -8,6 +8,11 @@ const MONTHS_SHORT: string[] = [
   'июл', 'авг', 'сен', 'окт', 'ноя', 'дек',
 ]
 
+const MONTHS_NOMINATIVE: string[] = [
+  'январь', 'февраль', 'март', 'апрель', 'май', 'июнь',
+  'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь',
+]
+
 const currencySymbols = new Map<string, string>()
 const moneyFormatters = new Map<string, Intl.NumberFormat>()
 const numberFormatters = new Map<number, Intl.NumberFormat>()
@@ -273,6 +278,31 @@ export function formatRangeLabel(from: string, to: string): string {
   }
 
   return `${start.day} – ${end.day} ${MONTHS_SHORT[end.month - 1]} ${end.year}`
+}
+
+/**
+ * Compact period label for a comparison control: a whole calendar month reads as
+ * `сентябрь 2026`; any other range falls back to the human range label.
+ */
+export function formatShortRangeLabel(from: string, to: string): string {
+  if (!from || !to) {
+    return ''
+  }
+
+  const start: IsoParts = splitIso(from)
+  const end: IsoParts = splitIso(to)
+  const monthDays: number = new Date(Date.UTC(end.year, end.month, 0)).getUTCDate()
+
+  if (
+    start.year === end.year &&
+    start.month === end.month &&
+    start.day === 1 &&
+    end.day === monthDays
+  ) {
+    return `${MONTHS_NOMINATIVE[end.month - 1]} ${end.year}`
+  }
+
+  return formatRangeLabel(from, to)
 }
 
 const WEEKDAYS_SHORT: string[] = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб']

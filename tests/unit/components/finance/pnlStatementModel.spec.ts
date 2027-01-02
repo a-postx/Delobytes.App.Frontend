@@ -20,6 +20,7 @@ function row(overrides: Partial<PnlStatementRow> & { key: string }): PnlStatemen
     previousAmount: null,
     deltaAmount: null,
     deltaPercent: null,
+    effect: 'Neutral',
     ...overrides,
   }
 }
@@ -34,6 +35,7 @@ const STATEMENT: PnlStatementView = {
       previousAmount: 1000,
       deltaAmount: 600,
       deltaPercent: 60,
+      effect: 'Favourable',
     }),
     row({
       key: 'compensation',
@@ -50,8 +52,9 @@ const STATEMENT: PnlStatementView = {
       amount: -320,
       shareOfRevenue: -20,
       previousAmount: -180,
-      deltaAmount: -140,
-      deltaPercent: -77.8,
+      deltaAmount: 140,
+      deltaPercent: 77.8,
+      effect: 'Unfavourable',
     }),
     row({
       key: 'netRevenue',
@@ -61,14 +64,16 @@ const STATEMENT: PnlStatementView = {
       previousAmount: 800,
       deltaAmount: 440,
       deltaPercent: 55,
+      effect: 'Favourable',
     }),
     row({
       key: 'productionCost',
       amount: -700,
       shareOfRevenue: -43.8,
       previousAmount: -500,
-      deltaAmount: -200,
-      deltaPercent: -40,
+      deltaAmount: 200,
+      deltaPercent: 40,
+      effect: 'Unfavourable',
     }),
     row({
       key: 'margin',
@@ -78,6 +83,7 @@ const STATEMENT: PnlStatementView = {
       previousAmount: 300,
       deltaAmount: 240,
       deltaPercent: 80,
+      effect: 'Favourable',
     }),
     row({
       key: 'opex',
@@ -85,8 +91,9 @@ const STATEMENT: PnlStatementView = {
       amount: -160,
       shareOfRevenue: -10,
       previousAmount: -110,
-      deltaAmount: -50,
-      deltaPercent: -45.5,
+      deltaAmount: 50,
+      deltaPercent: 45.5,
+      effect: 'Unfavourable',
     }),
     row({
       key: 'opex:1',
@@ -95,8 +102,9 @@ const STATEMENT: PnlStatementView = {
       amount: -100,
       shareOfRevenue: -6.3,
       previousAmount: -80,
-      deltaAmount: -20,
-      deltaPercent: -25,
+      deltaAmount: 20,
+      deltaPercent: 25,
+      effect: 'Unfavourable',
     }),
     row({
       key: 'opex:2',
@@ -105,8 +113,9 @@ const STATEMENT: PnlStatementView = {
       amount: 0,
       shareOfRevenue: 0,
       previousAmount: -30,
-      deltaAmount: 30,
-      deltaPercent: 100,
+      deltaAmount: -30,
+      deltaPercent: -100,
+      effect: 'Favourable',
     }),
     row({
       key: 'operatingProfit',
@@ -116,14 +125,16 @@ const STATEMENT: PnlStatementView = {
       previousAmount: 190,
       deltaAmount: 190,
       deltaPercent: 100,
+      effect: 'Favourable',
     }),
     row({
       key: 'tax',
       amount: -96,
       shareOfRevenue: -6,
       previousAmount: -60,
-      deltaAmount: -36,
-      deltaPercent: -60,
+      deltaAmount: 36,
+      deltaPercent: 60,
+      effect: 'Unfavourable',
     }),
     row({
       key: 'netProfit',
@@ -133,6 +144,7 @@ const STATEMENT: PnlStatementView = {
       previousAmount: 130,
       deltaAmount: 154,
       deltaPercent: 118.5,
+      effect: 'Favourable',
     }),
   ],
 }
@@ -236,8 +248,8 @@ describe('buildPnlStatementView', () => {
     expect(plain(compensation?.amountText ?? '')).toBe('+50 ₽')
     expect(plain(compensation?.deltaPercentText ?? '')).toBe('0,0%')
     expect(plain(commission?.amountText ?? '')).toBe('−320 ₽')
-    expect(plain(commission?.deltaText ?? '')).toBe('−140 ₽')
-    expect(plain(commission?.deltaPercentText ?? '')).toBe('−77,8%')
+    expect(plain(commission?.deltaText ?? '')).toBe('+140 ₽')
+    expect(plain(commission?.deltaPercentText ?? '')).toBe('+77,8%')
     expect(plain(cost?.amountText ?? '')).toBe('−700 ₽')
   })
 
@@ -286,8 +298,11 @@ describe('buildPnlStatementView', () => {
     ])
     expect(plain(summary[0].valueText)).toBe('1 600 ₽')
     expect(plain(summary[0].captionText ?? '')).toBe('+60,0% к пред. периоду')
-    expect(plain(summary[1].captionText ?? '')).toBe('43,5% от чистой выручки')
+    expect(summary[0].captionTone).toBe('positive')
+    expect(plain(summary[1].captionText ?? '')).toBe('43,5% от чистой выручки · +80,0%')
+    expect(summary[1].captionTone).toBe('positive')
     expect(plain(summary[2].captionText ?? '')).toBe('23,8% выручки · +100,0%')
+    expect(summary[2].captionTone).toBe('positive')
     expect(plain(summary[3].captionText ?? '')).toBe('17,8% выручки · +118,5%')
     expect(summary[3].captionTone).toBe('positive')
     expect(summary[3].valueNegative).toBe(false)
@@ -298,7 +313,14 @@ describe('buildPnlStatementView', () => {
       statement: {
         rows: [
           row({ key: 'revenue', kind: 'Group', amount: 1000, shareOfRevenue: 100 }),
-          row({ key: 'netProfit', kind: 'Result', amount: -120, shareOfRevenue: -12, deltaPercent: -110 }),
+          row({
+            key: 'netProfit',
+            kind: 'Result',
+            amount: -120,
+            shareOfRevenue: -12,
+            deltaPercent: -110,
+            effect: 'Unfavourable',
+          }),
         ],
       },
     })

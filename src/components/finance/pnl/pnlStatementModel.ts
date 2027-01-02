@@ -3,6 +3,7 @@ import type {
   PnlOverviewResponse,
   PnlOverviewTaxes,
   PnlStatementRow,
+  PnlStatementRowEffect,
   PnlStatementRowKind,
 } from '@/types/finance'
 import { taxProfileLabel } from '@/components/finance/overview/overviewModel'
@@ -44,6 +45,7 @@ export interface PnlStatementDisplayRow {
   previousAmountText: string
   deltaText: string
   deltaPercentText: string
+  effect: PnlStatementRowEffect
   isNegative: boolean
   hasChildren: boolean
 }
@@ -140,6 +142,7 @@ function buildDisplayRow(
     previousAmountText: formatRowAmount(row, row.previousAmount, currency),
     deltaText: formatSignedMoney(row.deltaAmount, currency),
     deltaPercentText: formatSignedPercent(row.deltaPercent, 1),
+    effect: row.effect,
     isNegative: row.amount !== null && row.amount < 0,
     hasChildren: parentKeys.has(row.key),
   }
@@ -171,12 +174,16 @@ function shareAndDeltaCaption(row: PnlStatementRow | undefined): string | null {
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
-function deltaTone(row: PnlStatementRow | undefined): PnlSummaryTone {
-  if (!row || row.deltaPercent === null || row.deltaPercent === 0) {
-    return 'neutral'
+function effectTone(effect: PnlStatementRowEffect | undefined): PnlSummaryTone {
+  if (effect === 'Favourable') {
+    return 'positive'
   }
 
-  return row.deltaPercent > 0 ? 'positive' : 'negative'
+  if (effect === 'Unfavourable') {
+    return 'negative'
+  }
+
+  return 'neutral'
 }
 
 function buildSummary(
@@ -189,9 +196,15 @@ function buildSummary(
   const operatingProfit: PnlStatementRow | undefined = rowsByKey.get('operatingProfit')
   const netProfit: PnlStatementRow | undefined = rowsByKey.get('netProfit')
 
-  const marginCaption: string | null = overview.margin.contributionMarginPercent === null
-    ? null
-    : `${formatPercent(overview.margin.contributionMarginPercent, 1)} от чистой выручки`
+  const marginParts: string[] = []
+
+  if (overview.margin.contributionMarginPercent !== null) {
+    marginParts.push(`${formatPercent(overview.margin.contributionMarginPercent, 1)} от чистой выручки`)
+  }
+
+  if (margin?.deltaPercent !== null && margin?.deltaPercent !== undefined) {
+    marginParts.push(formatSignedPercent(margin.deltaPercent, 1))
+  }
 
   return [
     {
@@ -199,15 +212,15 @@ function buildSummary(
       label: 'Выручка',
       valueText: formatMoney(revenue?.amount ?? null, currency),
       captionText: deltaCaption(revenue),
-      captionTone: 'neutral',
+      captionTone: effectTone(revenue?.effect),
       valueNegative: (revenue?.amount ?? 0) < 0,
     },
     {
       key: 'margin',
       label: 'Маржинальная прибыль',
       valueText: formatMoney(margin?.amount ?? null, currency),
-      captionText: marginCaption,
-      captionTone: 'neutral',
+      captionText: marginParts.length > 0 ? marginParts.join(' · ') : null,
+      captionTone: effectTone(margin?.effect),
       valueNegative: (margin?.amount ?? 0) < 0,
     },
     {
@@ -215,7 +228,7 @@ function buildSummary(
       label: 'Операционная прибыль',
       valueText: formatMoney(operatingProfit?.amount ?? null, currency),
       captionText: shareAndDeltaCaption(operatingProfit),
-      captionTone: 'neutral',
+      captionTone: effectTone(operatingProfit?.effect),
       valueNegative: (operatingProfit?.amount ?? 0) < 0,
     },
     {
@@ -223,7 +236,7 @@ function buildSummary(
       label: 'Чистая прибыль',
       valueText: formatMoney(netProfit?.amount ?? null, currency),
       captionText: shareAndDeltaCaption(netProfit),
-      captionTone: deltaTone(netProfit),
+      captionTone: effectTone(netProfit?.effect),
       valueNegative: (netProfit?.amount ?? 0) < 0,
     },
   ]

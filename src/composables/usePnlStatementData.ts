@@ -17,6 +17,7 @@ import type { FreshnessView } from '@/components/finance/overview/overviewModel'
 import { buildPnlStatementView } from '@/components/finance/pnl/pnlStatementModel'
 import type { PnlStatementViewModel } from '@/components/finance/pnl/pnlStatementModel'
 import type { FinanceFilters } from '@/composables/useFinanceFilters'
+import type { FinanceRange } from '@/utils/financePeriod'
 import { formatRangeLabel } from '@/utils/financeFormat'
 
 function errorOf(resource: UseAsyncResource<unknown>): string | null {
@@ -31,7 +32,10 @@ function errorOf(resource: UseAsyncResource<unknown>): string | null {
  * channel with its comparison range, the channels store for names and colours, the feed freshness
  * for the header, and the statement view model the page renders.
  */
-export function usePnlStatementData(filters: FinanceFilters) {
+export function usePnlStatementData(
+  filters: FinanceFilters,
+  comparisonRange: ComputedRef<FinanceRange>,
+) {
   const { timeZone } = useTenantToday()
 
   const channels: UseAsyncResource<GetChannelsResponse> = useAsyncResource<GetChannelsResponse>({
@@ -51,8 +55,8 @@ export function usePnlStatementData(filters: FinanceFilters) {
         channelId: filters.channelId.value ?? undefined,
         from: filters.currentRange.value.from,
         to: filters.currentRange.value.to,
-        compareFrom: filters.comparisonRange.value.from,
-        compareTo: filters.comparisonRange.value.to,
+        compareFrom: comparisonRange.value.from,
+        compareTo: comparisonRange.value.to,
         completeness: 'all',
       }
       return financePnlApi.getOverview(params, signal)
@@ -65,7 +69,7 @@ export function usePnlStatementData(filters: FinanceFilters) {
   void freshness.load()
 
   watch(
-    [filters.currentRange, filters.comparisonRange, filters.channelId],
+    [filters.currentRange, comparisonRange, filters.channelId],
     () => {
       void overview.load()
     },
@@ -97,7 +101,7 @@ export function usePnlStatementData(filters: FinanceFilters) {
   )
 
   const comparisonRangeLabel: ComputedRef<string> = computed<string>(() =>
-    formatRangeLabel(filters.comparisonRange.value.from, filters.comparisonRange.value.to),
+    formatRangeLabel(comparisonRange.value.from, comparisonRange.value.to),
   )
 
   const statementView: ComputedRef<PnlStatementViewModel | null> = computed<PnlStatementViewModel | null>(

@@ -94,6 +94,8 @@ function handleChannel(value: unknown): void {
       @update:model-value="handleRange"
     />
 
+    <slot name="comparison" />
+
     <Select
       v-if="props.showChannel"
       :model-value="channelSelectValue"
