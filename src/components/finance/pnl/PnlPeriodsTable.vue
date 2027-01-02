@@ -36,12 +36,6 @@ function columnLink(column: PnlPeriodsDisplayColumn): RouteLocationRaw {
 }
 
 function rowBackground(row: PnlPeriodsDisplayRow): string {
-  if (row.kind === 'Result') {
-    return row.total.amount !== null && row.total.amount < 0
-      ? 'bg-badge-destructive'
-      : 'bg-badge-success'
-  }
-
   if (row.kind === 'Total') {
     return 'bg-muted'
   }
@@ -49,16 +43,18 @@ function rowBackground(row: PnlPeriodsDisplayRow): string {
   return 'bg-card'
 }
 
-function rowClass(row: PnlPeriodsDisplayRow): string {
-  if (row.kind === 'Result') {
-    const tone: string = row.total.amount !== null && row.total.amount < 0
-      ? 'text-badge-destructive-foreground'
-      : 'text-badge-success-foreground'
-
-    return cn(rowBackground(row), 'font-semibold', tone)
+function amountTone(amount: number | null): string {
+  if (amount === null || amount === 0) {
+    return 'text-muted-foreground'
   }
 
-  if (row.kind === 'Total') {
+  return amount < 0
+    ? 'bg-badge-destructive text-badge-destructive-foreground'
+    : 'bg-badge-success text-badge-success-foreground'
+}
+
+function rowClass(row: PnlPeriodsDisplayRow): string {
+  if (row.kind === 'Result' || row.kind === 'Total') {
     return cn(rowBackground(row), 'font-semibold')
   }
 
@@ -70,6 +66,7 @@ function labelCellClass(row: PnlPeriodsDisplayRow): string {
     'sticky left-0 z-10 min-w-[190px] border-b border-r border-border/60 px-4 py-2 text-left align-baseline',
     rowBackground(row),
     row.kind === 'Group' && 'font-semibold',
+    row.kind === 'Result' && 'font-semibold',
     row.kind === 'Result' && 'border-b-0',
   )
 }
@@ -82,11 +79,19 @@ function numberCellClass(row: PnlPeriodsDisplayRow): string {
   )
 }
 
+function valueCellClass(row: PnlPeriodsDisplayRow, amount: number | null): string {
+  if (row.kind === 'Result') {
+    return cn(numberCellClass(row), amountTone(amount))
+  }
+
+  return numberCellClass(row)
+}
+
 function totalCellClass(row: PnlPeriodsDisplayRow): string {
   return cn(
     numberCellClass(row),
     'sticky right-0 z-10 border-l border-border font-semibold',
-    rowBackground(row),
+    row.kind === 'Result' ? amountTone(row.total.amount) : rowBackground(row),
   )
 }
 </script>
@@ -157,7 +162,7 @@ function totalCellClass(row: PnlPeriodsDisplayRow): string {
           <td
             v-for="cell in row.cells"
             :key="cell.key"
-            :class="numberCellClass(row)"
+            :class="valueCellClass(row, cell.amount)"
           >
             {{ formatPeriodCell(cell, props.display, props.currency) }}
           </td>

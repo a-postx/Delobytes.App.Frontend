@@ -116,4 +116,66 @@ describe('PnlPeriodsTable', () => {
     expect(plain(rows[1].text())).toContain('−10,0%')
     expect(plain(rows[1].find('[data-slot="pnl-periods-total-cell"]').text())).toBe('−10,0%')
   })
+
+  it('colours each net profit cell by its own value and keeps the label neutral', () => {
+    const row = (month: number) => ({
+      periodStart: `2026-${String(month).padStart(2, '0')}-01`,
+      periodEnd: `2026-${String(month).padStart(2, '0')}-28`,
+      includedFrom: `2026-${String(month).padStart(2, '0')}-01`,
+      includedTo: `2026-${String(month).padStart(2, '0')}-28`,
+      isPartial: false,
+    })
+    const view = buildPnlPeriodsView({
+      from: '2026-01-01',
+      to: '2026-04-30',
+      currency: 'RUB',
+      granularity: 'Month',
+      periods: [row(1), row(2), row(3), row(4)],
+      rows: [
+        {
+          key: 'netProfit',
+          kind: 'Result',
+          cells: [
+            { amount: -100, shareOfRevenue: -10 },
+            { amount: 200, shareOfRevenue: 10 },
+            { amount: 0, shareOfRevenue: 0 },
+            { amount: null, shareOfRevenue: null },
+          ],
+          total: { amount: -50, shareOfRevenue: -5 },
+        },
+      ],
+      series: [],
+      excludedByCurrency: 0,
+      excludedCurrencies: [],
+    })!
+    const wrapper = mount(PnlPeriodsTable, {
+      props: {
+        columns: view.columns,
+        rows: view.rows,
+        display: 'amount',
+        currency: 'RUB',
+        channelId: null,
+        label: 'ОПиУ по периодам',
+      },
+      global: {
+        stubs: { RouterLink: RouterLinkStub },
+      },
+    })
+
+    const renderedRow = wrapper.find('[data-slot="pnl-periods-row"]')
+    const cells = renderedRow.findAll('td')
+
+    expect(renderedRow.classes()).not.toContain('bg-badge-destructive')
+    expect(renderedRow.classes()).not.toContain('bg-badge-success')
+    expect(cells[0].classes()).toContain('bg-card')
+    expect(cells[1].classes()).toContain('bg-badge-destructive')
+    expect(cells[2].classes()).toContain('bg-badge-success')
+    expect(cells[3].classes()).not.toContain('bg-badge-destructive')
+    expect(cells[3].classes()).not.toContain('bg-badge-success')
+    expect(cells[4].classes()).not.toContain('bg-badge-destructive')
+    expect(cells[4].classes()).not.toContain('bg-badge-success')
+
+    const totalCell = renderedRow.find('[data-slot="pnl-periods-total-cell"]')
+    expect(totalCell.classes()).toContain('bg-badge-destructive')
+  })
 })
