@@ -155,8 +155,8 @@ function totalCellClass(row: PnlPeriodsDisplayRow): string {
             {{ row.label }}
           </td>
           <td
-            v-for="(cell, index) in row.cells"
-            :key="`${row.key}-${index}`"
+            v-for="cell in row.cells"
+            :key="cell.key"
             :class="numberCellClass(row)"
           >
             {{ formatPeriodCell(cell, props.display, props.currency) }}

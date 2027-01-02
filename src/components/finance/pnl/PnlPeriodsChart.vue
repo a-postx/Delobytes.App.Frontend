@@ -12,6 +12,7 @@ interface Props {
 type MetricKey = 'revenue' | 'netProfit'
 
 interface ChartLine {
+  key: string
   x1: number
   y1: number
   x2: number
@@ -112,7 +113,7 @@ function buildPanel(metric: { key: MetricKey; label: string; colorClass: string;
     }
 
     markers.push({
-      key: `${metric.key}-${index}`,
+      key: `${metric.key}-${point.fullLabel}`,
       x: xOf(index),
       y: yOf(value, min, max),
       point,
@@ -131,6 +132,7 @@ function buildPanel(metric: { key: MetricKey; label: string; colorClass: string;
     }
 
     lines.push({
+      key: `${metric.key}-${previous.fullLabel}-${current.fullLabel}`,
       x1: xOf(index - 1),
       y1: yOf(previousValue, min, max),
       x2: xOf(index),
@@ -249,8 +251,8 @@ function titleOf(marker: ChartMarker, label: string): string {
                 vector-effect="non-scaling-stroke"
               />
               <line
-                v-for="(line, index) in panel.lines"
-                :key="`${panel.key}-line-${index}`"
+                v-for="line in panel.lines"
+                :key="line.key"
                 :x1="line.x1"
                 :y1="line.y1"
                 :x2="line.x2"

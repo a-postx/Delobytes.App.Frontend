@@ -20,6 +20,7 @@ export interface PnlPeriodsDisplayColumn {
 }
 
 export interface PnlPeriodsCellDisplay {
+  key: string
   amountText: string
   shareText: string
   amount: number | null
@@ -91,8 +92,9 @@ function columnLabel(
   return `${shortDate(column.periodStart)}–${shortDate(column.periodEnd)}`
 }
 
-function cellDisplay(cell: PnlPeriodRowCell): PnlPeriodsCellDisplay {
+function cellDisplay(cell: PnlPeriodRowCell, key: string): PnlPeriodsCellDisplay {
   return {
+    key,
     amountText: cell.amount === null ? '—' : formatNumber(cell.amount, 0),
     shareText: formatPercent(cell.shareOfRevenue, 1),
     amount: cell.amount,
@@ -124,10 +126,10 @@ export function buildPnlPeriodsView(
   const spansYears = years.size > 1
 
   const columns: PnlPeriodsDisplayColumn[] = response.periods.map(
-    (column: PnlPeriodsColumn, index: number) => {
+    (column: PnlPeriodsColumn) => {
       const fullLabel = formatRangeLabel(column.periodStart, column.periodEnd)
       return {
-        key: `${column.periodStart}-${index}`,
+        key: `${column.periodStart}-${column.periodEnd}`,
         label: columnLabel(column, response.granularity, spansYears),
         fullLabel: column.isPartial ? `${fullLabel} · неполный` : fullLabel,
         includedFrom: column.includedFrom,
@@ -141,8 +143,11 @@ export function buildPnlPeriodsView(
     key: row.key,
     kind: row.kind,
     label: rowLabel(row),
-    cells: row.cells.map((cell: PnlPeriodRowCell) => cellDisplay(cell)),
-    total: cellDisplay(row.total),
+    cells: row.cells.map((cell: PnlPeriodRowCell, index: number) => {
+      const columnKey = columns[index]?.key ?? String(index)
+      return cellDisplay(cell, `${row.key}-${columnKey}`)
+    }),
+    total: cellDisplay(row.total, `${row.key}-total`),
   }))
 
   const chartPoints: PnlPeriodsChartPoint[] = response.series.map(

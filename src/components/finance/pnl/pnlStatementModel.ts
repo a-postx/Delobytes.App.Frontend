@@ -81,13 +81,13 @@ export interface PnlStatementViewModel {
 
 const INCOMPLETE_BADGE = 'неполно'
 
-const INCOMPLETE_ROW_KEYS: ReadonlySet<string> = new Set([
+const INCOMPLETE_ROW_KEYS: readonly string[] = [
   'revenue',
   'netRevenue',
   'margin',
   'operatingProfit',
   'netProfit',
-])
+]
 
 function rowLabel(row: PnlStatementRow): string {
   if (row.name !== null && row.name.trim() !== '') {
@@ -151,7 +151,7 @@ function buildDisplayRow(
   incomplete: boolean,
   coverageHint: string,
 ): PnlStatementDisplayRow {
-  const hasBadge: boolean = incomplete && INCOMPLETE_ROW_KEYS.has(row.key)
+  const hasBadge: boolean = incomplete && INCOMPLETE_ROW_KEYS.includes(row.key)
   return {
     key: row.key,
     kind: row.kind,
