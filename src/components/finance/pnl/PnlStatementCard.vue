@@ -5,6 +5,7 @@ import { AlertTriangle, Check } from 'lucide-vue-next'
 import ErrorState from '@/components/feedback/ErrorState.vue'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import PnlStatementTable from './PnlStatementTable.vue'
 import type {
@@ -109,10 +110,21 @@ const statementLabel: ComputedRef<string> = computed<string>(
           <dt class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
             <span>{{ item.label }}</span>
             <span
-              v-if="item.badge"
+              v-if="item.badge && !item.badgeHint"
               class="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning"
               data-slot="pnl-statement-badge"
             >{{ item.badge }}</span>
+            <TooltipProvider v-else-if="item.badge">
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <span
+                    class="inline-flex cursor-help items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning"
+                    data-slot="pnl-statement-badge"
+                  >{{ item.badge }}</span>
+                </TooltipTrigger>
+                <TooltipContent>{{ item.badgeHint }}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </dt>
           <dd :class="valueClass(item)">
             {{ item.valueText }}

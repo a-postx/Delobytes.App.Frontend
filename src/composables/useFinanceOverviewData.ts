@@ -188,7 +188,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   )
 
   const kpis: ComputedRef<StatsStripItem[]> = computed<StatsStripItem[]>(() =>
-    mapKpis(overviewData.value, currency.value),
+    mapKpis(overviewData.value, currency.value, coverageView.value?.badgeHint ?? ''),
   )
 
   const channelRows: ComputedRef<ChannelRow[]> = computed<ChannelRow[]>(() =>

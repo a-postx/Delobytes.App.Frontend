@@ -590,10 +590,39 @@ describe('mapKpis', () => {
       },
     })
 
-    const metrics: StatsStripItem[] = mapKpis(incomplete, 'RUB')
+    const metrics: StatsStripItem[] = mapKpis(
+      incomplete,
+      'RUB',
+      'Данные за период неполные: нет отчёта Wildberries за 29–31 декабря',
+    )
 
     expect(metrics.every((item: StatsStripItem) => item.badge === 'неполно')).toBe(true)
+    expect(
+      metrics.every(
+        (item: StatsStripItem) =>
+          item.badgeHint === 'Данные за период неполные: нет отчёта Wildberries за 29–31 декабря',
+      ),
+    ).toBe(true)
     expect(metrics.find((item: StatsStripItem) => item.key === 'revenue')?.delta).toBeUndefined()
+  })
+
+  it('leaves the badge without a hint when no coverage hint was given', () => {
+    const incomplete: PnlOverviewResponse = makeOverview({
+      coverage: {
+        from: '2025-12-01',
+        to: '2025-12-31',
+        periodDays: 31,
+        uncoveredDays: 3,
+        isComplete: false,
+        coveredThrough: '2025-12-28',
+        channels: [{ channelId: 'wb', coveredThrough: '2025-12-28' }],
+        days: [{ date: '2025-12-29', channelIds: ['wb'] }],
+      },
+    })
+
+    const metrics: StatsStripItem[] = mapKpis(incomplete, 'RUB')
+
+    expect(metrics.every((item: StatsStripItem) => item.badgeHint === undefined)).toBe(true)
   })
 })
 
@@ -627,6 +656,7 @@ describe('buildCoverageView', () => {
 
     expect(view?.isComplete).toBe(false)
     expect(view?.title).toBe('Итоги за период неполные: нет отчёта Wildberries за 29–31 декабря')
+    expect(view?.badgeHint).toBe('Данные за период неполные: нет отчёта Wildberries за 29–31 декабря')
     expect(view?.sentences).toEqual([
       'Wildberries отдаёт финансовый отчёт раз в неделю. 3 дня из 31 (10% периода) не покрыты его данными. Выручка и прибыль вырастут после загрузки отчёта.',
     ])

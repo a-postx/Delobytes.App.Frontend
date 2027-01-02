@@ -50,6 +50,8 @@ export interface PnlStatementDisplayRow {
   hasChildren: boolean
   /** Set for the key totals when the period misses a channel's report. */
   badge: string | null
+  /** Tooltip of the badge: what exactly is missing from the period. */
+  badgeHint: string | null
 }
 
 export interface PnlStatementSummaryItem {
@@ -60,6 +62,8 @@ export interface PnlStatementSummaryItem {
   captionTone: PnlSummaryTone
   valueNegative: boolean
   badge: string | null
+  /** Tooltip of the badge: what exactly is missing from the period. */
+  badgeHint: string | null
 }
 
 export interface PnlStatementDataLineItem {
@@ -145,7 +149,9 @@ function buildDisplayRow(
   currency: string,
   parentKeys: ReadonlySet<string>,
   incomplete: boolean,
+  coverageHint: string,
 ): PnlStatementDisplayRow {
+  const hasBadge: boolean = incomplete && INCOMPLETE_ROW_KEYS.has(row.key)
   return {
     key: row.key,
     kind: row.kind,
@@ -160,7 +166,8 @@ function buildDisplayRow(
     effect: row.effect,
     isNegative: row.amount !== null && row.amount < 0,
     hasChildren: parentKeys.has(row.key),
-    badge: incomplete && INCOMPLETE_ROW_KEYS.has(row.key) ? INCOMPLETE_BADGE : null,
+    badge: hasBadge ? INCOMPLETE_BADGE : null,
+    badgeHint: hasBadge && coverageHint !== '' ? coverageHint : null,
   }
 }
 
@@ -207,8 +214,10 @@ function buildSummary(
   overview: PnlOverviewResponse,
   currency: string,
   incomplete: boolean,
+  coverageHint: string,
 ): PnlStatementSummaryItem[] {
   const badge: string | null = incomplete ? INCOMPLETE_BADGE : null;
+  const badgeHint: string | null = incomplete && coverageHint !== '' ? coverageHint : null;
   const revenue: PnlStatementRow | undefined = rowsByKey.get('revenue')
   const margin: PnlStatementRow | undefined = rowsByKey.get('margin')
   const operatingProfit: PnlStatementRow | undefined = rowsByKey.get('operatingProfit')
@@ -233,6 +242,7 @@ function buildSummary(
       captionTone: effectTone(revenue?.effect),
       valueNegative: (revenue?.amount ?? 0) < 0,
       badge,
+      badgeHint,
     },
     {
       key: 'margin',
@@ -242,6 +252,7 @@ function buildSummary(
       captionTone: effectTone(margin?.effect),
       valueNegative: (margin?.amount ?? 0) < 0,
       badge,
+      badgeHint,
     },
     {
       key: 'operatingProfit',
@@ -251,6 +262,7 @@ function buildSummary(
       captionTone: effectTone(operatingProfit?.effect),
       valueNegative: (operatingProfit?.amount ?? 0) < 0,
       badge,
+      badgeHint,
     },
     {
       key: 'netProfit',
@@ -260,6 +272,7 @@ function buildSummary(
       captionTone: effectTone(netProfit?.effect),
       valueNegative: (netProfit?.amount ?? 0) < 0,
       badge,
+      badgeHint,
     },
   ]
 }
@@ -301,6 +314,7 @@ function buildDataLine(overview: PnlOverviewResponse): PnlStatementDataLineItem[
 export function buildPnlStatementView(
   overview: PnlOverviewResponse | null,
   currency: string,
+  coverageHint = '',
 ): PnlStatementViewModel | null {
   if (overview === null || overview.statement === null) {
     return null
@@ -316,7 +330,7 @@ export function buildPnlStatementView(
   const incomplete: boolean = overview.coverage != null && !overview.coverage.isComplete
 
   const rows: PnlStatementDisplayRow[] = overview.statement.rows.map((row: PnlStatementRow) =>
-    buildDisplayRow(row, overview, currency, parentKeys, incomplete),
+    buildDisplayRow(row, overview, currency, parentKeys, incomplete, coverageHint),
   )
   const rowsByKey = new Map<string, PnlStatementRow>(
     overview.statement.rows.map((row: PnlStatementRow) => [row.key, row]),
@@ -324,7 +338,7 @@ export function buildPnlStatementView(
 
   return {
     rows,
-    summary: buildSummary(rowsByKey, overview, currency, incomplete),
+    summary: buildSummary(rowsByKey, overview, currency, incomplete, coverageHint),
     dataLine: buildDataLine(overview),
     incomplete,
   }

@@ -119,11 +119,17 @@ function formatKpiValue(value: number | null | undefined, fractionDigits = 0): s
  * KPI strip of the overview. The metrics and their movement are computed by the backend, which
  * already knows which values may be compared; the strip only decides how to print them.
  */
-export function mapKpis(overview: PnlOverviewResponse | null, currency: string): StatsStripItem[] {
+export function mapKpis(
+  overview: PnlOverviewResponse | null,
+  currency: string,
+  coverageHint = '',
+): StatsStripItem[] {
   const symbol: string = currencySymbol(currency)
   const empty: boolean = overview === null || overview.totals === null
   const coverageIncomplete: boolean = overview?.coverage != null && !overview.coverage.isComplete
   const badge: string | undefined = coverageIncomplete && !empty ? 'неполно' : undefined
+  const badgeHint: string | undefined =
+    badge !== undefined && coverageHint !== '' ? coverageHint : undefined
   const kpis: PnlOverviewKpi[] = overview?.kpis ?? []
 
   function find(key: PnlOverviewKpiKey): PnlOverviewKpi | undefined {
@@ -157,6 +163,7 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       unit: empty ? undefined : symbol,
       delta: coverageIncomplete ? undefined : deltaOf(revenue?.deltaPercent, 'percent'),
       badge,
+      badgeHint,
     },
     {
       key: 'netRevenue',
@@ -165,6 +172,7 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       unit: empty ? undefined : symbol,
       caption: netCaption,
       badge,
+      badgeHint,
     },
     {
       key: 'sold',
@@ -174,6 +182,7 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       caption: empty ? undefined : `заказов ${formatNumber(overview?.totals?.quantityOrdered ?? 0)}`,
       delta: coverageIncomplete ? undefined : deltaOf(sold?.deltaPercent, 'percent'),
       badge,
+      badgeHint,
     },
     {
       key: 'averageCheck',
@@ -182,6 +191,7 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       unit: empty ? undefined : symbol,
       delta: coverageIncomplete ? undefined : deltaOf(averageCheck?.deltaPercent, 'percent'),
       badge,
+      badgeHint,
     },
     {
       key: 'buyout',
@@ -191,6 +201,7 @@ export function mapKpis(overview: PnlOverviewResponse | null, currency: string):
       caption: buyoutCaption,
       delta: coverageIncomplete ? undefined : deltaOf(buyout?.deltaPoints, 'points'),
       badge,
+      badgeHint,
     },
   ]
 }
@@ -1401,6 +1412,7 @@ export interface CoverageView {
   coveredThrough: string | null
   coveredThroughLabel: string
   title: string
+  badgeHint: string
   sentences: string[]
   uncoveredDates: string[]
   dataThroughLabel: string
@@ -1555,6 +1567,10 @@ export function buildCoverageView(
       gaps.length === 0
         ? ''
         : `Итоги за период неполные: нет отчёта ${namesLabel} за ${datesLabel}`,
+    badgeHint:
+      gaps.length === 0
+        ? ''
+        : `Данные за период неполные: нет отчёта ${namesLabel} за ${datesLabel}`,
     sentences,
     uncoveredDates,
     dataThroughLabel: dataThrough.join(', '),

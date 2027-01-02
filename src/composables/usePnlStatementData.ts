@@ -114,7 +114,7 @@ export function usePnlStatementData(
   )
 
   const statementView: ComputedRef<PnlStatementViewModel | null> = computed<PnlStatementViewModel | null>(
-    () => buildPnlStatementView(overviewData.value, currency.value),
+    () => buildPnlStatementView(overviewData.value, currency.value, coverageView.value?.badgeHint ?? ''),
   )
 
   const activeChannels: ComputedRef<ChannelItem[]> = computed<ChannelItem[]>(() =>

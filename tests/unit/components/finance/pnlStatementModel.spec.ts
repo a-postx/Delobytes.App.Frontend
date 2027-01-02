@@ -392,13 +392,26 @@ describe('buildPnlStatementView', () => {
         ],
       },
     })
-    const view = buildPnlStatementView(overview, 'RUB')
+    const view = buildPnlStatementView(
+      overview,
+      'RUB',
+      'Данные за период неполные: нет отчёта Wildberries за 29–31 августа',
+    )
 
     expect(view?.incomplete).toBe(true)
     expect(view?.summary.every((item) => item.badge === 'неполно')).toBe(true)
+    expect(
+      view?.summary.every(
+        (item) => item.badgeHint === 'Данные за период неполные: нет отчёта Wildberries за 29–31 августа',
+      ),
+    ).toBe(true)
     expect(view?.rows.find((item) => item.key === 'revenue')?.badge).toBe('неполно')
+    expect(view?.rows.find((item) => item.key === 'revenue')?.badgeHint).toBe(
+      'Данные за период неполные: нет отчёта Wildberries за 29–31 августа',
+    )
     expect(view?.rows.find((item) => item.key === 'netProfit')?.badge).toBe('неполно')
     expect(view?.rows.find((item) => item.key === 'commission')?.badge).toBeNull()
+    expect(view?.rows.find((item) => item.key === 'commission')?.badgeHint).toBeNull()
   })
 
   it('marks nothing incomplete when the period is fully covered', () => {

@@ -21,4 +21,6 @@ export interface StatsStripItem {
   tone?: StatsTone
   /** Short mark of the label, e.g. `неполно` when the period misses a channel's data. */
   badge?: string
+  /** Tooltip of the badge: what exactly is missing from the period. */
+  badgeHint?: string
 }

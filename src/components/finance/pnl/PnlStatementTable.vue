@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { ChevronDown } from 'lucide-vue-next'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { PnlStatementDisplayRow } from './pnlStatementModel'
 
@@ -174,10 +175,21 @@ function toggleLabel(row: PnlStatementDisplayRow): string {
                 <span class="block">
                   {{ row.label }}
                   <span
-                    v-if="row.badge"
+                    v-if="row.badge && !row.badgeHint"
                     class="ml-1 inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 align-middle text-[10px] font-semibold leading-none text-warning"
                     data-slot="pnl-statement-row-badge"
                   >{{ row.badge }}</span>
+                  <TooltipProvider v-else-if="row.badge">
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <span
+                          class="ml-1 inline-flex cursor-help items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 align-middle text-[10px] font-semibold leading-none text-warning"
+                          data-slot="pnl-statement-row-badge"
+                        >{{ row.badge }}</span>
+                      </TooltipTrigger>
+                      <TooltipContent>{{ row.badgeHint }}</TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
                 </span>
                 <span
                   v-if="row.note"

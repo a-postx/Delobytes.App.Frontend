@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ArrowDown, ArrowUp } from 'lucide-vue-next'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { StatsDeltaTone, StatsStripItem, StatsTone } from './types'
 
@@ -67,12 +68,25 @@ function cellClass(index: number): string {
         <p class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
           <span>{{ item.label }}</span>
           <span
-            v-if="item.badge"
+            v-if="item.badge && !item.badgeHint"
             class="inline-flex items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning"
             data-slot="stats-strip-badge"
           >
             {{ item.badge }}
           </span>
+          <TooltipProvider v-else-if="item.badge">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <span
+                  class="inline-flex cursor-help items-center rounded-full border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-warning"
+                  data-slot="stats-strip-badge"
+                >
+                  {{ item.badge }}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{{ item.badgeHint }}</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </p>
         <p :class="cn('mt-0.5 text-xl font-semibold tracking-tight tabular-nums', toneClasses[item.tone ?? 'default'])">
           {{ item.value }}<span
