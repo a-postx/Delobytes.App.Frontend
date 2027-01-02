@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildPnlPeriodsView, formatPeriodCell } from '@/components/finance/pnl/pnlPeriodsModel'
+import { buildPnlPeriodsView } from '@/components/finance/pnl/pnlPeriodsModel'
 import type { PnlPeriodsResponse } from '@/types/finance'
 
 const plain = (value: string): string => value.replace(/[\u00A0\u202F]/g, ' ')
@@ -89,9 +89,9 @@ describe('pnlPeriodsModel', () => {
     expect(view!.columns[0].includedFrom).toBe('2026-05-15')
 
     const opex = view!.rows[1]
-    expect(formatPeriodCell(opex.cells[0], 'amount', 'RUB')).toContain('100')
-    expect(formatPeriodCell(opex.cells[0], 'share', 'RUB')).toBe('−10,0%')
-    expect(plain(formatPeriodCell(opex.cells[0], 'share', 'RUB'))).toBe('−10,0%')
+    expect(plain(opex.cells[0].amountText)).toContain('100 ₽')
+    expect(opex.cells[0].shareText).toBe('−10,0%')
+    expect(plain(opex.cells[0].shareText)).toBe('−10,0%')
     expect(opex.total.shareText).toBe('−10,0%')
   })
 

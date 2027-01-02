@@ -27,7 +27,7 @@ const getPeriods = vi.mocked(financePnlApi.getPeriods)
 const getFreshness = vi.mocked(financePnlApi.getFreshness)
 const getChannels = vi.mocked(channelsApi.getAll)
 
-function periodsResponse(): PnlPeriodsResponse {
+function periodsResponse(overrides: Partial<PnlPeriodsResponse> = {}): PnlPeriodsResponse {
   return {
     from: '2026-01-01',
     to: '2026-02-28',
@@ -88,7 +88,14 @@ function periodsResponse(): PnlPeriodsResponse {
     ],
     excludedByCurrency: 0,
     excludedCurrencies: [],
+    ...overrides,
   }
+}
+
+const plain = (value: string): string => value.replace(/[\u00A0\u202F]/g, ' ')
+
+function buttonByText(wrapper: VueWrapper, text: string) {
+  return wrapper.findAll('button').find((button) => button.text().trim() === text)
 }
 
 function createTestRouter(): Router {
@@ -99,6 +106,7 @@ function createTestRouter(): Router {
       { path: '/finance/pnl', name: 'finance-pnl', component: stub },
       { path: '/finance/pnl/periods', name: 'finance-pnl-periods', component: stub },
       { path: '/integrations/sync', name: 'integrations-sync', component: stub },
+      { path: '/catalogs/sales-channels', name: 'sales-channels', component: stub },
     ],
   })
 }
@@ -166,5 +174,85 @@ describe('FinancePnlPeriodsView', () => {
 
     const tableDocumentPosition = tableCard.element.compareDocumentPosition(chartCard.element)
     expect(tableDocumentPosition & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('переключает единицы через URL и показывает доли выручки из ссылки', async () => {
+    const { wrapper, router } = await mountView(
+      '/finance/pnl/periods?period=custom&from=2026-01-01&to=2026-02-28&display=share',
+    )
+
+    const tableText = plain(wrapper.find('[data-slot="pnl-periods-table"]').text())
+    expect(tableText).toContain('100,0%')
+
+    await buttonByText(wrapper, 'Суммы')?.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.display).toBeUndefined()
+    expect(plain(wrapper.find('[data-slot="pnl-periods-table"]').text())).toContain('1 000 ₽')
+  })
+
+  it('переключает гранулярность, записывает её в URL и перезапрашивает матрицу', async () => {
+    const { wrapper, router } = await mountView(
+      '/finance/pnl/periods?period=custom&from=2026-01-01&to=2026-02-28',
+    )
+
+    expect(getPeriods.mock.calls[0]?.[0]).toMatchObject({ granularity: 'Month' })
+
+    await buttonByText(wrapper, 'Недели')?.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.granularity).toBe('week')
+    expect(getPeriods.mock.calls.at(-1)?.[0]).toMatchObject({ granularity: 'Week' })
+  })
+
+  it('не отправляет недельную гранулярность, если период длиннее лимита сервера', async () => {
+    const { wrapper } = await mountView(
+      '/finance/pnl/periods?period=custom&from=2015-01-01&to=2026-01-01&granularity=week',
+    )
+
+    expect(getPeriods.mock.calls[0]?.[0]).toMatchObject({ granularity: 'Month' })
+    expect(buttonByText(wrapper, 'Недели')?.attributes('disabled')).toBeDefined()
+  })
+
+  it('показывает ошибку загрузки и повторяет запрос', async () => {
+    getPeriods.mockRejectedValueOnce({
+      response: { status: 500, data: { message: 'Сервер не смог обработать запрос' } },
+    })
+
+    const { wrapper } = await mountView(
+      '/finance/pnl/periods?period=custom&from=2026-01-01&to=2026-02-28',
+    )
+
+    expect(wrapper.text()).toContain('Не удалось загрузить отчёт')
+
+    const before: number = getPeriods.mock.calls.length
+    await buttonByText(wrapper, 'Повторить')?.trigger('click')
+    await flushPromises()
+
+    expect(getPeriods.mock.calls.length).toBeGreaterThan(before)
+    expect(wrapper.find('[data-slot="pnl-periods-table"]').exists()).toBe(true)
+  })
+
+  it('показывает пустой период, когда в матрице нет ни одной суммы', async () => {
+    getFreshness.mockResolvedValue({
+      asOf: '2026-01-05T06:00:00Z',
+      channels: [{ channelId: 'ch-1' } as never],
+    })
+    getPeriods.mockResolvedValue(periodsResponse({ periods: [], rows: [], series: [] }))
+
+    const { wrapper } = await mountView('/finance/pnl/periods?period=lastMonth')
+
+    expect(wrapper.text()).toContain('За выбранный период операций нет')
+    expect(wrapper.find('[data-slot="pnl-periods-table"]').exists()).toBe(false)
+  })
+
+  it('показывает состояние отсутствия финансовых данных, когда каналы не подключены', async () => {
+    getFreshness.mockResolvedValue({ asOf: '2026-01-05T06:00:00Z', channels: [] })
+    getChannels.mockResolvedValue({ items: [] })
+    getPeriods.mockResolvedValue(periodsResponse({ periods: [], rows: [], series: [] }))
+
+    const { wrapper } = await mountView('/finance/pnl/periods?period=lastMonth')
+
+    expect(wrapper.text()).toContain('Финансовых данных пока нет')
   })
 })

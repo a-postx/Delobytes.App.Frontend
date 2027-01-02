@@ -4,17 +4,16 @@ import { RouterLink } from 'vue-router'
 import { cn } from '@/lib/utils'
 import type { RouteLocationRaw } from 'vue-router'
 import type {
+  PnlPeriodsCellDisplay,
   PnlPeriodsDisplayColumn,
   PnlPeriodsDisplayRow,
   PnlPeriodsDisplay,
 } from './pnlPeriodsModel'
-import { formatPeriodCell } from './pnlPeriodsModel'
 
 interface Props {
   columns: PnlPeriodsDisplayColumn[]
   rows: PnlPeriodsDisplayRow[]
   display: PnlPeriodsDisplay
-  currency: string
   channelId: string | null
   label: string
 }
@@ -94,6 +93,10 @@ function totalCellClass(row: PnlPeriodsDisplayRow): string {
     row.kind === 'Result' ? amountTone(row.total.amount) : rowBackground(row),
   )
 }
+
+function cellText(cell: PnlPeriodsCellDisplay): string {
+  return props.display === 'share' ? cell.shareText : cell.amountText
+}
 </script>
 
 <template>
@@ -164,13 +167,13 @@ function totalCellClass(row: PnlPeriodsDisplayRow): string {
             :key="cell.key"
             :class="valueCellClass(row, cell.amount)"
           >
-            {{ formatPeriodCell(cell, props.display, props.currency) }}
+            {{ cellText(cell) }}
           </td>
           <td
             :class="totalCellClass(row)"
             data-slot="pnl-periods-total-cell"
           >
-            {{ formatPeriodCell(row.total, props.display, props.currency) }}
+            {{ cellText(row.total) }}
           </td>
         </tr>
       </tbody>

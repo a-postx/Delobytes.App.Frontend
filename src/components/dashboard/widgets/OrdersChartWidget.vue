@@ -21,8 +21,8 @@ import { useChannelsStore } from '@/stores/channels'
 import type { ChannelItem } from '@/services/api'
 import { channelDisplay } from '@/utils/channelBadges'
 import { formatBucketLabel, formatCompactNumber, formatQuantity } from './orders/ordersChartFormat'
-import { resolvePreset } from './orders/ordersPeriodPresets'
-import OrdersCalendarPicker from './orders/OrdersCalendarPicker.vue'
+import { resolvePreset } from '@/components/ui/date-range-picker/dateRangePresets'
+import DateRangePicker from '@/components/ui/date-range-picker/DateRangePicker.vue'
 import { getTenantToday, parseIsoDate, toIsoDate } from '@/utils/dateRange'
 import type { CalendarDate } from '@internationalized/date'
 import type { GetOrdersChartResponse, OrdersChartGranularity } from '@/types/sales'
@@ -329,7 +329,7 @@ const isInitialLoading: ComputedRef<boolean> = computed<boolean>(
     @retry="loadChart"
   >
     <template #actions>
-      <OrdersCalendarPicker
+      <DateRangePicker
         v-model="range"
         :time-zone="timeZone"
       />

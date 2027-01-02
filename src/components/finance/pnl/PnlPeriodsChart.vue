@@ -46,6 +46,7 @@ interface AxisTick {
   index: number
   label: string
   leftPercent: number
+  transform: string
 }
 
 const props = defineProps<Props>()
@@ -173,7 +174,7 @@ const xTicks: ComputedRef<AxisTick[]> = computed<AxisTick[]>(() => {
   }
 
   if (count === 1) {
-    return [{ index: 0, label: props.points[0].label, leftPercent: 50 }]
+    return [{ index: 0, label: props.points[0].label, leftPercent: 50, transform: 'translateX(-50%)' }]
   }
 
   const step: number = Math.max(1, Math.ceil(count / 12))
@@ -187,10 +188,16 @@ const xTicks: ComputedRef<AxisTick[]> = computed<AxisTick[]>(() => {
     indices.push(count - 1)
   }
 
+  // Крайние подписи выравниваются по краю шкалы, а не по центру: иначе они выходят за пределы блока.
   return indices.map((index) => ({
     index,
     label: props.points[index].label,
     leftPercent: ((xOf(index) / WIDTH) * 100),
+    transform: index === 0
+      ? 'translateX(0)'
+      : index === count - 1
+        ? 'translateX(-100%)'
+        : 'translateX(-50%)',
   }))
 })
 
@@ -290,8 +297,9 @@ function titleOf(marker: ChartMarker, label: string): string {
         <span
           v-for="tick in xTicks"
           :key="tick.index"
-          class="absolute -translate-x-1/2 whitespace-nowrap"
-          :style="{ left: `${tick.leftPercent}%` }"
+          class="absolute whitespace-nowrap"
+          :style="{ left: `${tick.leftPercent}%`, transform: tick.transform }"
+          data-slot="pnl-periods-chart-tick"
         >
           {{ tick.label }}
         </span>

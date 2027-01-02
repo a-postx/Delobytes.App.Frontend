@@ -4,6 +4,7 @@ import type { ComputedRef, Component } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import type { RouteLocationRaw } from 'vue-router'
 import { ChartLine, FileText } from 'lucide-vue-next'
+import { pickQuery } from '@/utils/routeQuery'
 
 type PnlViewTab = 'statement' | 'periods'
 
@@ -26,20 +27,21 @@ const tabs: TabItem[] = [
   { id: 'periods', label: 'По периодам', icon: ChartLine, routeName: 'finance-pnl-periods' },
 ]
 
-const preservedQuery: ComputedRef<Record<string, string>> = computed<Record<string, string>>(() => {
-  const query: Record<string, string> = {}
+/** Каждая вкладка переносит только параметры, которые её страница читает. */
+const TAB_QUERY_KEYS: Record<PnlViewTab, readonly string[]> = {
+  statement: ['period', 'from', 'to', 'channel', 'compare', 'compareFrom', 'compareTo'],
+  periods: ['period', 'from', 'to', 'channel', 'granularity', 'display'],
+}
 
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value.length > 0) {
-      query[key] = value
-    }
-  }
-
-  return query
-})
+const tabQueries: ComputedRef<Record<PnlViewTab, Record<string, string>>> = computed<
+  Record<PnlViewTab, Record<string, string>>
+>(() => ({
+  statement: pickQuery(route.query, { only: TAB_QUERY_KEYS.statement }),
+  periods: pickQuery(route.query, { only: TAB_QUERY_KEYS.periods }),
+}))
 
 function tabLink(tab: TabItem): RouteLocationRaw {
-  return { name: tab.routeName, query: preservedQuery.value }
+  return { name: tab.routeName, query: tabQueries.value[tab.id] }
 }
 </script>
 

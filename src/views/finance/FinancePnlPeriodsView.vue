@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, shallowRef } from 'vue'
-import type { ComputedRef, Ref } from 'vue'
-import { Info, RefreshCw } from 'lucide-vue-next'
-import { Button } from '@/components/ui/button'
+import { computed } from 'vue'
+import type { ComputedRef } from 'vue'
 import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import ErrorState from '@/components/feedback/ErrorState.vue'
+import FinanceEmptyPeriod from '@/components/finance/FinanceEmptyPeriod.vue'
 import FinanceFreshness from '@/components/finance/FinanceFreshness.vue'
 import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
@@ -16,6 +15,7 @@ import PnlViewSwitcher from '@/components/finance/pnl/PnlViewSwitcher.vue'
 import type { PnlPeriodsDisplay } from '@/components/finance/pnl/pnlPeriodsModel'
 import { useFinanceFilters } from '@/composables/useFinanceFilters'
 import { usePnlPeriodsData } from '@/composables/usePnlPeriodsData'
+import type { PnlPeriodsGranularity } from '@/composables/usePnlPeriodsData'
 import { useTenantToday } from '@/composables/useTenantToday'
 
 const { timeZone } = useTenantToday()
@@ -34,6 +34,9 @@ const {
 const {
   granularity,
   setGranularity,
+  accessibleGranularities,
+  display,
+  setDisplay,
   channelItems,
   freshnessView,
   periodsView,
@@ -45,8 +48,6 @@ const {
   retry,
 } = usePnlPeriodsData(filters)
 
-const display: Ref<PnlPeriodsDisplay> = shallowRef<PnlPeriodsDisplay>('amount')
-
 const granularityLabel: ComputedRef<string> = computed<string>(() =>
   granularity.value === 'Week' ? 'неделям' : 'месяцам',
 )
@@ -57,13 +58,13 @@ const periodAxisLabel: ComputedRef<string> = computed<string>(() =>
 
 function handleGranularity(value: unknown): void {
   if (value === 'Week' || value === 'Month') {
-    setGranularity(value)
+    setGranularity(value as PnlPeriodsGranularity)
   }
 }
 
 function handleDisplay(value: unknown): void {
   if (value === 'amount' || value === 'share') {
-    display.value = value
+    setDisplay(value as PnlPeriodsDisplay)
   }
 }
 </script>
@@ -104,27 +105,10 @@ function handleDisplay(value: unknown): void {
         @update:channel="setChannel"
       />
 
-      <div
+      <FinanceEmptyPeriod
         v-if="emptyPeriod"
-        class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-6 py-12 text-center"
-      >
-        <Info class="size-6 text-muted-foreground" />
-        <h2 class="text-base font-semibold">
-          За выбранный период операций нет
-        </h2>
-        <p class="text-sm text-muted-foreground">
-          Выберите другой период или канал.
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          class="mt-1"
-          @click="retry"
-        >
-          <RefreshCw class="size-3.5" />
-          Обновить
-        </Button>
-      </div>
+        @retry="retry"
+      />
 
       <template v-else-if="error && !periodsView">
         <Card class="p-4">
@@ -178,12 +162,14 @@ function handleDisplay(value: unknown): void {
                 <ToggleGroupItem
                   value="Week"
                   class="px-2.5 py-1 text-xs"
+                  :disabled="!accessibleGranularities.Week"
                 >
                   Недели
                 </ToggleGroupItem>
                 <ToggleGroupItem
                   value="Month"
                   class="px-2.5 py-1 text-xs"
+                  :disabled="!accessibleGranularities.Month"
                 >
                   Месяцы
                 </ToggleGroupItem>
@@ -213,7 +199,6 @@ function handleDisplay(value: unknown): void {
             :columns="periodsView.columns"
             :rows="periodsView.rows"
             :display="display"
-            :currency="periodsView.currency"
             :channel-id="channelId"
             :label="`ОПиУ по периодам за ${rangeLabel}`"
           />

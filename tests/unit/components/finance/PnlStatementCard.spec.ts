@@ -22,6 +22,8 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         effect: 'Favourable',
         isNegative: false,
         hasChildren: true,
+        badge: null,
+        badgeHint: null,
       },
       {
         key: 'compensation',
@@ -37,6 +39,8 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         effect: 'Favourable',
         isNegative: false,
         hasChildren: false,
+        badge: null,
+        badgeHint: null,
       },
       {
         key: 'netRevenue',
@@ -52,6 +56,8 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         effect: 'Favourable',
         isNegative: false,
         hasChildren: false,
+        badge: null,
+        badgeHint: null,
       },
       {
         key: 'netProfit',
@@ -67,6 +73,8 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         effect: 'Favourable',
         isNegative: false,
         hasChildren: false,
+        badge: null,
+        badgeHint: null,
       },
     ],
     summary: [
@@ -77,6 +85,8 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         captionText: '+9,4% к пред. периоду',
         captionTone: 'neutral',
         valueNegative: false,
+        badge: null,
+        badgeHint: null,
       },
       {
         key: 'netProfit',
@@ -85,12 +95,15 @@ function makeModel(overrides: Partial<PnlStatementViewModel> = {}): PnlStatement
         captionText: '8,8% выручки · +19,9%',
         captionTone: 'positive',
         valueNegative: false,
+        badge: null,
+        badgeHint: null,
       },
     ],
     dataLine: [
       { key: 'coverage', ok: true, text: 'Себестоимость известна для 100% выручки' },
       { key: 'overdue', ok: true, text: 'Просроченных документов нет' },
     ],
+    incomplete: false,
     ...overrides,
   }
 }
@@ -156,6 +169,8 @@ describe('PnlStatementCard', () => {
             effect: 'Unfavourable',
             isNegative: false,
             hasChildren: false,
+            badge: null,
+            badgeHint: null,
           },
         ],
       }),

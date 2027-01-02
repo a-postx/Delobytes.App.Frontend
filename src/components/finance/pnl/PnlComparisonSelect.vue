@@ -4,7 +4,7 @@ import type { ComputedRef } from 'vue'
 import type { CalendarDate } from '@internationalized/date'
 import { ArrowLeftRight } from 'lucide-vue-next'
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
-import OrdersCalendarPicker from '@/components/dashboard/widgets/orders/OrdersCalendarPicker.vue'
+import DateRangePicker from '@/components/ui/date-range-picker/DateRangePicker.vue'
 import type { PnlComparisonMode } from '@/composables/usePnlComparisonFilter'
 import type { FinanceRange } from '@/utils/financePeriod'
 import { parseIsoDate, toIsoDate } from '@/utils/dateRange'
@@ -86,7 +86,7 @@ function handleRange(value: { from: CalendarDate; to: CalendarDate }): void {
       </SelectContent>
     </Select>
 
-    <OrdersCalendarPicker
+    <DateRangePicker
       v-if="props.mode === 'custom'"
       :model-value="calendarRange"
       :time-zone="props.timeZone"

@@ -2,8 +2,7 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Info, RefreshCw } from 'lucide-vue-next'
-import { Button } from '@/components/ui/button'
+import FinanceEmptyPeriod from '@/components/finance/FinanceEmptyPeriod.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
 import FinanceFreshness from '@/components/finance/FinanceFreshness.vue'
 import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
@@ -105,27 +104,11 @@ const {
         @update:range="setCustomRange"
       />
 
-      <div
+      <FinanceEmptyPeriod
         v-if="emptyPeriod"
-        class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-6 py-12 text-center"
-      >
-        <Info class="size-6 text-muted-foreground" />
-        <h2 class="text-base font-semibold">
-          За выбранный период операций нет
-        </h2>
-        <p class="text-sm text-muted-foreground">
-          Выберите другой период или обновите данные.
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          class="mt-1"
-          @click="retry"
-        >
-          <RefreshCw class="size-3.5" />
-          Обновить
-        </Button>
-      </div>
+        description="Выберите другой период или обновите данные."
+        @retry="retry"
+      />
 
       <template v-else>
         <MarginHeroCard

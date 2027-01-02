@@ -1,70 +1,88 @@
 import { computed, watch } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useAsyncResource } from '@/composables/useAsyncResource'
+import { resourceErrorMessage, useAsyncResource } from '@/composables/useAsyncResource'
 import type { UseAsyncResource } from '@/composables/useAsyncResource'
-import { failureMessage } from '@/composables/useApiFailureCopy'
+import { useFinanceFeed } from '@/composables/useFinanceFeed'
+import { FINANCE_MAX_PERIODS } from '@/composables/useFinanceFilters'
 import type { FinanceFilters } from '@/composables/useFinanceFilters'
-import { useTenantToday } from '@/composables/useTenantToday'
 import { financePnlApi } from '@/services/api'
-import type { ChannelItem, GetChannelsResponse } from '@/services/api'
-import { useChannelsStore } from '@/stores/channels'
+import type { ChannelItem } from '@/services/api'
 import type {
   GetPnlPeriodsParams,
-  PnlFeedFreshnessResponse,
   PnlPeriodsResponse,
 } from '@/types/finance'
-import { buildFreshnessView } from '@/components/finance/overview/overviewModel'
+import { granularityPeriodCount } from '@/utils/financePeriod'
+import { pickQuery, queryValue } from '@/utils/routeQuery'
 import type { FreshnessView } from '@/components/finance/overview/overviewModel'
 import { buildPnlPeriodsView } from '@/components/finance/pnl/pnlPeriodsModel'
-import type { PnlPeriodsViewModel } from '@/components/finance/pnl/pnlPeriodsModel'
-import { queryValue } from '@/utils/routeQuery'
+import type { PnlPeriodsDisplay, PnlPeriodsViewModel } from '@/components/finance/pnl/pnlPeriodsModel'
 
 export type PnlPeriodsGranularity = 'Week' | 'Month'
 
-function errorOf(resource: UseAsyncResource<unknown>): string | null {
-  if (!resource.isLoadingError.value || resource.error.value === null) {
-    return null
-  }
-  return failureMessage(resource.error.value)
+export interface PnlPeriodsAccessibleGranularities {
+  Week: boolean
+  Month: boolean
 }
 
 /**
- * Data workflow of the P&L matrix page. The granularity lives in the URL (`granularity=week|month`)
- * like the period and channel filters, so a shared link restores the same columns.
+ * Data workflow of the P&L matrix page. The granularity (`granularity=week|month`) and the units
+ * (`display=share`) live in the URL like the period and channel filters, so a shared link restores
+ * the same columns and values.
  */
 export function usePnlPeriodsData(filters: FinanceFilters) {
   const route = useRoute()
   const router = useRouter()
-  const { timeZone } = useTenantToday()
 
-  const granularity: ComputedRef<PnlPeriodsGranularity> = computed<PnlPeriodsGranularity>(() =>
-    queryValue(route.query.granularity)?.toLowerCase() === 'week' ? 'Week' : 'Month',
-  )
+  const accessibleGranularities: ComputedRef<PnlPeriodsAccessibleGranularities> =
+    computed<PnlPeriodsAccessibleGranularities>(() => ({
+      Week: granularityPeriodCount(filters.currentRange.value, 'Week') <= FINANCE_MAX_PERIODS,
+      Month: granularityPeriodCount(filters.currentRange.value, 'Month') <= FINANCE_MAX_PERIODS,
+    }))
 
-  function setGranularity(next: PnlPeriodsGranularity): void {
-    const query: Record<string, string> = {}
+  const requestedGranularity: ComputedRef<PnlPeriodsGranularity> =
+    computed<PnlPeriodsGranularity>(() =>
+      queryValue(route.query.granularity)?.toLowerCase() === 'week' ? 'Week' : 'Month',
+    )
 
-    for (const [key, value] of Object.entries(route.query)) {
-      if (typeof value === 'string' && value.length > 0) {
-        query[key] = value
+  const granularity: ComputedRef<PnlPeriodsGranularity> = computed<PnlPeriodsGranularity>(() => {
+    if (requestedGranularity.value === 'Week' && accessibleGranularities.value.Week) {
+      return 'Week'
+    }
+    return 'Month'
+  })
+
+  function replaceQuery(patch: { granularity?: PnlPeriodsGranularity; display?: PnlPeriodsDisplay }): void {
+    const query: Record<string, string> = pickQuery(route.query)
+
+    if (patch.granularity !== undefined) {
+      query.granularity = patch.granularity.toLowerCase()
+    }
+    if (patch.display !== undefined) {
+      if (patch.display === 'share') {
+        query.display = 'share'
+      } else {
+        delete query.display
       }
     }
 
-    query.granularity = next.toLowerCase()
     void router.replace({ query })
   }
 
-  const channels: UseAsyncResource<GetChannelsResponse> = useAsyncResource<GetChannelsResponse>({
-    fetcher: () => useChannelsStore().fetchChannels(),
-    fallbackMessage: 'Не удалось загрузить каналы продаж',
-  })
+  function setGranularity(next: PnlPeriodsGranularity): void {
+    if (!accessibleGranularities.value[next]) {
+      return
+    }
+    replaceQuery({ granularity: next })
+  }
 
-  const freshness: UseAsyncResource<PnlFeedFreshnessResponse> =
-    useAsyncResource<PnlFeedFreshnessResponse>({
-      fetcher: (signal) => financePnlApi.getFreshness(signal),
-      fallbackMessage: 'Не удалось загрузить свежесть данных',
-    })
+  const display: ComputedRef<PnlPeriodsDisplay> = computed<PnlPeriodsDisplay>(() =>
+    queryValue(route.query.display) === 'share' ? 'share' : 'amount',
+  )
+
+  function setDisplay(next: PnlPeriodsDisplay): void {
+    replaceQuery({ display: next })
+  }
 
   const periods: UseAsyncResource<PnlPeriodsResponse> = useAsyncResource<PnlPeriodsResponse>({
     fetcher: (signal) => {
@@ -79,8 +97,7 @@ export function usePnlPeriodsData(filters: FinanceFilters) {
     fallbackMessage: 'Не удалось загрузить ОПиУ по периодам',
   })
 
-  void channels.load()
-  void freshness.load()
+  const feed = useFinanceFeed()
 
   watch(
     [filters.currentRange, filters.channelId, granularity],
@@ -90,42 +107,19 @@ export function usePnlPeriodsData(filters: FinanceFilters) {
     { immediate: true },
   )
 
-  const channelItems: ComputedRef<ChannelItem[]> = computed<ChannelItem[]>(
-    () => channels.data.value?.items ?? [],
-  )
-
-  const channelMap: ComputedRef<Map<string, { name: string; code: string | null }>> = computed(
-    () =>
-      new Map(
-        channelItems.value.map((channel: ChannelItem) => [
-          channel.id,
-          { name: channel.name, code: channel.code },
-        ]),
-      ),
-  )
-
-  const freshnessView: ComputedRef<FreshnessView> = computed<FreshnessView>(() =>
-    buildFreshnessView(
-      freshness.data.value,
-      channelMap.value,
-      timeZone.value,
-      '',
-    ),
-  )
+  const channelItems: ComputedRef<ChannelItem[]> = feed.channelItems
+  const activeChannels: ComputedRef<ChannelItem[]> = feed.activeChannels
+  const freshnessView: ComputedRef<FreshnessView> = feed.freshnessView
 
   const periodsView: ComputedRef<PnlPeriodsViewModel | null> = computed<PnlPeriodsViewModel | null>(
-    () => buildPnlPeriodsView(periods.data.value, periods.data.value?.currency ?? 'RUB'),
-  )
-
-  const activeChannels: ComputedRef<ChannelItem[]> = computed<ChannelItem[]>(() =>
-    channelItems.value.filter((channel: ChannelItem) => channel.isActive),
+    () => buildPnlPeriodsView(periods.data.value),
   )
 
   const noFinanceData: ComputedRef<boolean> = computed<boolean>(() => {
-    if (freshness.data.value === null || periods.data.value === null) {
+    if (feed.freshnessData.value === null || periodsView.value === null) {
       return false
     }
-    return freshness.data.value.channels.length === 0 && (periodsView.value?.isEmpty ?? false)
+    return feed.freshnessData.value.channels.length === 0 && periodsView.value.isEmpty
   })
 
   const emptyPeriod: ComputedRef<boolean> = computed<boolean>(() => {
@@ -136,7 +130,9 @@ export function usePnlPeriodsData(filters: FinanceFilters) {
   })
 
   const loading: ComputedRef<boolean> = computed<boolean>(() => periods.isInitialLoading.value)
-  const error: ComputedRef<string | null> = computed<string | null>(() => errorOf(periods))
+  const error: ComputedRef<string | null> = computed<string | null>(() =>
+    resourceErrorMessage(periods),
+  )
 
   function retry(): void {
     void periods.load()
@@ -145,6 +141,9 @@ export function usePnlPeriodsData(filters: FinanceFilters) {
   return {
     granularity,
     setGranularity,
+    accessibleGranularities,
+    display,
+    setDisplay,
     channelItems,
     freshnessView,
     periodsView,

@@ -1,15 +1,12 @@
 ﻿import { computed, watch } from 'vue'
 import type { ComputedRef } from 'vue'
-import { useAsyncResource } from '@/composables/useAsyncResource'
+import { resourceErrorMessage, useAsyncResource } from '@/composables/useAsyncResource'
 import type { UseAsyncResource } from '@/composables/useAsyncResource'
-import { failureMessage } from '@/composables/useApiFailureCopy'
-import { useTenantToday } from '@/composables/useTenantToday'
+import { useFinanceFeed } from '@/composables/useFinanceFeed'
 import { financePnlApi } from '@/services/api'
-import type { ChannelItem, GetChannelsResponse } from '@/services/api'
-import { useChannelsStore } from '@/stores/channels'
+import type { ChannelItem } from '@/services/api'
 import type {
   GetPnlOverviewSnapshotParams,
-  PnlFeedFreshnessResponse,
   PnlOverviewMargin,
   PnlOverviewNetProfit,
   PnlOverviewPeriodExpenses,
@@ -24,7 +21,6 @@ import {
   buildCoverageView,
   buildDynamicsSeries,
   buildDynamicsTable,
-  buildFreshnessView,
   buildSkuRankings,
   mapAttentionItems,
   mapChannelRows,
@@ -51,32 +47,12 @@ export interface FinanceOverviewFilters extends FinanceFilters {
 
 export type FinanceBlock = 'totals' | 'series' | 'channels' | 'attention' | 'rankings'
 
-function errorOf(resource: UseAsyncResource<unknown>): string | null {
-  if (!resource.isLoadingError.value || resource.error.value === null) {
-    return null
-  }
-  return failureMessage(resource.error.value)
-}
-
 /**
  * Metrics of the overview for the selected filters: the request resource, its loading and failure
  * state, the derived view models and the retry actions. The whole page is one snapshot request, so
  * its blocks describe the same period and the period is read once.
  */
 export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
-  const { timeZone } = useTenantToday()
-
-  const channels: UseAsyncResource<GetChannelsResponse> = useAsyncResource<GetChannelsResponse>({
-    fetcher: () => useChannelsStore().fetchChannels(),
-    fallbackMessage: 'Не удалось загрузить каналы продаж',
-  })
-
-  const freshness: UseAsyncResource<PnlFeedFreshnessResponse> =
-    useAsyncResource<PnlFeedFreshnessResponse>({
-      fetcher: (signal) => financePnlApi.getFreshness(signal),
-      fallbackMessage: 'Не удалось загрузить свежесть данных',
-    })
-
   const snapshot: UseAsyncResource<PnlOverviewSnapshotResponse> =
     useAsyncResource<PnlOverviewSnapshotResponse>({
       fetcher: (signal) => {
@@ -96,13 +72,15 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
       fallbackMessage: 'Не удалось загрузить обзор финансов',
     })
 
+  const overviewData: ComputedRef<PnlOverviewResponse | null> = computed<PnlOverviewResponse | null>(
+    () => snapshot.data.value?.overview ?? null,
+  )
+
+  const feed = useFinanceFeed(() => coverageView.value?.dataThroughLabel ?? '')
+
   function loadPeriod(): void {
     void snapshot.load()
   }
-
-  // Channels and freshness describe the feed, not the period: they load once per page visit.
-  void channels.load()
-  void freshness.load()
 
   watch(
     [filters.currentRange, filters.channelId, filters.step],
@@ -110,10 +88,6 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
       loadPeriod()
     },
     { immediate: true },
-  )
-
-  const overviewData: ComputedRef<PnlOverviewResponse | null> = computed<PnlOverviewResponse | null>(
-    () => snapshot.data.value?.overview ?? null,
   )
 
   const seriesData: ComputedRef<PnlSummaryResponse | null> = computed<PnlSummaryResponse | null>(
@@ -156,32 +130,11 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     () => marginView.value?.amount ?? null,
   )
 
-  const channelItems: ComputedRef<ChannelItem[]> = computed<ChannelItem[]>(
-    () => channels.data.value?.items ?? [],
-  )
-
-  const channelMap: ComputedRef<Map<string, { name: string; code: string | null }>> = computed(
-    () =>
-      new Map(
-        channelItems.value.map((channel: ChannelItem) => [
-          channel.id,
-          { name: channel.name, code: channel.code },
-        ]),
-      ),
-  )
-
   const coverageView: ComputedRef<CoverageView | null> = computed<CoverageView | null>(() =>
-    buildCoverageView(overviewData.value?.coverage, channelMap.value),
+    buildCoverageView(overviewData.value?.coverage, feed.channelMap.value),
   )
 
-  const freshnessView: ComputedRef<FreshnessView> = computed<FreshnessView>(() =>
-    buildFreshnessView(
-      freshness.data.value,
-      channelMap.value,
-      timeZone.value,
-      coverageView.value?.dataThroughLabel ?? '',
-    ),
-  )
+  const freshnessView: ComputedRef<FreshnessView> = feed.freshnessView
 
   const provisional: ComputedRef<number | null> = computed<number | null>(() =>
     provisionalShare(totalsRow.value),
@@ -192,7 +145,7 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   )
 
   const channelRows: ComputedRef<ChannelRow[]> = computed<ChannelRow[]>(() =>
-    mapChannelRows(overviewData.value?.channels ?? [], channelMap.value, currency.value),
+    mapChannelRows(overviewData.value?.channels ?? [], feed.channelMap.value, currency.value),
   )
 
   const attentionItems: ComputedRef<AttentionItem[]> = computed<AttentionItem[]>(() =>
@@ -229,15 +182,14 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
     buildDynamicsTable(dynamicsPoints.value, currency.value),
   )
 
-  const activeChannels: ComputedRef<ChannelItem[]> = computed<ChannelItem[]>(() =>
-    channelItems.value.filter((channel: ChannelItem) => channel.isActive),
-  )
+  const channelItems: ComputedRef<ChannelItem[]> = feed.channelItems
+  const activeChannels: ComputedRef<ChannelItem[]> = feed.activeChannels
 
   const noFinanceData: ComputedRef<boolean> = computed<boolean>(() => {
-    if (freshness.data.value === null || overviewData.value === null) {
+    if (feed.freshnessData.value === null || overviewData.value === null) {
       return false
     }
-    return freshness.data.value.channels.length === 0 && overviewData.value.totals === null
+    return feed.freshnessData.value.channels.length === 0 && overviewData.value.totals === null
   })
 
   const emptyPeriod: ComputedRef<boolean> = computed<boolean>(() => {
@@ -256,11 +208,11 @@ export function useFinanceOverviewData(filters: FinanceOverviewFilters) {
   }))
 
   const errors = computed<Record<FinanceBlock, string | null>>(() => ({
-    totals: errorOf(snapshot),
-    series: errorOf(snapshot),
-    channels: errorOf(snapshot),
-    attention: errorOf(snapshot),
-    rankings: errorOf(snapshot),
+    totals: resourceErrorMessage(snapshot),
+    series: resourceErrorMessage(snapshot),
+    channels: resourceErrorMessage(snapshot),
+    attention: resourceErrorMessage(snapshot),
+    rankings: resourceErrorMessage(snapshot),
   }))
 
   const retry: Record<FinanceBlock | 'period', () => void> = {

@@ -1,7 +1,7 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { queryValue } from '@/utils/routeQuery'
+import { pickQuery, queryValue } from '@/utils/routeQuery'
 import { useTenantToday } from '@/composables/useTenantToday'
 import { isFinancePeriodPreset, resolveFinancePeriod } from '@/utils/financePeriod'
 import type { FinancePeriodPreset, FinanceRange } from '@/utils/financePeriod'
@@ -85,21 +85,9 @@ export function useFinanceFilters(): FinanceFilters {
     nextChannel: string | null,
   ): void {
     const nextRange: FinanceRange = resolveFinancePeriod(nextPreset, today.value, range).current
-    const query: Record<string, string> = {}
-
-    for (const [key, value] of Object.entries(route.query)) {
-      if (
-        typeof value === 'string'
-        && value.length > 0
-        && key !== 'period'
-        && key !== 'from'
-        && key !== 'to'
-        && key !== 'channel'
-        && key !== 'page'
-      ) {
-        query[key] = value
-      }
-    }
+    const query: Record<string, string> = pickQuery(route.query, {
+      exclude: ['period', 'from', 'to', 'channel', 'page'],
+    })
 
     query.period = nextPreset
 

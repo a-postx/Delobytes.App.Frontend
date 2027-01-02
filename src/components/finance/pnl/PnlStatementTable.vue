@@ -17,8 +17,21 @@ const props = defineProps<Props>()
 
 const collapsedKeys: Ref<string[]> = ref<string[]>([])
 
+const collapsedSet: ComputedRef<Set<string>> = computed<Set<string>>(
+  () => new Set<string>(collapsedKeys.value),
+)
+
+const parentByKey: ComputedRef<Map<string, string>> = computed<Map<string, string>>(
+  () =>
+    new Map<string, string>(
+      props.rows
+        .filter((row: PnlStatementDisplayRow) => row.parentKey !== null)
+        .map((row: PnlStatementDisplayRow) => [row.key, row.parentKey as string]),
+    ),
+)
+
 function isCollapsed(key: string): boolean {
-  return collapsedKeys.value.includes(key)
+  return collapsedSet.value.has(key)
 }
 
 function toggle(key: string): void {
@@ -27,11 +40,26 @@ function toggle(key: string): void {
     : [...collapsedKeys.value, key]
 }
 
+function isHiddenByCollapse(row: PnlStatementDisplayRow): boolean {
+  const visited = new Set<string>()
+  let parent: string | null = row.parentKey
+
+  while (parent !== null) {
+    if (collapsedSet.value.has(parent)) {
+      return true
+    }
+    if (visited.has(parent)) {
+      return false
+    }
+    visited.add(parent)
+    parent = parentByKey.value.get(parent) ?? null
+  }
+
+  return false
+}
+
 const visibleRows: ComputedRef<PnlStatementDisplayRow[]> = computed<PnlStatementDisplayRow[]>(() =>
-  props.rows.filter(
-    (row: PnlStatementDisplayRow) =>
-      row.parentKey === null || !collapsedKeys.value.includes(row.parentKey),
-  ),
+  props.rows.filter((row: PnlStatementDisplayRow) => !isHiddenByCollapse(row)),
 )
 
 function rowClass(row: PnlStatementDisplayRow): string {

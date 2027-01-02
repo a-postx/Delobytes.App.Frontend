@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { Info, RefreshCw } from 'lucide-vue-next'
-import { Button } from '@/components/ui/button'
 import FinanceCoverageBanner from '@/components/finance/FinanceCoverageBanner.vue'
+import FinanceEmptyPeriod from '@/components/finance/FinanceEmptyPeriod.vue'
 import FinanceFreshness from '@/components/finance/FinanceFreshness.vue'
 import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
 import PnlComparisonSelect from '@/components/finance/pnl/PnlComparisonSelect.vue'
 import PnlStatementCard from '@/components/finance/pnl/PnlStatementCard.vue'
 import PnlViewSwitcher from '@/components/finance/pnl/PnlViewSwitcher.vue'
+import { useFinanceCoveragePeriod } from '@/composables/useFinanceCoveragePeriod'
 import { useFinanceFilters } from '@/composables/useFinanceFilters'
 import { usePnlComparisonFilter } from '@/composables/usePnlComparisonFilter'
 import { usePnlStatementData } from '@/composables/usePnlStatementData'
@@ -50,13 +50,7 @@ const {
   retry,
 } = usePnlStatementData(filters, comparisonRange)
 
-function applyCoveredPeriod(): void {
-  const through: string | null | undefined = coverageView.value?.coveredThrough
-  if (!through || through < currentRange.value.from) {
-    return
-  }
-  setCustomRange({ from: currentRange.value.from, to: through })
-}
+const { applyCoveredPeriod } = useFinanceCoveragePeriod(filters, coverageView)
 </script>
 
 <template>
@@ -108,42 +102,27 @@ function applyCoveredPeriod(): void {
         </template>
       </FinancePeriodToolbar>
 
-      <div
+      <FinanceEmptyPeriod
         v-if="emptyPeriod"
-        class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-6 py-12 text-center"
-      >
-        <Info class="size-6 text-muted-foreground" />
-        <h2 class="text-base font-semibold">
-          За выбранный период операций нет
-        </h2>
-        <p class="text-sm text-muted-foreground">
-          Выберите другой период или канал.
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          class="mt-1"
-          @click="retry"
-        >
-          <RefreshCw class="size-3.5" />
-          Обновить
-        </Button>
-      </div>
-
-      <FinanceCoverageBanner
-        v-if="coverageView !== null && !coverageView.isComplete"
-        :coverage="coverageView"
-        @apply-covered-period="applyCoveredPeriod"
-      />
-
-      <PnlStatementCard
-        :model="statementView"
-        :period-label="rangeLabel"
-        :previous-label="comparisonRangeLabel"
-        :loading="loading"
-        :error="error"
         @retry="retry"
       />
+
+      <template v-else>
+        <FinanceCoverageBanner
+          v-if="coverageView !== null && !coverageView.isComplete"
+          :coverage="coverageView"
+          @apply-covered-period="applyCoveredPeriod"
+        />
+
+        <PnlStatementCard
+          :model="statementView"
+          :period-label="rangeLabel"
+          :previous-label="comparisonRangeLabel"
+          :loading="loading"
+          :error="error"
+          @retry="retry"
+        />
+      </template>
     </template>
   </div>
 </template>

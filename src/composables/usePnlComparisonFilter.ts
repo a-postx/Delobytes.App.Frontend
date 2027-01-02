@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { FinanceFilters } from '@/composables/useFinanceFilters'
 import type { FinanceRange } from '@/utils/financePeriod'
 import { addMonths } from '@/utils/financePeriod'
-import { queryValue } from '@/utils/routeQuery'
+import { pickQuery, queryValue } from '@/utils/routeQuery'
 import { formatShortRangeLabel } from '@/utils/financeFormat'
 
 export type PnlComparisonMode = 'prev' | 'year' | 'custom'
@@ -96,19 +96,9 @@ export function usePnlComparisonFilter(filters: FinanceFilters): PnlComparisonFi
     nextMode: PnlComparisonMode,
     customRange: FinanceRange | null,
   ): void {
-    const query: Record<string, string> = {}
-
-    for (const [key, value] of Object.entries(route.query)) {
-      if (
-        typeof value === 'string' &&
-        value.length > 0 &&
-        key !== 'compare' &&
-        key !== 'compareFrom' &&
-        key !== 'compareTo'
-      ) {
-        query[key] = value
-      }
-    }
+    const query: Record<string, string> = pickQuery(route.query, {
+      exclude: ['compare', 'compareFrom', 'compareTo'],
+    })
 
     if (nextMode !== 'prev') {
       query.compare = nextMode

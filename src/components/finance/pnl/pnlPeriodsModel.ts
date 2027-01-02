@@ -6,7 +6,7 @@ import type {
   PnlPeriodsResponse,
   PnlStatementRowKind,
 } from '@/types/finance'
-import { formatMoney, formatNumber, formatPercent, formatRangeLabel } from '@/utils/financeFormat'
+import { formatMoney, formatPercent, formatRangeLabel } from '@/utils/financeFormat'
 
 export type PnlPeriodsDisplay = 'amount' | 'share'
 
@@ -92,10 +92,10 @@ function columnLabel(
   return `${shortDate(column.periodStart)}–${shortDate(column.periodEnd)}`
 }
 
-function cellDisplay(cell: PnlPeriodRowCell, key: string): PnlPeriodsCellDisplay {
+function cellDisplay(cell: PnlPeriodRowCell, key: string, currency: string): PnlPeriodsCellDisplay {
   return {
     key,
-    amountText: cell.amount === null ? '—' : formatNumber(cell.amount, 0),
+    amountText: cell.amount === null ? '—' : formatMoney(cell.amount, currency, 0),
     shareText: formatPercent(cell.shareOfRevenue, 1),
     amount: cell.amount,
   }
@@ -117,7 +117,7 @@ export function buildPnlPeriodsView(
     return null
   }
 
-  const currency = response.currency || currencyFallback
+  const currency: string = response.currency || currencyFallback
   const years = new Set<number>()
   for (const column of response.periods) {
     years.add(isoParts(column.periodStart).year)
@@ -145,9 +145,9 @@ export function buildPnlPeriodsView(
     label: rowLabel(row),
     cells: row.cells.map((cell: PnlPeriodRowCell, index: number) => {
       const columnKey = columns[index]?.key ?? String(index)
-      return cellDisplay(cell, `${row.key}-${columnKey}`)
+      return cellDisplay(cell, `${row.key}-${columnKey}`, currency)
     }),
-    total: cellDisplay(row.total, `${row.key}-total`),
+    total: cellDisplay(row.total, `${row.key}-total`, currency),
   }))
 
   const chartPoints: PnlPeriodsChartPoint[] = response.series.map(
@@ -164,16 +164,4 @@ export function buildPnlPeriodsView(
     || rows.every((row: PnlPeriodsDisplayRow) => row.cells.every((cell) => cell.amount === null))
 
   return { columns, rows, chartPoints, currency, isEmpty }
-}
-
-export function formatPeriodCell(
-  cell: PnlPeriodsCellDisplay,
-  display: PnlPeriodsDisplay,
-  currency: string,
-): string {
-  if (display === 'share') {
-    return cell.shareText
-  }
-
-  return cell.amount === null ? '—' : formatMoney(cell.amount, currency, 0)
 }

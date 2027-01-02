@@ -4,7 +4,7 @@ import type { ComputedRef } from 'vue'
 import { CalendarDate } from '@internationalized/date'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import OrdersCalendarPicker from '@/components/dashboard/widgets/orders/OrdersCalendarPicker.vue'
+import DateRangePicker from '@/components/ui/date-range-picker/DateRangePicker.vue'
 import type { ChannelItem } from '@/services/api'
 import { FINANCE_PERIOD_PRESETS, isFinancePeriodPreset } from '@/utils/financePeriod'
 import type { FinancePeriodPreset, FinanceRange } from '@/utils/financePeriod'
@@ -86,7 +86,7 @@ function handleChannel(value: unknown): void {
       </ToggleGroupItem>
     </ToggleGroup>
 
-    <OrdersCalendarPicker
+    <DateRangePicker
       :model-value="calendarRange"
       :time-zone="props.timeZone"
       :show-presets="false"

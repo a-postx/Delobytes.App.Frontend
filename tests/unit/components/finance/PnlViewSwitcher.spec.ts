@@ -49,4 +49,21 @@ describe('PnlViewSwitcher', () => {
     expect(statement.attributes('href')).toContain('/finance/pnl?')
     expect(periods.attributes('href')).toContain('granularity=week')
   })
+
+  it('переносит на вкладку только её параметры', async () => {
+    const wrapper = await mountSwitcher(
+      'statement',
+      '/finance/pnl?period=lastMonth&compare=year&granularity=week&display=share',
+    )
+
+    const statementHref = wrapper.find('[data-slot="pnl-view-tab-statement"]').attributes('href')
+    const periodsHref = wrapper.find('[data-slot="pnl-view-tab-periods"]').attributes('href')
+
+    expect(statementHref).toContain('compare=year')
+    expect(statementHref).not.toContain('granularity')
+    expect(statementHref).not.toContain('display')
+    expect(periodsHref).toContain('granularity=week')
+    expect(periodsHref).toContain('display=share')
+    expect(periodsHref).not.toContain('compare')
+  })
 })

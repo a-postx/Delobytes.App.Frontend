@@ -9,10 +9,10 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { MAX_RANGE_DAYS, formatFullDate, getTenantToday } from '@/utils/dateRange'
-import { ORDERS_PERIOD_PRESETS, matchPreset, resolvePreset } from './ordersPeriodPresets'
-import type { OrdersPeriodPresetId } from './ordersPeriodPresets'
+import { DATE_RANGE_PRESETS, matchPreset, resolvePreset } from './dateRangePresets'
+import type { DateRangePresetId } from './dateRangePresets'
 
-interface OrdersDateRange {
+interface DateRange {
   from: CalendarDate
   to: CalendarDate
 }
@@ -30,7 +30,7 @@ const props = withDefaults(defineProps<Props>(), {
   triggerLabel: undefined,
 })
 
-const modelValue = defineModel<OrdersDateRange>({ required: true })
+const modelValue = defineModel<DateRange>({ required: true })
 
 const MONTH_NAMES: string[] = [
   'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
@@ -269,14 +269,14 @@ function goNextYear(): void {
   }
 }
 
-const activePendingPreset: ComputedRef<OrdersPeriodPresetId | null> = computed<OrdersPeriodPresetId | null>(() => {
+const activePendingPreset: ComputedRef<DateRangePresetId | null> = computed<DateRangePresetId | null>(() => {
   if (!pendingFrom.value || !pendingTo.value) {
     return null
   }
   return matchPreset(pendingFrom.value, pendingTo.value, todayValue.value)
 })
 
-function selectPreset(id: OrdersPeriodPresetId): void {
+function selectPreset(id: DateRangePresetId): void {
   const resolved = resolvePreset(id, todayValue.value)
   pendingFrom.value = resolved.from
   pendingTo.value = resolved.to
@@ -384,7 +384,7 @@ function selectPreset(id: OrdersPeriodPresetId): void {
             class="flex flex-col gap-1"
           >
             <Button
-              v-for="preset in ORDERS_PERIOD_PRESETS"
+              v-for="preset in DATE_RANGE_PRESETS"
               :key="preset.id"
               variant="ghost"
               size="sm"

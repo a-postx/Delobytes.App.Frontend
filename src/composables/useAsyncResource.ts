@@ -207,6 +207,14 @@ export function useAsyncResource<T>(options: UseAsyncResourceOptions<T>): UseAsy
   }
 }
 
+/** Текст встроенной ошибки ресурса: сбой без данных; фоновый сбой уходит в toast. */
+export function resourceErrorMessage(resource: UseAsyncResource<unknown>): string | null {
+  if (!resource.isLoadingError.value || resource.error.value === null) {
+    return null
+  }
+  return failureMessage(resource.error.value)
+}
+
 /**
  * Список из ресурса: `{ items: [...] }` → `[...]`.
  *

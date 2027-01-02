@@ -47,7 +47,7 @@ function mountSelect(mode: PnlComparisonMode = 'prev') {
         SelectTrigger: SelectTriggerStub,
         SelectContent: SelectContentStub,
         SelectItem: SelectItemStub,
-        OrdersCalendarPicker: CalendarStub,
+        DateRangePicker: CalendarStub,
       },
     },
   })

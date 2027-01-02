@@ -2,14 +2,14 @@
 import { computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Info, RefreshCw } from 'lucide-vue-next'
-import { Button } from '@/components/ui/button'
 import StatsStrip from '@/components/ui/stats-strip/StatsStrip.vue'
 import { FINANCE_MAX_PERIODS, queryValue, useFinanceFilters } from '@/composables/useFinanceFilters'
+import { useFinanceCoveragePeriod } from '@/composables/useFinanceCoveragePeriod'
 import { useFinanceOverviewData } from '@/composables/useFinanceOverviewData'
 import type { FinanceOverviewFilters } from '@/composables/useFinanceOverviewData'
 import { useTenantToday } from '@/composables/useTenantToday'
 import FinanceCoverageBanner from '@/components/finance/FinanceCoverageBanner.vue'
+import FinanceEmptyPeriod from '@/components/finance/FinanceEmptyPeriod.vue'
 import FinanceOverviewHeader from '@/components/finance/overview/FinanceOverviewHeader.vue'
 import FinancePeriodToolbar from '@/components/finance/FinancePeriodToolbar.vue'
 import FinanceNoDataState from '@/components/finance/FinanceNoDataState.vue'
@@ -119,13 +119,7 @@ function openProduct(item: RankListItem): void {
   void router.push({ name: 'finance-products', query })
 }
 
-function applyCoveredPeriod(): void {
-  const through: string | null | undefined = coverageView.value?.coveredThrough
-  if (!through || through < currentRange.value.from) {
-    return
-  }
-  setCustomRange({ from: currentRange.value.from, to: through })
-}
+const { applyCoveredPeriod } = useFinanceCoveragePeriod(filters, coverageView)
 </script>
 
 <template>
@@ -164,27 +158,10 @@ function applyCoveredPeriod(): void {
         class="max-md:!grid-cols-2"
       />
 
-      <div
+      <FinanceEmptyPeriod
         v-if="emptyPeriod"
-        class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card px-6 py-12 text-center"
-      >
-        <Info class="size-6 text-muted-foreground" />
-        <h2 class="text-base font-semibold">
-          За выбранный период операций нет
-        </h2>
-        <p class="text-sm text-muted-foreground">
-          Выберите другой период или канал.
-        </p>
-        <Button
-          size="sm"
-          variant="outline"
-          class="mt-1"
-          @click="retry.period"
-        >
-          <RefreshCw class="size-3.5" />
-          Обновить
-        </Button>
-      </div>
+        @retry="retry.period"
+      />
 
       <div
         v-else
